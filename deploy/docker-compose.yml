@@ -1,0 +1,29 @@
+version: '3.8'
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: chenzhou-ai-report-app
+    ports:
+      - "8300:8301"   # 默认访问入口（用户浏览器看到的端口）
+      - "8301:8301"   # 后端 API（兼容直接访问 8301）
+    volumes:
+      - ./data:/app/data
+      - ../config.yaml:/app/backend/config.yaml
+    environment:
+      - TZ=Asia/Shanghai
+      - PORT=8301
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8301/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
