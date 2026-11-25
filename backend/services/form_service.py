@@ -735,9 +735,118 @@ def build_rules_script(linkage: list = None) -> str:
 
 
 def _build_step_nav_script() -> str:
-    """生成「步骤导航」脚本（点击步骤切换 / 上一步 / 下一步）。"""
+    """生成「步骤导航 + 必填校验 + 提交」脚本。
+
+    校验逻辑：
+      - 必填项行用 data-required="1" 标记（与 [data-field-row="code"] 同级）。
+      - 收集可见的必填行；任一为空 → 切到该步骤并 toast 提示字段名。
+      - 点击「提交填报」（data-submit="true"）时，先做必填校验；通过后再触发 onsubmit。
+      - 没有步骤条时，「提交填报」按钮（data-step-next="0" data-last="true"）同样走同一校验。
+    """
     return '''<script id="form-step-nav-script">
 (function(){
+  function getFieldValue(code){
+    var row = document.querySelector('[data-field-row="' + code + '"]');
+    if (!row) return '';
+    var r = row.style.display !== 'none';
+    if (row.getAttribute('data-hidden') == '1') r = false;
+    if (!r) return '';
+    var sel = document.querySelector('[data-field="' + code + '"]');
+    if (!sel) return '';
+    if (sel.type === 'radio') {
+      var g = document.querySelectorAll('input[type="radio"][name="' + code + '"]');
+      for (var i = 0; i < g.length; i++) if (g[i].checked) return g[i].value;
+      return '';
+    }
+    if (sel.tagName === 'SELECT' || sel.tagName === 'TEXTAREA') return sel.value;
+    if (sel.type === 'checkbox') {
+      var arr = [];
+      var boxes = document.querySelectorAll('input[type="checkbox"][name="' + code + '"]');
+      boxes.forEach(function(b){ if (b.checked) arr.push(b.value); });
+      return arr.join(',');
+    }
+    return sel.value;
+  }
+
+  function buildMessage(name, row){
+    var inputEl = row.querySelector('[data-field]');
+    var anyInput = (inputEl && inputEl.type !== 'checkbox') ? inputEl
+                 : (row.querySelector('input[type="text"], textarea, select, input[type="number"], input[type="date"], input[type="radio"]'));
+    if (anyInput) {
+      try { anyInput.focus(); } catch(e){}
+      anyInput.style.borderColor = '#ff4d4f';
+      anyInput.style.boxShadow = '0 0 0 2px rgba(255,77,79,0.15)';
+      setTimeout(function(){
+        try{ anyInput.style.borderColor = ''; anyInput.style.boxShadow = ''; }catch(e){}
+      }, 3000);
+    }
+    var oldTip = row.querySelector('.required-tip');
+    if (oldTip) oldTip.remove();
+    var tip = document.createElement('div');
+    tip.className = 'required-tip';
+    tip.textContent = name + ' 为必填项，请填写';
+    tip.style.cssText = 'color:#ff4d4f;font-size:12px;margin-top:4px';
+    row.appendChild(tip);
+    if (typeof showToast === 'function') showToast(name + ' 为必填项，请填写');
+  }
+
+  function showToast(msg){
+    var t = document.createElement('div');
+    t.textContent = msg;
+    t.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#fff2e8;border:1px solid #ffd8bf;padding:10px 18px;border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,0.12);z-index:9999;font-size:14px';
+    document.body.appendChild(t);
+    setTimeout(function(){
+      t.style.transition = 'opacity 0.3s'; t.style.opacity = '0';
+      setTimeout(function(){ if (t.parentNode) t.parentNode.removeChild(t); }, 300);
+    }, 1600);
+  }
+
+  function validateVisible(){
+    // 仅校验当前可见的 step-pane（或无 step 时全部）
+    var currentPaneEl = null;
+    var panes = document.querySelectorAll('.step-pane');
+    if (panes.length > 0) {
+      panes.forEach(function(p){
+        if (p.style.display !== 'none') currentPaneEl = p;
+      });
+    }
+    var scopeEl = currentPaneEl || document;
+    var seen = {};
+    var res = [];
+    scopeEl.querySelectorAll('[data-field-row][data-required="1"]').forEach(function(row){
+      var code = row.getAttribute('data-field-row');
+      if (seen[code]) return; seen[code] = 1;
+      if (row.getAttribute('data-hidden') == '1') return;
+      var v = getFieldValue(code);
+      if (v === '' || v === null || v === undefined || String(v).trim() === '') {
+        var name = '';
+        var lab = row.querySelector('label');
+        if (lab) name = lab.textContent.replace(/\\s*[*：:].*$/g, '').trim();
+        res.push({ row: row, code: code, name: name });
+      }
+    });
+    return res;
+  }
+
+  function submit(){
+    var missing = validateVisible();
+    if (missing.length > 0) {
+      missing.forEach(function(m){ buildMessage(m.name, m.row); });
+      return false;
+    }
+    var w = window;
+    w.dispatchEvent(new Event('form-submit'));
+    if (w.parent && w.parent !== w) {
+      w.parent.postMessage({ type: 'form-submitted' }, '*');
+    }
+    setTimeout(function(){
+      var onSub = w.__onSubmitForm;
+      if (typeof onSub === 'function') { try { onSub(); } catch(e){} }
+      else if (typeof window !== 'undefined') window.alert('表单校验通过，提交成功！（演示）');
+    }, 30);
+    return true;
+  }
+
   function showStep(i){
     document.querySelectorAll('.step-pane').forEach(function(el){
       el.style.display = (el.getAttribute('data-step-idx') == String(i)) ? '' : 'none';
@@ -751,27 +860,69 @@ def _build_step_nav_script() -> str:
       if (dot) dot.style.background = active ? '#1677ff' : '#d9d9d9';
     });
   }
+
   document.addEventListener('click', function(e){
-    const tab = e.target.closest('[data-step-tab]');
-    if (tab) { showStep(parseInt(tab.getAttribute('data-step-tab'),10)); return; }
-    const next = e.target.closest('[data-step-next]');
+    var next = e.target.closest('[data-step-next]');
     if (next) {
-      const idx = parseInt(next.getAttribute('data-step-next'),10);
-      const last = next.hasAttribute('data-last') && next.getAttribute('data-last') !== 'false';
-      if (last || next.textContent.indexOf('提交') >= 0) {
-        if (typeof window !== 'undefined') window.alert('尚未接入填报提交接口：演示完成');
+      var idx = parseInt(next.getAttribute('data-step-next'),10);
+      var last = next.hasAttribute('data-last') && next.getAttribute('data-last') !== 'false';
+      if (last) { submit(); return; }
+      var missing = validateVisible();
+      if (missing.length > 0) {
+        missing.forEach(function(m){ buildMessage(m.name, m.row); });
         return;
       }
       showStep(idx + 1);
       return;
     }
-    const prev = e.target.closest('[data-step-prev]');
+    var prev = e.target.closest('[data-step-prev]');
     if (prev) {
-      const idx = parseInt(prev.getAttribute('data-step-prev'),10);
-      if (idx > 1) showStep(idx - 1);
+      var i2 = parseInt(prev.getAttribute('data-step-prev'),10);
+      if (i2 > 1) showStep(i2 - 1);
       return;
     }
+    var tab = e.target.closest('[data-step-tab]');
+    if (tab) {
+      var ti = parseInt(tab.getAttribute('data-step-tab'),10);
+      if (ti > 1) {
+        var missed = validateVisible();
+        if (missed.length > 0) {
+          // 跳步前先校验当前步骤
+          var currentPane = document.querySelector('.step-pane:not([style*="display: none"])');
+          if (currentPane) {
+            var curIdx = parseInt(currentPane.getAttribute('data-step-idx')||'1', 10);
+            var curMissed = validateInPane(curIdx);
+            if (curMissed.length > 0) {
+              curMissed.forEach(function(m){ buildMessage(m.name, m.row); });
+              return;
+            }
+          }
+        }
+      }
+      showStep(ti);
+    }
   });
+
+  function validateInPane(idx){
+    var res = [];
+    var pane = null;
+    document.querySelectorAll('.step-pane').forEach(function(el){
+      if (el.getAttribute('data-step-idx') == String(idx)) pane = el;
+    });
+    if (!pane) return validateVisible();
+    pane.querySelectorAll('[data-field-row][data-required="1"]').forEach(function(row){
+      var code = row.getAttribute('data-field-row');
+      if (row.getAttribute('data-hidden') == '1') return;
+      var v = getFieldValue(code);
+      if (v === '' || v === null || v === undefined || String(v).trim() === '') {
+        var name = '';
+        var lab = row.querySelector('label');
+        if (lab) name = lab.textContent.replace(/\\s*[*：:].*$/g, '').trim();
+        res.push({ row: row, code: code, name: name });
+      }
+    });
+    return res;
+  }
 })();
 </script>'''
 
@@ -941,7 +1092,8 @@ def generate_layout_from_items(items: list, title: str = "企业年度数据填�
             input_html = (f'<input type="text" value="{default_val}" data-field="{code}" placeholder="{ph}"'
                           f' style="width:100%;padding:8px 12px;border:1px solid #d9d9d9;border-radius:6px;font-size:14px"/>')
         # 行式（一行一个组件）
-        return f'''      <div data-field-row="{code}" style="margin-bottom:16px">
+        req_attr = ' data-required="1"' if req else ''
+        return f'''      <div data-field-row="{code}"{req_attr} style="margin-bottom:16px">
         {label}
         {input_html}
         {desc_html}
@@ -950,14 +1102,16 @@ def generate_layout_from_items(items: list, title: str = "企业年度数据填�
     def _step_card(step_idx: int, step_name: str, body_html: str) -> str:
         # stepidx 从 1 起；默认第一步显示，其它 hidden。
         display = '' if step_idx == 1 else ' style="display:none"'
-        next_label = "提交填报" if step_idx == last_idx else "下一步"
+        is_last = step_idx == last_idx
+        next_label = "提交填报" if is_last else "下一步"
+        submit_attr = ' data-submit="true"' if is_last else ''
         return (
             f'<div class="step-pane" data-step-idx="{step_idx}"{display}>'
             '<div style="margin-bottom:24px;padding:16px;background:#f6f9ff;border-radius:8px">'
             + body_html +
             '<div style="display:flex;justify-content:space-between;margin-top:12px;align-items:center">'
             f'<button type="button" data-step-prev="{step_idx}" style="background:#fff;color:#1a1a2e;border:1px solid #d9d9d9;padding:8px 24px;border-radius:6px;font-size:14px;cursor:pointer">上一步</button>'
-            f'<button type="button" data-step-next="{step_idx}" data-last="{str(last_idx == step_idx).lower()}" style="background:#1677ff;color:#fff;border:none;padding:8px 24px;border-radius:6px;font-size:14px;cursor:pointer">{next_label}</button>'
+            f'<button type="button" data-step-next="{step_idx}" data-last="{str(is_last).lower()}"{submit_attr} style="background:#1677ff;color:#fff;border:none;padding:8px 24px;border-radius:6px;font-size:14px;cursor:pointer">{next_label}</button>'
             '</div></div></div>\n'
         )
 
@@ -1009,6 +1163,16 @@ def generate_layout_from_items(items: list, title: str = "企业年度数据填�
             out.append(_field_html(it))
     sections_html = ''.join(out)
 
+    # 无步骤条：在所有组件末尾追加「提交填报」按钮
+    submit_bar = ""
+    if step_count == 0 and out:
+        submit_bar = (
+            '<div style="text-align:right;margin-top:8px">'
+            '<button type="button" data-step-next="0" data-last="true" data-submit="true" '
+            'style="background:#1677ff;color:#fff;border:none;padding:10px 32px;border-radius:6px;font-size:15px;cursor:pointer">提交填报</button>'
+            '</div>'
+        )
+
     boot_js = _build_step_nav_script() + '\n' + build_rules_script(linkage) + '\n' + FORM_BRIDGE_SCRIPT
 
     html = f'''<!DOCTYPE html>
@@ -1030,6 +1194,7 @@ def generate_layout_from_items(items: list, title: str = "企业年度数据填�
     </div>
     {nav_tabs}
 {sections_html}
+{submit_bar}
   </div>
   {boot_js}
 </body>

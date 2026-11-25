@@ -5,7 +5,7 @@ import {
 } from 'antd'
 import {
   FileTextOutlined, SendOutlined, UploadOutlined,
-  FolderOpenOutlined, CheckCircleOutlined,
+  FolderOpenOutlined, CheckCircleOutlined, LoadingOutlined,
 } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../services/api'
@@ -89,6 +89,17 @@ export default function FillingPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [record?.id])
+
+  // 聊天区列宽测量：动态读取 right-card 真实宽度，fixed 输入框同宽对齐容器
+  const rightCardRef = useRef(null)
+  const [inputAreaWidth, setInputAreaWidth] = useState(0)
+  useEffect(() => {
+    const el = rightCardRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setInputAreaWidth(el.offsetWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [selectedTemplate, loaded])
 
   // AI 联动填充：postMessage 注入 iframe 并保存进度
   const fillFormField = (fieldFills) => {
@@ -303,6 +314,7 @@ export default function FillingPage() {
       {/* 右侧：报告助手聊天（模型选择 + 表单联动） */}
       <Col className="filling-chat-col" xs={24} md={10} lg={9}>
         <Card
+          ref={rightCardRef}
           title={
             <Space>
               <Text strong>报告助手</Text>
@@ -373,40 +385,62 @@ export default function FillingPage() {
               )}
             </div>
 
-            {/* 待发送文件提示 */}
-            {pendingFile && (
-              <div className={`chat-file-chip${pendingFile.loading ? ' loading' : ''}`}>
-                <span>{pendingFile.name}</span>
-                {pendingFile.size && <em>{pendingFile.size}</em>}
-              </div>
-            )}
-
-            {/* 输入区 */}
-            <div className="chat-input-area">
-              <Upload
-                beforeUpload={(f) => handleFileSelect(f)}
-                showUploadList={false}
-                accept=".txt,.pdf,.doc,.docx,.xls,.xlsx,.md,.csv,.jpg,.png"
-                maxCount={1}
+            {/* 输入区：fixed 屏幕底部，宽度由 rightCardRef 实测，恒与卡片同宽 */}
+            <div className="chat-input-area" style={{ width: inputAreaWidth || '100%' }}>
+              <div
+                className="chat-input-box"
+                onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#1677ff')}
+                onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#d9d9d9')}
               >
-                <Button size="small" icon={<UploadOutlined />} />
-              </Upload>
-              <Input.TextArea
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="询问填报问题或粘贴企业信息…"
-                autoSize={{ minRows: 1, maxRows: 3 }}
-                onPressEnter={(e) => {
-                  if (!e.shiftKey && !loading) { e.preventDefault(); handleSend() }
-                }}
-              />
-              <Button
-                type="primary"
-                shape="circle"
-                icon={<SendOutlined />}
-                onClick={handleSend}
-                loading={loading}
-              />
+                <Upload
+                  beforeUpload={(f) => handleFileSelect(f)}
+                  showUploadList={false}
+                  accept=".txt,.pdf,.doc,.docx,.xls,.xlsx,.md,.csv,.jpg,.png"
+                  maxCount={1}
+                >
+                  <div
+                    className="chat-input-file"
+                    title="上传文件（PDF / Word / Excel / 图片）"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <UploadOutlined />
+                  </div>
+                </Upload>
+                <Input.TextArea
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder="询问填报问题或粘贴企业信息，Enter 发送 / Shift+Enter 换行"
+                  variant="borderless"
+                  autoSize={{ minRows: 2, maxRows: 5 }}
+                  onPressEnter={(e) => {
+                    if (!e.shiftKey && !loading) { e.preventDefault(); handleSend() }
+                  }}
+                  style={{ padding: 0, resize: 'none', background: 'transparent' }}
+                />
+                {/* 已选文件提示（置入输入框内，可移除） */}
+                {pendingFile && (
+                  <div className="chat-file-chip">
+                    <span>{pendingFile.name}</span>
+                    {pendingFile.size && <em>{pendingFile.size}</em>}
+                    <span className="chat-file-clear" onClick={() => setPendingFile(null)}>✕</span>
+                  </div>
+                )}
+                <div
+                  className="chat-input-actions"
+                  style={{ visibility: loading ? 'hidden' : 'visible' }}
+                >
+                  <Button
+                    type="primary"
+                    size="small"
+                    icon={loading ? <LoadingOutlined /> : <SendOutlined />}
+                    loading={loading}
+                    disabled={loading || (!input.trim() && !pendingFile)}
+                    onClick={handleSend}
+                  >
+                    发送
+                  </Button>
+                </div>
+              </div>
             </div>
           </div>
         </Card>

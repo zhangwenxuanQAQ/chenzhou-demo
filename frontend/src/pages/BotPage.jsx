@@ -228,11 +228,13 @@ export default function BotPage() {
           <Form.Item label="描述" name="description">
             <Input.TextArea rows={2} placeholder="机器人功能说明" />
           </Form.Item>
-          <Form.Item label="关联智能体" name="agent_id">
+          <Form.Item label="关联智能体 *" name="agent_id" rules={[{ required: true, message: '请选择关联的智能体' }]}>
             <Select
               allowClear
               placeholder="选择关联的智能体"
-              options={agents.map(a => ({ label: a.name, value: a.id }))}
+              showSearch
+              optionFilterProp="label"
+              options={agents.map(a => ({ label: a.name, value: a.name }))}
             />
           </Form.Item>
           <Form.Item label="首条欢迎语" name="greeting">

@@ -1,4 +1,4 @@
-﻿"""
+"""
 API routes - Bots
 """
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -13,7 +13,7 @@ _require_apikey = make_apikey_dependency(roles=('admin', 'bot_admin'))
 
 
 @router.get("/")
-async def list_bots(request: Request, agent_id: int = None, agent_name: str = None,
+async def list_bots(request: Request, agent_id: str = None, agent_name: str = None,
                     keyword: str = '', user: dict = Depends(_require_apikey)):
     bots = bot_service.list_bots(agent_id=agent_id, agent_name=agent_name, keyword=keyword)
     return {"code": 0, "data": bots}

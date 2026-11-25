@@ -81,6 +81,14 @@ def _migrate(conn: sqlite3.Connection):
             "UPDATE llm_models SET is_default = 1 WHERE id = (SELECT MIN(id) FROM llm_models)"
         )
 
+    # 旧库补列：bots.description
+    try:
+        bcols = [r[1] for r in conn.execute("PRAGMA table_info(bots)").fetchall()]
+        if bcols and 'description' not in bcols:
+            conn.execute("ALTER TABLE bots ADD COLUMN description TEXT DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass
+
     # 补建 agent_config_history 表
     conn.execute("""
         CREATE TABLE IF NOT EXISTS agent_config_history (
@@ -105,10 +113,54 @@ def _migrate(conn: sqlite3.Connection):
         if 'parent_id' not in ficols:
             conn.execute("ALTER TABLE form_items ADD COLUMN parent_id INTEGER DEFAULT NULL")
 
-    # bots 扩展：补充欢迎语
+    # bots 扩展：补充描述和欢迎语
     bcols = {r[1] for r in conn.execute("PRAGMA table_info(bots)").fetchall()}
-    if 'welcome_message' not in bcols:
-        conn.execute("ALTER TABLE bots ADD COLUMN welcome_message TEXT DEFAULT ''")
+    if bcols:
+        if 'description' not in bcols:
+            conn.execute("ALTER TABLE bots ADD COLUMN description TEXT DEFAULT ''")
+            bcols.add('description')
+        if 'welcome_message' not in bcols:
+            conn.execute("ALTER TABLE bots ADD COLUMN welcome_message TEXT DEFAULT ''")
+            bcols.add('welcome_message')
+
+    # bots.agent_id 从 INTEGER（外键 id）迁移到 TEXT（hermes profile name）
+    if 'agent_id' in bcols:
+        agent_id_col = next((r for r in conn.execute("PRAGMA table_info(bots)").fetchall() if r[1] == 'agent_id'), None)
+        if agent_id_col and 'INT' in (agent_id_col[2] or '').upper():
+            conn.execute("ALTER TABLE bots RENAME TO _bots_bak")
+            conn.execute("""
+                CREATE TABLE bots (
+                    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name            TEXT NOT NULL,
+                    agent_id        TEXT,
+                    model_id        INTEGER,
+                    description     TEXT DEFAULT '',
+                    config_json     TEXT DEFAULT '{}',
+                    greeting        TEXT DEFAULT '',
+                    welcome_message TEXT DEFAULT '',
+                    is_published    INTEGER DEFAULT 0,
+                    created_at      TEXT,
+                    updated_at      TEXT
+                )
+            """)
+            # 迁移数据：动态读取旧表列
+            bak_cols = [r[1] for r in conn.execute("PRAGMA table_info(_bots_bak)").fetchall()]
+            for row in conn.execute("SELECT * FROM _bots_bak").fetchall():
+                d = dict(zip(bak_cols, row))
+                old_aid = d.get('agent_id')
+                new_aid = ''
+                if old_aid is not None:
+                    arow = conn.execute("SELECT name FROM agents WHERE id = ?", (old_aid,)).fetchone()
+                    new_aid = arow[0] if arow else str(old_aid)
+                conn.execute(
+                    "INSERT INTO bots (id, name, agent_id, model_id, description, config_json, greeting, welcome_message, is_published, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (d.get('id'), d.get('name'), new_aid, d.get('model_id'),
+                     d.get('description', ''), d.get('config_json', '{}'),
+                     d.get('greeting', ''), d.get('welcome_message', ''),
+                     d.get('is_published', 0), d.get('created_at'), d.get('updated_at')),
+                )
+            conn.execute("DROP TABLE _bots_bak")
 
 
 SCHEMA = """
@@ -175,7 +227,7 @@ CREATE TABLE IF NOT EXISTS agents (
 CREATE TABLE IF NOT EXISTS bots (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     name            TEXT NOT NULL,
-    agent_id        INTEGER REFERENCES agents(id),
+    agent_id        TEXT,
     model_id        INTEGER REFERENCES llm_models(id),
     description     TEXT DEFAULT '',
     config_json     TEXT DEFAULT '{}',

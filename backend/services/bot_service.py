@@ -1,55 +1,56 @@
 """
 Bot service - chatbot bindings (agent = hermes profile)
 """
-import json
-import sqlite3
 from typing import Optional, List
 
 from database import get_connection, write_lock
 
+# 前端通过 agent_name 字段展示关联的智能体（bots.agent_id 实际存储 hermes profile name）
+_ALLOWED_UPDATE_FIELDS = ['agent_id', 'name', 'description', 'greeting', 'welcome_message', 'is_published', 'config_json']
 
-def _row_to_bot(r) -> dict:
+
+def _row_to_bot(r) -> Optional[dict]:
+    """将数据库行转为前端需要的 dict，agent_id 即 agent profile name"""
+    if r is None:
+        return None
     d = dict(r)
-    # agent 信息: 显示名取自 hermes profile 的 name (agent_name)，同时在 SQL 中 JOIN 以兼容历史数据
+    # 兼容旧数据：若 agent_id 是数字（旧外键 id），尝试查 agents 表还原 name，查不到则直接用数字
+    aid = d.get('agent_id')
+    if aid is not None and isinstance(aid, int):
+        try:
+            conn = get_connection()
+            row = conn.execute("SELECT name FROM agents WHERE id = ?", (aid,)).fetchone()
+            if row:
+                d['agent_id'] = row['name']
+        except Exception:
+            pass
+    d['agent_name'] = d.get('agent_id') or ''
     d.pop('display_name', None)
     return d
 
 
-def list_bots(agent_id: Optional[int] = None, agent_name: Optional[str] = None, keyword: str = '') -> List[dict]:
-    safes = {}
-    sql = "SELECT b.*, a.name as agent_name FROM bots b LEFT JOIN agents a ON b.agent_id = a.id WHERE 1=1"
-    if agent_id is not None:
-        sql += " AND b.agent_id = ?"
-        safes['aid'] = agent_id
-    elif agent_name:
-        sql += " AND b.agent_id IN (SELECT id FROM agents WHERE name = ? OR agent_name = ?)"
-        safes['an'] = agent_name
-    if keyword:
-        sql += " AND (b.name LIKE ? OR b.description LIKE ?)"
-        safes['kw'] = f"%{keyword}%"
-    sql += " ORDER BY b.id"
-    conn = get_connection()
+def list_bots(agent_id: Optional[str] = None, agent_name: Optional[str] = None, keyword: str = '') -> List[dict]:
+    sql = "SELECT * FROM bots WHERE 1=1"
     params = []
-    for k in ('aid', 'an', 'kw'):
-        if k in safes:
-            if k == 'an':
-                params.extend([safes[k], safes[k]])
-            elif k == 'kw':
-                params.extend([safes[k], safes[k]])
-            else:
-                params.append(safes[k])
-    rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
-    for d in rows:
-        d.pop('display_name', None)
-    return rows
+    if agent_id is not None and str(agent_id).strip():
+        sql += " AND agent_id = ?"
+        params.append(str(agent_id))
+    elif agent_name:
+        sql += " AND agent_id = ?"
+        params.append(agent_name)
+    if keyword:
+        sql += " AND (name LIKE ? OR description LIKE ?)"
+        pass; params.extend([f"%{keyword}%", f"%{keyword}%"])
+    sql += " ORDER BY id"
+    conn = get_connection()
+    rows = [_row_to_bot(r) for r in conn.execute(sql, params).fetchall()]
+    return [r for r in rows if r is not None]
 
 
 def get_bot(bot_id: int) -> Optional[dict]:
     conn = get_connection()
-    r = conn.execute("SELECT b.*, a.name as agent_name FROM bots b LEFT JOIN agents a ON b.agent_id = a.id WHERE b.id = ?", (bot_id,)).fetchone()
-    if not r:
-        return None
-    return dict(r)
+    r = conn.execute("SELECT * FROM bots WHERE id = ?", (bot_id,)).fetchone()
+    return _row_to_bot(r)
 
 
 def create_bot(data: dict) -> dict:
@@ -57,28 +58,27 @@ def create_bot(data: dict) -> dict:
     with write_lock():
         with conn:
             cur = conn.execute(
-                "INSERT INTO bots (name, agent_id, description, greeting, welcome_message, created_at, updated_at) VALUES (?, ?, ?, ?, ?, datetime('now','localtime'), datetime('now','localtime'))",
-                (data['name'], data.get('agent_id'), data.get('description', ''),
-                 data.get('greeting', ''),
-                 data.get('welcome_message', ''),
-                ),
+                "INSERT INTO bots (name, agent_id, description, greeting, welcome_message, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, datetime('now','localtime'), datetime('now','localtime'))",
+                (data['name'], data.get('agent_id', ''), data.get('description', ''),
+                 data.get('greeting', ''), data.get('welcome_message', '')),
             )
             bid = cur.lastrowid
     return get_bot(bid)
 
 
 def update_bot(bot_id: int, data: dict) -> dict:
-    conn = get_connection()
     updates = {}
-    for k in ['agent_id', 'name', 'description', 'greeting', 'welcome_message', 'status', 'is_published', 'config_json']:
+    for k in _ALLOWED_UPDATE_FIELDS:
         if k in data:
             updates[k] = data[k]
     updates['updated_at'] = "datetime('now','localtime')"
-    if not updates or list(updates.keys()) == ['updated_at']:
+    if list(updates.keys()) == ['updated_at']:
         return get_bot(bot_id)
     clause = ", ".join(f"{k} = {v}" if v == "datetime('now','localtime')" else f"{k} = ?" for k, v in updates.items())
     params = [v for k, v in updates.items() if v != "datetime('now','localtime')"]
     params.append(bot_id)
+    conn = get_connection()
     with write_lock():
         with conn:
             conn.execute(f"UPDATE bots SET {clause} WHERE id = ?", params)

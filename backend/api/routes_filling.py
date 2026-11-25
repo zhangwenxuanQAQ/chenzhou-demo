@@ -192,7 +192,7 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
 
         raw_parts = []
         for chunk in llm.stream_generate_with_messages(
-                [{"role": "user", "content": prompt}], stream=True, max_tokens=4000):
+                [{"role": "user", "content": prompt}], max_tokens=4000):
             if chunk.get('error'):
                 yield _sse({"type": "error", "error": chunk['error']})
                 return

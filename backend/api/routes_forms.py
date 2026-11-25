@@ -634,11 +634,34 @@ LAYOUT_EDIT_SYSTEM_PROMPT = (
     "{\"note\":\"一句话说明做了哪些改动\",\"edits\":[[\"要被替换的原文片段\",\"替换后的新片段\"], ...]}\n"
     "要求：\n"
     "1. edits 中的原文片段必须完整、精确地出现在当前 HTML 中（可取含属性的整行）\n"
-    "2. 不要改动 <script id=\"...\"> 标签内的任何脚本，也不要新增脚本\n"
-    "3. 不要改动 data-field、data-field-row、data-step-* 等属性\n"
-    "4. 尽量小步多改，一次 3~8 处替换；无法改动的需求在 note 里说明\n"
-    "5. 只输出 JSON，不要任何解释或 markdown 代码块标记\n"
+    "2. 绝对不要改动 <script id=\"...\"> 标签内的任何脚本，也不要新增 / 删除脚本\n"
+    "3. 绝对不要改动或移除以下元素（它们是固定系统组件，不允许修改 / 删除 / 重排 / 包裹）：\n"
+    "   - 表单提交按钮：<button ... data-step-next=\"...\" ...>（包括「提交填报」「下一步」），包括其 wrapper div\n"
+    "   - 步骤标签：<div data-step-tabs> 整块，以及每个 <div data-step-tab=\"...\"> 子项\n"
+    "   - 兜底提交按钮：<button ... data-submit=\"true\" ...>提交填报</button>\n"
+    "   - 所有 data-field=\"...\"、data-field-row=\"...\" 上的 data-* 属性值\n"
+    "   - 上下文里所有 .required-tip / 校验样式用途的不变\n"
+    "4. 只可以修改：文字内容（标题/说明）、样式（CSS 数值 / 颜色 / 字号 / 间距 / 阴影 / 圆角 / 背景 / 字体 / 行高低等）\n"
+    "5. 不要将任何组件替换为其它组件（文本框 ↔ 复选框等），不要删除任何字段\n"
+    "6. 尽量小步多改，一次 3~8 处替换；无法改动的需求在 note 里说明（不要拆改系统组件）\n"
+    "7. 只输出 JSON，不要任何解释或 markdown 代码块标记\n"
 )
+
+
+_PROTECTED_NODE_PATTERNS = [
+    re.compile(r'data-step-next="[^"]*"'),
+    re.compile(r'data-step-prev="[^"]*"'),
+    re.compile(r'data-step-tab="[^"]*"'),
+    re.compile(r'data-submit="(?:true|1)"'),
+    re.compile(r'data-step-tabs[^>]*>'),
+]
+
+
+def _is_protected_snippet(snippet: str) -> bool:
+    """若文本片段中出现了上任一受保护节点，则认为受保护，不可被替换。"""
+    if not snippet:
+        return False
+    return any(p.search(snippet) for p in _PROTECTED_NODE_PATTERNS)
 
 
 @router.post("/ai/edit-layout/stream")
@@ -770,9 +793,19 @@ async def ai_edit_layout_stream(request: Request, user: dict = Depends(_require_
                 yield b"data: [DONE]\n\n"
                 return
 
-            new_html, applied, total = form_service.apply_html_edits(html, edits)
-            yield _sse({"edits": edits, "note": note, "applied": applied,
-                        "total": total, "html": new_html})
+            # 服务端再防一道：跳过任何要改写受保护节点（提交按钮 / 步骤导航 / 提交兜底按钮）的替换对
+            safe_edits, dropped = [], 0
+            for o, n in edits:
+                if _is_protected_snippet(o) or _is_protected_snippet(n):
+                    dropped += 1
+                    continue
+                safe_edits.append([o, n])
+
+            new_html, applied, total = form_service.apply_html_edits(html, safe_edits)
+            drop_note = (f"（已跳过 {dropped} 处尝试修改提交按钮 / 步骤导航等的请求）") if dropped else ""
+            yield _sse({"edits": safe_edits, "note": (note + drop_note).strip() or drop_note,
+                        "applied": applied, "total": total + dropped,
+                        "dropped": dropped, "html": new_html})
             yield b"data: [DONE]\n\n"
         except Exception as e:
             try:
