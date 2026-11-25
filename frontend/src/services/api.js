@@ -113,6 +113,52 @@ async function streamMultipartChat(base, path, fd, {
   onDone?.()
 }
 
+// 通用 JSON 请求体的 SSE 流（用于表单布局智能编辑）
+async function streamJsonChat(base, path, body, {
+  onDelta, onReason, onEvent, onDone, onError,
+}) {
+  const apiKey = localStorage.getItem('apiKey') || ''
+  const resp = await fetch(base + path, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-API-Key': apiKey,
+    },
+    body: JSON.stringify(body),
+  })
+  if (!resp.ok) {
+    let detail = `HTTP ${resp.status}`
+    try {
+      const j = await resp.json(); detail = j?.detail || detail
+    } catch { /* ignore */ }
+    throw new Error(detail)
+  }
+  const reader = resp.body.getReader()
+  const decoder = new TextDecoder()
+  let buf = ''
+  while (true) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buf += decoder.decode(value, { stream: true })
+    const lines = buf.split('\n')
+    buf = lines.pop() ?? ''
+    for (const rawLine of lines) {
+      const line = rawLine.replace(/^\uFEFF/, '').trimStart()
+      if (!line.startsWith('data:')) continue
+      const data = line.slice(5).trim()
+      if (!data) continue
+      if (data === '[DONE]') { onDone?.(); return }
+      let payload
+      try { payload = JSON.parse(data) } catch { continue }
+      if (payload.error) { onError?.(new Error(payload.error)); return }
+      if (payload.content) onDelta?.(payload.content)
+      if (payload.reasoning) onReason?.(payload.reasoning)
+      if (payload.edits !== undefined || payload.message !== undefined) onEvent?.(payload)
+    }
+  }
+  onDone?.()
+}
+
 const api = axios.create({
   baseURL: API_BASE,
   timeout: 30000
@@ -270,17 +316,22 @@ export const apiClient = {
     api.post('/forms/ai/refresh-rules', { html, linkage: linkage || [] }),
   aiRecognizeItemsStream: (data, handlers) =>
     streamMultipartChat(API_BASE, '/forms/ai/recognize-items/stream', data, handlers),
+  aiEditLayoutStream: (body, handlers) =>
+    streamJsonChat(API_BASE, '/forms/ai/edit-layout/stream', body, handlers),
   getAgents: () => api.get('/agents'),
 
   // Filling
   selectForm: (templateId) => api.post(`/filling/select-form/${templateId}`),
   getRecord: (id) => api.get(`/filling/record/${id}`),
   saveRecord: (id, data) => api.put(`/filling/record/${id}`, data),
-  submitRecord: (id) => api.post(`/filling/record/${id}/submit`),
-  aiFill: (recordId) => api.post(`/filling/record/${recordId}/ai-fill`),
   getRecordFields: (recordId) => api.get(`/filling/record/${recordId}/fields`),
-  chatFill: (data) => api.post('/filling/chat', data),
-  applyFieldFills: (recordId, fieldFills) => api.post(`/filling/chat/apply-fill/${recordId}`, { field_fills: fieldFills }),
+  getFillingModels: () => api.get('/filling/models'),
+  /**
+   * 智能填报流式对话（SSE，支持选择模型 + 表单联动）
+   * body: {record_id, question, model_id, session_id?, file_id?}
+   * handlers: {onSession, onDelta, onDone, onError}
+   */
+  fillingChatStream: (body, handlers) => streamChat(API_BASE, '/filling/chat/stream', body, handlers),
   uploadFile: (file) => {
     const formData = new FormData()
     formData.append('file', file)

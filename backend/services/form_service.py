@@ -99,14 +99,26 @@ def delete_form_item(item_id: int) -> bool:
 # ==================== Form Templates ====================
 
 def list_templates(entity_type: str = None) -> list:
-    """List all form templates."""
+    """List all form templates（含 current_version 字符串版本号）。"""
     init_db()
     conn = get_connection()
     if entity_type:
         rows = conn.execute("SELECT * FROM form_templates WHERE entity_type = ? ORDER BY id", (entity_type,)).fetchall()
     else:
         rows = conn.execute("SELECT * FROM form_templates ORDER BY id").fetchall()
-    return [dict(r) for r in rows]
+    result = []
+    for r in rows:
+        d = dict(r)
+        # 版本号已存于模板 current_version 列（publish_version 写入）
+        d['current_version'] = d.get('current_version') or ''
+        # 附带已发布信息项数量（便于前端展示「N 项」）
+        try:
+            v = get_version_by_template(d['id'])
+            d['field_count'] = len(v.get('fields', [])) if v else 0
+        except Exception:
+            d['field_count'] = 0
+        result.append(d)
+    return result
 
 
 def get_template(template_id: int) -> Optional[dict]:
@@ -764,8 +776,86 @@ def _build_step_nav_script() -> str:
 </script>'''
 
 
+def apply_html_edits(html: str, pairs: list) -> str:
+    """
+    按顺序应用 AI 输出的 [old, new] 替换对。
+    old 过长（>300字）时回退到后缀/前缀模糊匹配，避免转义漂移。
+    返回 (html, applied, total)。
+    """
+    applied = 0
+    for pair in (pairs or []):
+        if not isinstance(pair, (list, tuple)) or len(pair) < 2:
+            continue
+        old, new = pair[0], pair[1]
+        if old is None or new is None:
+            continue
+        old, new = str(old), str(new)
+        if not old:
+            continue
+        if old in html:
+            html = html.replace(old, new, 1)
+            applied += 1
+            continue
+        key = old[-120:] if len(old) > 120 else old
+        idx = html.rfind(key)
+        if idx >= 0:
+            start = max(0, idx - (len(old) - len(key)))
+            html = html[:start] + new + html[idx + len(key):]
+            applied += 1
+    return html, applied, len(pairs or [])
+
+
 _RULES_SCRIPT_RE = re.compile(r'<script id="form-rules-script">.*?</script>', re.S)
 _LEGACY_COMBINED_RE = re.compile(r'<script>(?:(?!</script>).)*?\b(?:const|var)\s+RULES\s*=.*?</script>', re.S)
+
+# 表单与父窗口（智能填报页）的通信桥接脚本：
+# - 收集 [data-field] 输入变更，postMessage 上报 {type:'form-value'}
+# - 监听 {type:'form-set-value'} 外部联动填充
+FORM_BRIDGE_SCRIPT = '''<script>
+(function(){
+  function postChange(el){
+    if(!el) return;
+    var code = el.getAttribute('data-field');
+    if(!code) return;
+    try{ window.parent.postMessage({type:'form-value', code: code, value: el.value}, '*'); }catch(e){}
+  }
+  document.addEventListener('input', function(e){
+    var el = e.target;
+    if(el && el.getAttribute && el.hasAttribute('data-field')) postChange(el);
+  });
+  // select / checkbox / radio / date 触发 change 与 input 都可能
+  document.addEventListener('change', function(e){
+    var el = e.target;
+    if(el && el.getAttribute && el.hasAttribute('data-field')) postChange(el);
+  });
+  // 恢复已有值：DOM 就绪后执行
+  setTimeout(function(){
+    var DATA = {};
+    try{ DATA = window.parent.__FORM_DATA__ || {}; }catch(e){}
+    Object.keys(DATA).forEach(function(code){
+      var el = document.querySelector('[data-field="'+code+'"]');
+      if(el && DATA[code] !== '' && DATA[code] != null){ el.value = DATA[code]; }
+    });
+  }, 0);
+  // 外部联动填充（AI 自动填报）
+  window.addEventListener('message', function(e){
+    var d = e && e.data;
+    if(d && d.type === 'form-set-value' && d.code){
+      var el = document.querySelector('[data-field="'+d.code+'"]');
+      if(el){
+        var proto;
+        if(el.tagName === 'SELECT') proto = HTMLSelectElement.prototype;
+        else if(el.tagName === 'TEXTAREA') proto = HTMLTextAreaElement.prototype;
+        else proto = HTMLInputElement.prototype;
+        Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, d.value);
+        el.dispatchEvent(new Event('input', {bubbles:true}));
+        el.dispatchEvent(new Event('change', {bubbles:true}));
+      }
+    }
+  });
+})();
+</script>
+'''
 
 
 def refresh_layout_rules(html: str, linkage: list = None) -> str:
@@ -919,7 +1009,7 @@ def generate_layout_from_items(items: list, title: str = "企业年度数据填�
             out.append(_field_html(it))
     sections_html = ''.join(out)
 
-    boot_js = _build_step_nav_script() + '\n' + build_rules_script(linkage)
+    boot_js = _build_step_nav_script() + '\n' + build_rules_script(linkage) + '\n' + FORM_BRIDGE_SCRIPT
 
     html = f'''<!DOCTYPE html>
 <html lang="zh-CN">

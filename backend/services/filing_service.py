@@ -1,147 +1,152 @@
 """
-Filling service - smart filling with AI auto-fill
+Filling service - smart filling (聊天自动填报)
 """
 import json
-import re
 import os
-import base64
-import mimetypes
-from datetime import datetime
 from typing import Optional
 
-from database import get_connection, write_lock, init_db
-import database
-from services.form_service import get_filling_record, get_version_by_template, save_record_data, submit_record
+from database import get_connection
+from file_parsers import read_file_text
+from constants import FILLING_AUTO_FILL_SYSTEM_PROMPT
 
 
-def auto_fill_form(record_id: int) -> dict:
-    """
-    Simulate AI auto-fill: populate form fields with representative data.
-    Returns the filled record with source annotations.
-    """
-    record = database.get_connection().execute(
-        "SELECT * FROM form_records WHERE id = ?", (record_id,)
-    ).fetchone()
-    if not record:
-        return None
-    record = dict(record)
-    template_id = record['template_id']
-    version = get_version_by_template(template_id)
-    if not version:
-        return record
+# ==================== 表单上下文 / 提示词构造 ====================
 
-    fields = version['fields']
-    existing_data = record.get('data', {})
-    if isinstance(existing_data, str):
-        existing_data = json.loads(existing_data or '{}')
-
-    # Simulated AI data source
-    ai_data = {
-        "企业名称": "郴州市示例餐饮管理有限公司",
-        "统一社会信用代码": "91431000MA4L2XW62X",
-        "营业执照注册号": "431000000123456",
-        "法定代表人": "张明华",
-        "注册资本": "500.00万元人民币",
-        "成立日期": "2015-06-20",
-        "企业类型": "有限责任公司（自然人投资或控股）",
-        "经营状态": "存续（在营、开业、在册）",
-        "注册地址": "湖南省郴州市北湖区五岭大道128号",
-        "经营范围": "餐饮服务；食品销售；食品经营",
-        "从业人数": "156",
-        "营业收入": "3860.00万元",
-        "净利润": "456.00万元",
-        "资产总额": "2340.00万元",
-        "负债总额": "1280.00万元",
-        "社保参保人数": "152",
-        "所属许可行业": "餐饮服务",
-    }
-    
-    filled = {}
-    sources = []
-    for field in fields:
-        code = field.get('code', '')
-        name = field.get('name', code)
-        if code in ai_data:
-            filled[code] = ai_data[code]
-            sources.append({
-                "field": code,
-                "field_name": name,
-                "value": ai_data[code],
-                "source": "智能归集数据",
-                "confidence": 0.92
-            })
-    
-    existing_data.update(filled)
-    new_progress = min(100, int(len([f for f in fields if f['code'] in existing_data and str(existing_data.get(f['code'], '')).strip()]) / max(len(fields), 1) * 100))
-    return save_record_data(record_id, existing_data, new_progress)
+def build_form_context(record: dict) -> tuple:
+    """根据填报记录取当前表单版本，返回 (fields, version)。"""
+    version = get_version_by_template(record['template_id']) if record else None
+    fields = version.get('fields', []) if version else []
+    return fields, (version or {})
 
 
-def simulate_ai_response(question: str, form_context: list, user_id: int, bot_id: int) -> dict:
-    """
-    Simulate AI chat response that can fill form fields.
-    form_context: list of form field definitions [{code, name, ...}]
-    """
-    now = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-    
-    # Simple keyword-based mock AI response
-    answer = ""
-    field_fills = []
-    
-    field_names = "、".join([f.get('name', '') for f in form_context])
-    
-    if any(kw in question for kw in ['企业名称', '公司名', '叫什么']):
-        answer = "根据贵企业在市场监管部门登记的信息，企业名称为：**郴州市示例餐饮管理有限公司**。统一社会信用代码为：91431000MA4L2XW62X。"
-        if '企业名称' in [f['code'] for f in form_context]:
-            field_fills.append({"code": "企业名称", "value": "郴州市示例餐饮管理有限公司"})
-    elif any(kw in question for kw in ['法人', '法定代表']):
-        answer = "贵公司的法定代表人为**张明华**。"
-        if '法定代表人' in [f['code'] for f in form_context]:
-            field_fills.append({"code": "法定代表人", "value": "张明华"})
-    elif any(kw in question for kw in ['注册资本']):
-        answer = "贵公司注册资本为**500.00万元人民币**。"
-        if '注册资本' in [f['code'] for f in form_context]:
-            field_fills.append({"code": "注册资本", "value": "500.00万元人民币"})
-    elif any(kw in question for kw in ['地址', '注册地址']):
-        answer = "贵公司注册地址为：**湖南省郴州市北湖区五岭大道128号**。"
-        if '注册地址' in [f['code'] for f in form_context]:
-            field_fills.append({"code": "注册地址", "value": "湖南省郴州市北湖区五岭大道128号"})
-    elif any(kw in question for kw in ['从业人数', '员工']):
-        answer = "贵公司当前从业人数为 **156人**，其中社保参保人数152人。"
-        if '从业人数' in [f['code'] for f in form_context]:
-            field_fills.append({"code": "从业人数", "value": "156"})
-    elif any(kw in question for kw in ['营业收入', '营收']):
-        answer = "贵公司上一年度营业收入为 **3860.00万元**，净利润456.00万元。"
-        if '营业收入' in [f['code'] for f in form_context]:
-            field_fills.append({"code": "营业收入", "value": "3860.00万元"})
-    elif any(kw in question for kw in ['经营范围']):
-        answer = "贵公司经营范围为：**餐饮服务；食品销售；食品经营**。"
-        if '经营范围' in [f['code'] for f in form_context]:
-            field_fills.append({"code": "经营范围", "value": "餐饮服务；食品销售；食品经营"})
-    elif any(kw in question for kw in ['社保']):
-        answer = "贵公司上一年度社保参保人数为 **152人**。"
-        if '社保参保人数' in [f['code'] for f in form_context]:
-            field_fills.append({"code": "社保参保人数", "value": "152"})
-    else:
-        answer = f"已收到你的问题：\"{question}\"。根据企业年报填报指南，{field_names[:50]}… 这些项目需要如实填写。建议参考《企业信息公示暂行条例》《个体工商户年度报告暂行办法》等相关规定。如有具体数据问题，可输入具体字段名称获取对应信息。例如：\"法人在哪里填写？\"、\"注册资本怎么填？\""
-
-    return {
-        "answer": answer,
-        "field_fills": field_fills,
-        "sources": field_fills if field_fills else [],
-        "suggestions": ["法人在哪里填写？", "注册资本怎么填？", "从业人数怎么填报？", "社保信息如何填写？"]
-    }
+def collect_field_codes(fields: list, data: dict) -> set:
+    """统计已填写（非空值）的字段 code 集合。"""
+    codes = set()
+    for f in fields:
+        code = f.get('code', '')
+        if not code:
+            continue
+        v = (data or {}).get(code)
+        if isinstance(v, str) and not v.strip():
+            continue
+        if v is not None and v != '':
+            codes.add(code)
+    return codes
 
 
-def parse_image_explanation(image_base64: str, context: list) -> dict:
-    """
-    Simulate image analysis: read an uploaded image and explain its relevance.
-    """
-    return {
-        "answer": "已识别上传文件，检测到营业执照扫描件。根据图片内容识别到：\n- **企业名称**：郴州市示例餐饮管理有限公司\n- **统一社会信用代码**：91431000MA4L2XW62X\n- **法定代表人**：张明华\n- **注册资本**：500.00万元\n\n这些字段已自动匹配到对应表单字段，是否将识别结果填入表单？",
-        "field_fills": [
-            {"code": "企业名称", "value": "郴州市示例餐饮管理有限公司"},
-            {"code": "统一社会信用代码", "value": "91431000MA4L2XW62X"},
-            {"code": "法定代表人", "value": "张明华"},
-            {"code": "注册资本", "value": "500.00万元人民币"}
-        ]
-    }
+def calc_progress(fields: list, data: dict) -> int:
+    """按已填信息项数量计算填写进度百分比。"""
+    total = len(fields) or 1
+    return min(100, int(len(collect_field_codes(fields, data)) / total * 100))
+
+
+def get_existing_data(record: dict) -> dict:
+    """返回记录中已填写的字段值（dict）。"""
+    data = record.get('data', {}) if record else {}
+    if isinstance(data, str):
+        data = json.loads(data or '{}')
+    return data
+
+
+def build_filling_user_prompt(question: str, history: list,
+                              file_name: str = '', file_text: str = '',
+                              fields: list = None, data: dict = None) -> str:
+    """组装自动填报的用户提示词（含表单字段、已有值与对话历史）。"""
+    codes = collect_field_codes(fields or [], data or {})
+    fields_desc = []
+    for f in (fields or []):
+        code = f.get('code', '')
+        item = {
+            "code": code,
+            "name": f.get('name', code),
+            "type": f.get('type') or f.get('field_type') or 'input',
+            "required": bool(f.get('required')),
+            "options": f.get('options', []) or [],
+        }
+        if code in codes:
+            item['filled'] = True
+        fields_desc.append(item)
+    fields_json = json.dumps(fields_desc, ensure_ascii=False)
+
+    system = FILLING_AUTO_FILL_SYSTEM_PROMPT.format(fields_json=fields_json)
+
+    parts = [system]
+
+    if history:
+        turns = []
+        for m in history[-6:]:
+            text = (m.get('content') or '').strip()
+            if not text:
+                continue
+            turns.append(('用户：' if m.get('role') == 'user' else '助手：') + text[:800])
+        if turns:
+            parts.append("## 对话历史\n" + "\n".join(turns))
+
+    if file_text:
+        parts.append(f"## 用户上传的文件（{file_name}）正文\n{file_text}")
+
+    parts.append(f"## 用户本次问题\n{question}")
+    return "\n\n".join(parts)
+
+
+def file_to_text(file_id: str) -> tuple:
+    """按 file_id 读取解析上传文件文本，返回 (filename, text)；失败返回 ('', '')。"""
+    if not file_id:
+        return '', ''
+    try:
+        from database import PROJECT_ROOT
+        path = file_id
+        if not os.path.isabs(path):
+            path = os.path.join(PROJECT_ROOT, path)
+        if not os.path.exists(path):
+            return os.path.basename(file_id), ''
+        with open(path, 'rb') as f:
+            data = f.read()
+        text = (read_file_text(data, os.path.basename(path)) or '').strip()
+        return os.path.basename(file_id), text[:20000]
+    except Exception:
+        return os.path.basename(file_id), ''
+
+
+# ==================== LLM 响应解析 ====================
+
+def parse_filling_response(raw: str) -> dict:
+    """解析 LLM 输出为 {answer, field_fills}；解析失败时把原文作为 answer。"""
+    raw = (raw or '').strip()
+    if not raw:
+        return {'answer': '抱歉，这次没有生成有效回答，请再试一次。', 'field_fills': []}
+
+    text = raw
+    # 去掉 markdown 代码围栏
+    if '```' in text:
+        import re
+        m = re.search(r'```(?:json)?\s*(.*?)```', text, re.S)
+        if m:
+            text = m.group(1).strip()
+
+    start = text.find('{')
+    if start >= 0:
+        try:
+            obj = json.loads(text[start:])
+            if isinstance(obj, dict):
+                fills = []
+                for item in obj.get('field_fills') or []:
+                    if not isinstance(item, dict):
+                        continue
+                    code = (item.get('code') or '').strip()
+                    value = item.get('value')
+                    if code and value not in (None, ''):
+                        fills.append({
+                            'code': code,
+                            'value': value,
+                            'field_name': item.get('field_name', ''),
+                        })
+                return {
+                    'answer': str(obj.get('answer') or '').strip(),
+                    'field_fills': fills,
+                }
+        except Exception:
+            pass
+
+    # 解析失败降级：原文作为回答
+    return {'answer': raw, 'field_fills': []}

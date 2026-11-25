@@ -117,6 +117,8 @@ function AiRecognizeDrawer({
   open, onClose,
   title, placeholder,
   onResult,          // 兼容保留，layout 变体使用
+  onLayoutEdit,      // layout 变体流式：(instruction, files, target) => void
+  currentHtml = '',  // layout 变体：当前表单 HTML（供智能编辑）
   models = [], agents = [],
   defaultTarget = null,
   existingCodes = [], // codes already in DB, to highlight/skip
@@ -194,16 +196,63 @@ function AiRecognizeDrawer({
     setSending(true)
     try {
       if (variant === 'layout') {
-        // 布局生成：非流式，走原有 aiGenerateLayout 接口
-        const fileContent = qcFiles.map(f => `[文件 ${f.name}]`).join('\n')
-        const result = await onResult(text, fileContent, target)
-        append(result.reply || '布局生成完成，请查看右侧 HTML。')
-        setMessages(prev => {
-          const i = prev.length - 1
-          const next = [...prev]
-          next[i] = { ...next[i], streaming: false }
-          return next
-        })
+        // 布局编辑：SSE 流式，模型返回编辑指令，后端应用后回传新 HTML
+        if (!currentHtml) {
+          append('\n\n请先用「根据信息项生成」生成布局，再进行智能编辑。')
+          setMessages(prev => {
+            const i = prev.length - 1
+            const next = [...prev]
+            next[i] = { ...next[i], streaming: false }
+            return next
+          })
+        } else {
+          const fileContent = qcFiles.map(f => `[文件 ${f.name}]`).join('\n')
+          const body = {
+            html: currentHtml,
+            instruction: fileContent ? `${text}\n\n附件：${fileContent}` : text,
+          }
+          if (target.type === 'model') body.model_id = target.id
+          else body.agent_name = target.name
+          await apiClient.aiEditLayoutStream(body, {
+            onDelta: (token) => append(token),
+            onReason: (token) => append(token, '\n*'),
+            onEvent: (ev) => {
+              if (ev.edits !== undefined && ev.html) {
+                onLayoutEdit?.(ev.html)
+                const applied = ev.applied != null ? ev.applied : 0
+                const total = ev.total != null ? ev.total : 0
+                const note = ev.note ? `\n${ev.note}` : ''
+                append(`\n\n✅ 已应用 ${applied}/${total} 处修改，布局已实时更新。${note}`)
+              } else if (ev.message) {
+                const raw = ev.raw ? `\n\n<details open><summary>模型原始响应（含细节）</summary><pre style="font-size:12px;max-height:240px;overflow:auto;background:#f5f5f5;padding:8px;border-radius:4px;margin:6px 0 0">${ev.raw}</pre></details>` : ''
+                append(`\n\n⚠️ ${ev.message}${raw}`)
+              }
+              setMessages(prev => {
+                const i = prev.length - 1
+                const next = [...prev]
+                next[i] = { ...next[i], streaming: false }
+                return next
+              })
+            },
+            onError: (err) => {
+              append(`\n\n❌ 编辑异常：${err.message || err}`)
+              setMessages(prev => {
+                const i = prev.length - 1
+                const next = [...prev]
+                next[i] = { ...next[i], streaming: false }
+                return next
+              })
+            },
+            onDone: () => {
+              setMessages(prev => {
+                const i = prev.length - 1
+                const next = [...prev]
+                next[i] = { ...next[i], streaming: false }
+                return next
+              })
+            },
+          })
+        }
       } else {
         await apiClient.aiRecognizeItemsStream(fd, {
           onDelta: (token) => append(token),
@@ -254,7 +303,7 @@ function AiRecognizeDrawer({
       const c = containerRef.current
       if (c) c.scrollTop = c.scrollHeight
     }
-  }, [input, fileList, sending, aiTarget])
+  }, [input, fileList, sending, aiTarget, variant, currentHtml])
 
   const toggleItem = (code) => {
     setSelectedCodes(prev => {
@@ -737,20 +786,27 @@ export default function FormManage() {
     return strip(roots)
   }, [items])
 
-  // ── AI Handlers ───────────────────────────────────────────────────────────
-  const handleAiLayout = useCallback(async (question, fileContent, aiTarget) => {
-    if (!aiTarget) throw new Error('请选择模型或智能体')
-    const payload = { items, layout_pref: question, file_content: fileContent || '' }
-    if (aiTarget.type === 'model') payload.model_id = aiTarget.id
-    else payload.agent_name = aiTarget.name
-    const res = await apiClient.aiGenerateLayout(payload)
-    const html = res.data?.html || ''
-    if (html) {
-      setHtmlCode(html)
-      setLayoutHtml(html)
+  // 智能生成：把 AI 应用编辑后的新 HTML 写回，并持久化到当前版本
+  const handleAiLayout = useCallback(async (newHtml) => {
+    if (!currentTmpl || !newHtml) return
+    setHtmlCode(newHtml)
+    setLayoutHtml(newHtml)
+    if (activeVersion) {
+      try {
+        const layoutObj = typeof activeVersion.layout === 'string'
+          ? JSON.parse(activeVersion.layout || '{}') : (activeVersion.layout || {})
+        layoutObj.html = newHtml
+        await apiClient.createTemplateVersion(currentTmpl.id, {
+          version: activeVersion.version,
+          fields: activeVersion.fields || [],
+          layout: layoutObj,
+          linkage: activeVersion.linkage || [],
+        })
+      } catch (e) {
+        message.error(e?.response?.data?.detail || 'AI 布局保存失败：' + (e.message || e))
+      }
     }
-    return { reply: res.message || '布局已生成，查看右侧预览。' }
-  }, [items])
+  }, [currentTmpl, activeVersion])
 
   // 根据信息项生成：默认规则 — 顺序一项一行，连续 step 合并为步骤条，子项挂在父项下
   const handleGenerateLayoutFromItems = useCallback(async () => {
@@ -768,8 +824,12 @@ export default function FormManage() {
     }
     try {
       // 给后端带完整的信息项列表 + 联动规则 + 模板标题
-      const cur = activeVersion && activeVersion.layout
-      const currentLinkage = (cur && Array.isArray(cur.linkage)) ? cur.linkage : []
+      const curLayout = activeVersion && activeVersion.layout
+      const versionLink = activeVersion && !!activeVersion.linkage
+        ? (typeof activeVersion.linkage === 'string'
+          ? JSON.parse(activeVersion.linkage || '[]') : activeVersion.linkage)
+        : (curLayout && curLayout.linkage || [])
+      const currentLinkage = (linkageRows && linkageRows.length) ? linkageRows : (versionLink || [])
       const res = await apiClient.generateLayoutFromItems(fullItems, {
         title: currentTmpl?.name || '企业年度数据填报',
         linkage: currentLinkage,
@@ -778,14 +838,24 @@ export default function FormManage() {
       if (html) {
         setHtmlCode(html)
         setLayoutHtml(html)
-        message.success('已根据信息项生成布局')
+        // 同步把 linkage 持久化到当前版本的 layout，避免后续被清空
+        if (currentTmpl && activeVersion && currentLinkage.length) {
+          apiClient.createTemplateVersion(currentTmpl.id, {
+            version: activeVersion.version,
+            fields: activeVersion.fields || [],
+            layout: { ...(typeof curLayout === 'string' ? JSON.parse(curLayout || '{}') : (curLayout || {})),
+                       html, linkage: currentLinkage },
+            linkage: currentLinkage,
+          }).catch(() => {})
+        }
+        message.success('已根据信息项生成布局（含规则联动）')
       } else {
         message.warning(res?.message || '未生成有效布局')
       }
     } catch (e) {
       message.error('生成失败：' + (e?.response?.data?.detail || e.message || e))
     }
-  }, [items, activeVersion, currentTmpl])
+  }, [items, activeVersion, currentTmpl, linkageRows])
 
   const saveAiItems = useCallback(async (toSave) => {
     // 1) 先确定已有步骤 code→id 映射（避免重复创建）
@@ -1643,9 +1713,10 @@ export default function FormManage() {
       <AiRecognizeDrawer
         open={aiLayoutDrawerOpen}
         onClose={() => setAiLayoutDrawerOpen(false)}
-        title="AI 智能生成布局"
-        placeholder="描述布局偏好，例如：两列布局，按分类分组，财务数据独立成行…"
-        onResult={handleAiLayout}
+        title="AI 智能生成 / 编辑布局"
+        placeholder="例如：背景色改成淡蓝色、标题加大号字、组件改成两列布局…（修改会自动应用并实时更新）"
+        onLayoutEdit={handleAiLayout}
+        currentHtml={htmlCode}
         models={models}
         agents={agents}
         existingCodes={[]}

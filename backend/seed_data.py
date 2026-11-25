@@ -5,6 +5,7 @@ import json
 from datetime import datetime
 
 from database import get_connection, write_lock, init_db
+from services import form_service
 
 
 SAMPLE_LLM_MODELS = [
@@ -355,12 +356,17 @@ def seed_data():
                          t['current_version'], now, now)
                     )
                     template_id = cur.lastrowid
+                    layout = t.get('layout') or {}
+                    # 旧数据未生成渲染 HTML 时，按 version 的 fields 自动生成
+                    if not layout.get('html'):
+                        layout['html'] = form_service.generate_layout_from_items(
+                            t['fields'], t['name'], t.get('linkage', []))
                     conn.execute(
                         "INSERT INTO form_template_versions (template_id, version, fields_json, layout_json, linkage_json, is_published, created_at) "
                         "VALUES (?, ?, ?, ?, ?, 1, ?)",
                         (template_id, 'v1.0',
                          json.dumps(t['fields'], ensure_ascii=False),
-                         json.dumps(t.get('layout', {}), ensure_ascii=False),
+                         json.dumps(layout, ensure_ascii=False),
                          json.dumps(t.get('linkage', []), ensure_ascii=False), now)
                     )
 

@@ -1,445 +1,422 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import {
-  Card, Form, Input, Select, DatePicker, InputNumber, Button, Space,
-  message, Row, Col, Progress, Tag, Upload, Spin, Tooltip, Typography
+  Card, Row, Col, Tag, Typography, Button, Space,
+  Upload, Progress, message, Empty, Input, Select, Avatar,
 } from 'antd'
 import {
-  SendOutlined, PaperClipOutlined, RobotOutlined,
-  CheckCircleOutlined, ReloadOutlined, SaveOutlined, RocketOutlined,
-  FormOutlined
+  FileTextOutlined, SendOutlined, UploadOutlined,
+  FolderOpenOutlined, CheckCircleOutlined,
 } from '@ant-design/icons'
-import dayjs from 'dayjs'
-import apiClient from '../services/api'
+import { useNavigate } from 'react-router-dom'
+import { apiClient } from '../services/api'
 import './FillingPage.css'
 
-const { TextArea } = Input
 const { Text } = Typography
 
-const fieldComponentMap = {
-  input: Input,
-  textarea: TextArea,
-  number: InputNumber,
-  date: DatePicker,
-  select: Select,
+// 模板版本号：兼容后端返回的 dict（current_version 为版本对象）/ 字符串两种结构
+const versionOf = (t) => {
+  const v = t?.current_version
+  if (!v) return ''
+  return typeof v === 'string' ? v : (v.version || '')
 }
 
 export default function FillingPage() {
+  const navigate = useNavigate()
   const [templates, setTemplates] = useState([])
   const [selectedTemplate, setSelectedTemplate] = useState(null)
   const [record, setRecord] = useState(null)
-  const [fields, setFields] = useState([])
-  const [form] = Form.useForm()
-
-  // Chat state
+  const [html, setHtml] = useState('')
+  const [formVersion, setFormVersion] = useState('')
+  const [models, setModels] = useState([])
+  const [modelId, setModelId] = useState(null)
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
-  const [filling, setFilling] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [pendingFile, setPendingFile] = useState(null)
+  const iframeRef = useRef(null)
   const chatRef = useRef(null)
+  const formValuesRef = useRef({})
+  const messagesRef = useRef([])
 
-  // Load published templates
+  useEffect(() => { messagesRef.current = messages }, [messages])
   useEffect(() => {
-    apiClient.getTemplates().then(res => {
-      const published = (res.data || []).filter(t => t.is_published === 1 || t.is_published === true)
-      setTemplates(published)
-    }).catch(() => {})
-  }, [])
-
-  // Scroll chat to bottom
-  useEffect(() => {
-    chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight, behavior: 'smooth' })
+    if (chatRef.current) chatRef.current.scrollTop = chatRef.current.scrollHeight
   }, [messages])
 
-  // Select form
-  const handleSelectForm = async (templateId) => {
-    setSelectedTemplate(null)
-    setRecord(null)
-    setMessages([])
-    try {
-      const res = await apiClient.selectForm(templateId)
-      setRecord(res.data)
-      // Load template version
-      const tRes = await apiClient.getTemplate(templateId)
-      setSelectedTemplate(tRes.data)
-      const vRes = await apiClient.getRecordFields(res.data.id)
-      setFields(vRes.data.fields)
-      // Fill form with existing data
-      if (res.data.data) {
-        form.setFieldsValue(res.data.data)
-      }
-    } catch (e) {
-      message.error('选择表单失败')
-    }
-  }
+  // 挂载时加载已发布模板列表 & 模型库模型
+  useEffect(() => {
+    Promise.all([apiClient.getTemplates(), apiClient.getFillingModels()])
+      .then(([tplRes, modelRes]) => {
+        setTemplates((tplRes.data || []).filter((t) => t.is_published))
+        const ms = (modelRes.data || []).filter((m) => m.is_active)
+        setModels(ms)
+        if (ms.length) setModelId(ms.find((m) => m.is_default)?.id || ms[0].id)
+      })
+      .catch(console.error)
+  }, [])
 
-  // Save progress
-  const handleSave = async () => {
-    setSaving(true)
+  // ==================== 表单保存 / 进度同步 ====================
+  // 每填写一个信息项（iframe postMessage 回值）同步计算并保存进度
+  const saveProgress = async (dataMap) => {
+    if (!record) return
     try {
-      const values = form.getFieldsValue()
-      await apiClient.saveRecord(record.id, values)
-      message.success('填报进度已保存')
-      const res = await apiClient.getRecord(record.id)
-      setRecord(res.data)
+      setSaving(true)
+      const res = await apiClient.saveRecord(record.id, { data: dataMap || {} })
+      const next = res.data || {}
+      setRecord(next)
     } catch (e) {
-      message.error('保存失败')
+      console.error(e)
     } finally {
       setSaving(false)
     }
   }
 
-  // AI Auto-fill
-  const handleAiFill = async () => {
-    if (!record) return
-    setFilling(true)
+  // 监听 iframe 表单 value 事件（每填写一个信息项触发）
+  useEffect(() => {
+    let timer = null
+    const onMsg = (e) => {
+      const d = e.data
+      if (!d || d.type !== 'form-value') return
+      formValuesRef.current[d.code] = d.value
+      clearTimeout(timer)
+      timer = setTimeout(() => saveProgress(formValuesRef.current), 800)
+    }
+    window.addEventListener('message', onMsg)
+    return () => {
+      window.removeEventListener('message', onMsg)
+      clearTimeout(timer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [record?.id])
+
+  // AI 联动填充：postMessage 注入 iframe 并保存进度
+  const fillFormField = (fieldFills) => {
+    if (!fieldFills?.length) return
+    const win = iframeRef.current?.contentWindow
+    fieldFills.forEach((f) => {
+      if (!win || !f.code) return
+      const value = typeof f.value === 'string' ? f.value : JSON.stringify(f.value)
+      formValuesRef.current[f.code] = value
+      win.postMessage({ type: 'form-set-value', code: f.code, value }, '*')
+    })
+    saveProgress(formValuesRef.current)
+  }
+
+  // ==================== 选择填报表单 ====================
+  const handleSelectForm = async (t) => {
     try {
-      const res = await apiClient.aiFill(record.id)
-      const newRecord = res.data
-      setRecord(newRecord)
-      if (newRecord.data) form.setFieldsValue(newRecord.data)
-      message.success(`AI智能预填完成，进度 ${newRecord.progress}%`)
+      const res = await apiClient.selectForm(t.id)
+      const rec = res.data || {}
+      setRecord(rec)
+      setSelectedTemplate(t)
+      setMessages([])
+      formValuesRef.current = {}
+      // 回填已有数据（先于 srcDoc 渲染，iframe 初始化脚本会读取 window.__FORM_DATA__）
+      window.__FORM_DATA__ = (typeof rec.data === 'string' ? JSON.parse(rec.data || '{}') : rec.data) || {}
+      const fRes = await apiClient.getRecordFields(rec.id)
+      const d = fRes.data || {}
+      setFormVersion(d.version || versionOf(t))
+      setHtml(d.html || '')
     } catch (e) {
-      message.error('AI预填失败')
-    } finally {
-      setFilling(false)
+      message.error('加载填报记录失败')
     }
   }
 
-  // Submit
-  const handleSubmit = async () => {
-    if (!record) return
+  // ==================== 模型聊天（SSE，流式 + 表单联动） ====================
+  const sendChat = async (text, fileMeta = null) => {
+    if (!record || (!text && !fileMeta)) return
+    if (!modelId) { message.warning('请先选择一个模型'); return }
+    setLoading(true)
+    setMessages((prev) => [
+      ...prev,
+      { role: 'user', content: text || '(文件)', time: '', fileMeta: fileMeta || null },
+      { role: 'assistant', content: '', streaming: true },
+    ])
     try {
-      const values = form.getFieldsValue()
-      await apiClient.saveRecord(record.id, values)
-      const res = await apiClient.submitRecord(record.id)
-      message.success('年报填报已提交成功！')
-      setRecord(res.data)
-    } catch (e) {
-      message.error('提交失败')
-    }
-  }
-
-  // Chat send
-  const sendNow = (q) => {
-    setInput(q)
-    setTimeout(() => handleSend(), 50)
-  }
-
-  const handleSend = async () => {
-    if (!input.trim() || !record) return
-    const question = input.trim()
-    setInput('')
-
-    const userMsg = { role: 'user', content: question, time: dayjs().format('HH:mm') }
-    setMessages(prev => [...prev, userMsg, { role: 'bot', content: '', loading: true }])
-
-    try {
-      // Get existing session or create new
-      const sessionsRes = await apiClient.getSessions(1)
-      let sessionId
-      let existingSession = (sessionsRes.data || []).find(s => {
-        return s.title && s.title.includes('填报')
-      })
-
-      if (existingSession) {
-        sessionId = existingSession.id
-      } else {
-        const createRes = await apiClient.createQaSession({ bot_id: 1, title: '填报助手对话' })
-        sessionId = createRes.data.id
-      }
-
-      const res = await apiClient.chatFill({
-        session_id: sessionId,
-        question,
+      await apiClient.fillingChatStream({
         record_id: record.id,
-        bot_id: 1
-      })
-      const botData = res.data
-      // Remove loading state
-      setMessages(prev => {
-        const filtered = prev.filter(m => !m.loading)
-        return [...filtered, {
-          role: 'bot',
-          content: botData.answer,
-          fieldFills: botData.field_fills || [],
-          suggestions: botData.suggestions || [],
-          time: dayjs().format('HH:mm')
-        }]
-      })
-
-      // Auto-fill if bot response has field fills
-      if (botData.field_fills && botData.field_fills.length > 0) {
-        try {
-          await apiClient.applyFieldFills(record.id, botData.field_fills)
-          const updatedRes = await apiClient.getRecord(record.id)
-          setRecord(updatedRes.data)
-          if (updatedRes.data.data) form.setFieldsValue(updatedRes.data.data)
-          message.success(`已将 ${botData.field_fills.length} 个字段自动填入表单`)
-        } catch (e2) {
-          console.error('auto fill failed', e2)
-        }
-      }
-    } catch (e) {
-      setMessages(prev => prev.filter(m => !m.loading).concat({
-        role: 'bot', content: '抱歉，服务暂时不可用，请稍后重试。',
-        time: dayjs().format('HH:mm')
-      }))
-    }
-  }
-
-  // Upload file
-  const handleUpload = async (file) => {
-    const formData = new FormData()
-    formData.append('file', file)
-    try {
-      const res = await apiClient.uploadFile(file)
-      const fileId = res.data.file_id
-      const userMsg = { role: 'user', content: `[上传文件: ${file.name}]`, time: dayjs().format('HH:mm') }
-      setMessages(prev => [...prev, userMsg, { role: 'bot', content: '', loading: true }])
-
-      const sessionsRes = await apiClient.getSessions(1)
-      let sessionId
-      let existingSession = (sessionsRes.data || []).find(s => s.title?.includes('填报'))
-      if (existingSession) {
-        sessionId = existingSession.id
-      } else {
-        const createRes = await apiClient.createQaSession({ bot_id: 1, title: '填报助手对话' })
-        sessionId = createRes.data.id
-      }
-
-      const chatRes = await apiClient.chatFill({
-        session_id: sessionId,
-        question: '请识别上传文件并填写表单',
-        file_id: fileId,
-        record_id: record.id,
-        bot_id: 1
-      })
-      const botData = chatRes.data
-      setMessages(prev => {
-        const filtered = prev.filter(m => !m.loading)
-        return [...filtered, {
-          role: 'bot',
-          content: botData.answer,
-          fieldFills: botData.field_fills || [],
-          time: dayjs().format('HH:mm')
-        }]
-      })
-      if (botData.field_fills?.length > 0) {
-        await apiClient.applyFieldFills(record.id, botData.field_fills)
-        const updatedRes = await apiClient.getRecord(record.id)
-        setRecord(updatedRes.data)
-        if (updatedRes.data.data) form.setFieldsValue(updatedRes.data.data)
-      }
-    } catch (e) {
-      message.error('文件上传处理失败')
-    }
-  }
-
-  // ==================== Template Selection View ====================
-  if (!record) {
-    return (
-      <div className="animate-fade-in filling-page">
-        <Card title={<span><FormOutlined /> 选择填报表单</span>}>
-          <Text type="secondary">请选择要填报的年报表单模板，选择后可进入表单填写和智能问答界面。</Text>
-          <Row gutter={[12, 12]} style={{ marginTop: 20 }}>
-            {templates.map(t => (
-              <Col span={8} key={t.id}>
-                <Card
-                  hoverable
-                  style={{ borderColor: '#1677ff', borderWidth: 1 }}
-                  onClick={() => handleSelectForm(t.id)}
-                  bodyStyle={{ padding: 16, cursor: 'pointer' }}
-                >
-                  <Text strong style={{ fontSize: 15 }}>{t.name}</Text>
-                  <div style={{ marginTop: 8 }}>
-                    <Tag color="blue">{t.entity_type}</Tag>
-                    {t.category && <Tag>{t.category}</Tag>}
-                  </div>
-                  {t.description && <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 8 }}>{t.description}</Text>}
-                </Card>
-              </Col>
-            ))}
-          </Row>
-        </Card>
-      </div>
-    )
-  }
-
-  const progress = record.progress || 0
-
-  // ==================== Filling View ====================
-  return (
-    <div className="animate-fade-in filling-page">
-      <Row gutter={16} className="filling-row">
-        {/* Left: Form */}
-        <Col span={14} className="filling-form-col">
-          <Card
-            size="small"
-            title={
-              <div className="filling-header">
-                <span><FormOutlined /> {selectedTemplate?.name || '填报表单'}</span>
-                <Space>
-                  <Tag color={progress === 100 ? 'green' : 'blue'}>
-                    进度 {progress}%
-                  </Tag>
-                  <Button size="small" icon={<RocketOutlined />} loading={filling} onClick={handleAiFill}>
-                    AI智能预填
-                  </Button>
-                  <Button size="small" icon={<SaveOutlined />} loading={saving} onClick={handleSave}>
-                    保存进度
-                  </Button>
-                  <Button size="small" type="primary" onClick={handleSubmit}
-                    disabled={record.status === 'submitted'}>
-                    提交年报
-                  </Button>
-                </Space>
-              </div>
+        question: text || '请识别上传文件并填写表单',
+        model_id: modelId,
+        file_id: fileMeta?.file_id || '',
+      }, {
+        onDelta: (delta) => {
+          setMessages((prev) => {
+            const p = [...prev]
+            p[p.length - 1] = { ...p[p.length - 1], content: p[p.length - 1].content + delta, streaming: true }
+            return p
+          })
+        },
+        onDone: (payload) => {
+          const answer = payload?.answer ?? ''
+          const fieldFills = payload?.field_fills || []
+          fillFormField(fieldFills)
+          setMessages((prev) => {
+            const p = [...prev]
+            p[p.length - 1] = {
+              role: 'assistant',
+              content: answer,
+              filled: fieldFills.length || undefined,
+              progress: payload?.progress,
             }
-          >
-            <Progress percent={progress} size="small" style={{ marginBottom: 16 }}
-              status={progress === 100 ? 'success' : 'active'} />
+            return p
+          })
+        },
+        onError: (err) => {
+          message.error('对话失败：' + err.message)
+          setMessages((prev) => {
+            const p = [...prev]
+            p[p.length - 1] = { role: 'assistant', content: p[p.length - 1].content || '(请求失败)', error: true }
+            return p
+          })
+        },
+      })
+    } catch (e) {
+      message.error('对话请求失败：' + e.message)
+      setMessages((prev) => {
+        const p = [...prev]
+        p[p.length - 1] = { role: 'assistant', content: p[p.length - 1].content || '(请求失败)', error: true }
+        return p
+      })
+    } finally {
+      setLoading(false)
+    }
+  }
 
-            {record.status === 'submitted' && (
-              <div style={{ color: '#52c41a', marginBottom: 12 }}>
-                ✓ 年报已提交，如需修改请联系管理员
+  const handleSend = () => {
+    const text = input.trim()
+    const fileMeta = pendingFile
+    setInput('')
+    setPendingFile(null)
+    sendChat(text, fileMeta)
+  }
+
+  const handleFileSelect = async (file) => {
+    try {
+      setPendingFile({ name: file.name, size: (file.size / 1024).toFixed(1) + ' KB', loading: true })
+      const res = await apiClient.uploadFile(file)
+      setPendingFile({
+        name: file.name,
+        size: (file.size / 1024).toFixed(1) + ' KB',
+        file_id: res.data?.file_id,
+      })
+      message.success('文件已上传，可发送对话')
+    } catch (e) {
+      message.error('文件上传失败')
+    }
+    return false // 阻止 antd 自动上传
+  }
+
+  // ==================== 选择填报表单视图 ====================
+  const renderSelectionView = () => (
+    <div className="template-selection">
+      <div className="selection-header">
+        <FileTextOutlined className="selection-icon" />
+        <div>
+          <h3>选择填报表单</h3>
+          <p>请选择需要填报的年报表单模板，选择后可进入智能填报界面</p>
+        </div>
+      </div>
+      <Row gutter={[16, 16]}>
+        {templates.map((t) => (
+          <Col xs={24} sm={12} lg={8} xl={6} key={t.id}>
+            <Card hoverable className="template-card" onClick={() => handleSelectForm(t)}>
+              <div className="template-card-header">
+                <FileTextOutlined className="icon" />
+                <Tag color={t.entity_type === '私营公司' ? 'blue' : t.entity_type === '股份有限公司' ? 'purple' : 'default'}>
+                  {t.entity_type}
+                </Tag>
+              </div>
+              <h4 className="template-name">{t.name}</h4>
+              <p className="template-desc">{t.description}</p>
+              <div className="template-meta">
+                <Tag color="green">{versionOf(t)}</Tag>
+                <span className="version-text">表单版本</span>
+                <span className="field-count">
+                  {t.field_count ? `共 ${t.field_count} 个信息项` : (t.current_version?.fields?.length ? `共 ${t.current_version.fields.length} 个信息项` : '')}
+                </span>
+              </div>
+              {saving && <div className="template-loading">保存中…</div>}
+            </Card>
+          </Col>
+        ))}
+      </Row>
+      {templates.length === 0 && (
+        <Empty description="暂无已发布的填报表单模板，请先在表单管理中发布" />
+      )}
+    </div>
+  )
+
+  // ==================== 填报视图（HTML 渲染 + 模型聊天） ====================
+  const renderFillingView = () => (
+    <Row className="filling-row" gutter={[16, 16]}>
+      {/* 左侧：表单 HTML 渲染 */}
+      <Col className="filling-form-col" xs={24} md={14} lg={15}>
+        <Card
+          title={
+            <Space>
+              <Text strong>{record?.template_name || selectedTemplate?.name}</Text>
+              {formVersion && <Tag color="green">{formVersion}</Tag>}
+            </Space>
+          }
+          extra={
+            <Space>
+              {record && (
+                <Tag color={record.progress >= 100 ? 'green' : record.progress > 0 ? 'blue' : 'default'}>
+                  进度 {record.progress || 0}%
+                </Tag>
+              )}
+              <Button size="small" icon={<FolderOpenOutlined />} onClick={() => navigate('/filling')}>
+                返回表单列表
+              </Button>
+            </Space>
+          }
+          bodyStyle={{ padding: 0 }}
+        >
+          {record && (
+            <div style={{ padding: '12px 16px 0' }}>
+              <Progress
+                percent={record.progress || 0}
+                strokeColor={{ from: '#108ee9', to: '#87d068' }}
+                size={['100%', 8]}
+              />
+            </div>
+          )}
+          {html ? (
+            <iframe
+              ref={iframeRef}
+              title="form-layout"
+              className="form-iframe"
+              sandbox="allow-scripts"
+              // eslint-disable-next-line react/no-danger
+              srcDoc={html}
+            />
+          ) : (
+            <Empty
+              description="该表单模板尚未生成渲染 HTML，请先在表单管理页生成并重新发布该版本"
+              style={{ padding: '48px 0' }}
+            />
+          )}
+        </Card>
+      </Col>
+
+      {/* 右侧：报告助手聊天（模型选择 + 表单联动） */}
+      <Col className="filling-chat-col" xs={24} md={10} lg={9}>
+        <Card
+          title={
+            <Space>
+              <Text strong>报告助手</Text>
+              {record && (
+                <Tag color={record.status === 'submitted' ? 'green' : 'blue'}>
+                  {record.status === 'submitted' ? '已提交' : '填报中'}
+                </Tag>
+              )}
+            </Space>
+          }
+          bodyStyle={{ padding: 0 }}
+        >
+          <div className="chat-card">
+            {/* 模型选择（模型库） */}
+            <div className="chat-model-bar">
+              <span className="chat-model-label">模型</span>
+              <Select
+                size="small"
+                style={{ flex: 1 }}
+                placeholder="选择对话模型"
+                value={modelId ?? undefined}
+                onChange={(v) => setModelId(v)}
+                options={models.map((m) => ({
+                  label: m.display_name || m.name,
+                  value: m.id,
+                }))}
+              />
+            </div>
+
+            {/* 消息区 */}
+            <div className="chat-messages" ref={chatRef}>
+              {messages.length === 0 ? (
+                <div className="chat-empty">
+                  <Avatar size={48} style={{ backgroundColor: '#1677ff' }} icon={<SendOutlined />} />
+                  <p>你好！我可以帮你解答填报问题，并根据回答自动填充表单信息。</p>
+                </div>
+              ) : (
+                messages.map((m, i) => (
+                  <div key={i} className={`chat-msg ${m.role}`}>
+                    <Avatar
+                      size={32}
+                      icon={m.role === 'user' ? <FolderOpenOutlined /> : <SendOutlined />}
+                      className="chat-msg-avatar"
+                    />
+                    <div className="chat-msg-body">
+                      <div className="chat-msg-content">
+                        {m.content || (m.streaming ? ' ' : '')}
+                        {m.streaming && <span className="chat-cursor">▍</span>}
+                      </div>
+                      {m.fileMeta && (
+                        <div className="chat-file-meta">
+                          [{m.fileMeta.name} {m.fileMeta.size}]
+                        </div>
+                      )}
+                      {m.filled > 0 && (
+                        <div className="chat-field-fills">
+                          <CheckCircleOutlined style={{ color: '#52c41a', marginRight: 4 }} />
+                          已自动填入 {m.filled} 个表单字段
+                          {typeof m.progress === 'number' && <>，当前进度 {m.progress}%</>}
+                        </div>
+                      )}
+                      {m.error && (
+                        <div className="chat-error">出错了，请重试</div>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* 待发送文件提示 */}
+            {pendingFile && (
+              <div className={`chat-file-chip${pendingFile.loading ? ' loading' : ''}`}>
+                <span>{pendingFile.name}</span>
+                {pendingFile.size && <em>{pendingFile.size}</em>}
               </div>
             )}
 
-            <Form form={form} layout="vertical" disabled={record.status === 'submitted'}>
-              {fields.map((field, idx) => {
-                const Comp = fieldComponentMap[field.type] || Input
-                const commonProps = {
-                  key: field.code,
-                  name: field.code,
-                  label: field.name,
-                  rules: field.required ? [{ required: true, message: `请填写${field.name}` }] : undefined
-                }
-
-                if (field.type === 'select') {
-                  return (
-                    <Form.Item {...commonProps}>
-                      <Select placeholder={`请选择${field.name}`}>
-                        {(field.options || []).map(opt => (
-                          <Select.Option key={opt.value || opt} value={opt.value || opt}>
-                            {opt.label || opt.text || opt}
-                          </Select.Option>
-                        ))}
-                      </Select>
-                    </Form.Item>
-                  )
-                }
-
-                if (field.type === 'date') {
-                  return (
-                    <Form.Item {...commonProps}>
-                      <DatePicker style={{ width: '100%' }} />
-                    </Form.Item>
-                  )
-                }
-
-                if (field.type === 'number') {
-                  return (
-                    <Form.Item {...commonProps}>
-                      <InputNumber style={{ width: '100%' }} placeholder={`请输入${field.name}`} />
-                    </Form.Item>
-                  )
-                }
-
-                return (
-                  <Form.Item {...commonProps}>
-                    {field.type === 'textarea'
-                      ? <TextArea rows={3} placeholder={`请输入${field.name}`} />
-                      : <Input placeholder={`请输入${field.name}`} />}
-                  </Form.Item>
-                )
-              })}
-            </Form>
-          </Card>
-        </Col>
-
-        {/* Right: Chat */}
-        <Col span={10} className="filling-chat-col">
-          <Card
-            size="small"
-            title={<span><RobotOutlined /> 智能填报助手</span>}
-            className="chat-card"
-            bodyStyle={{ padding: 0, display: 'flex', flexDirection: 'column', height: 'calc(100vh - 200px)' }}
-          >
-            <div className="chat-messages" ref={chatRef}>
-              {messages.length === 0 && (
-                <div className="chat-empty">
-                  <RobotOutlined style={{ fontSize: 32, color: '#d9d9d9' }} />
-                  <p>你好！我可以帮你解答年报填报问题，并根据回答自动填充表单信息。</p>
-                  <p>试试问我"法人在哪里填写？"或"注册资本怎么填？"</p>
-                </div>
-              )}
-              {messages.map((msg, i) => (
-                <div key={i} className={`chat-msg ${msg.role}`}>
-                  <div className="chat-msg-avatar">
-                    {msg.role === 'user' ? '👤' : <RobotOutlined />}
-                  </div>
-                  <div className="chat-msg-body">
-                    {msg.loading ? (
-                      <Space>
-                        <Spin size="small" />
-                        <Text type="secondary">思考中...</Text>
-                      </Space>
-                    ) : (
-                      <>
-                        <div className="chat-msg-content">{msg.content}</div>
-                        {msg.fieldFills?.length > 0 && (
-                          <div className="chat-field-fills">
-                            <Text type="success" style={{ fontSize: 12 }}>
-                              <CheckCircleOutlined /> 已自动填入 {msg.fieldFills.length} 个字段：
-                            </Text>
-                            {msg.fieldFills.map((f, fi) => (
-                              <Tag key={fi} color="green" style={{ fontSize: 11, margin: '2px 4px 0 0' }}>
-                                {f.code}: {String(f.value).slice(0, 15)}{String(f.value).length > 15 ? '…' : ''}
-                              </Tag>
-                            ))}
-                          </div>
-                        )}
-                        {msg.suggestions?.map((s, si) => (
-                          <div
-                            key={si}
-                            className="chat-suggestion"
-                            onClick={() => { sendNow(s) }}
-                          >
-                            {s}
-                          </div>
-                        ))}
-                      </>
-                    )}
-                    <div className="chat-msg-time">{msg.time}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
+            {/* 输入区 */}
             <div className="chat-input-area">
               <Upload
-                accept="image/*,.pdf,.doc,.docx"
+                beforeUpload={(f) => handleFileSelect(f)}
                 showUploadList={false}
-                beforeUpload={handleUpload}
+                accept=".txt,.pdf,.doc,.docx,.xls,.xlsx,.md,.csv,.jpg,.png"
+                maxCount={1}
               >
-                <Button type="text" icon={<PaperClipOutlined />} size="small"
-                  title="上传文件（图片/文档）" />
+                <Button size="small" icon={<UploadOutlined />} />
               </Upload>
-              <TextArea
+              <Input.TextArea
                 value={input}
-                onChange={e => setInput(e.target.value)}
-                onPressEnter={(e) => { if (!e.shiftKey) { e.preventDefault(); handleSend() } }}
-                placeholder="输入您的问题，按Enter发送…"
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="询问填报问题或粘贴企业信息…"
                 autoSize={{ minRows: 1, maxRows: 3 }}
-                style={{ flex: 1 }}
+                onPressEnter={(e) => {
+                  if (!e.shiftKey && !loading) { e.preventDefault(); handleSend() }
+                }}
               />
-              <Button type="primary" icon={<SendOutlined />} onClick={handleSend}
-                disabled={!input.trim()} size="small" shape="circle" />
+              <Button
+                type="primary"
+                shape="circle"
+                icon={<SendOutlined />}
+                onClick={handleSend}
+                loading={loading}
+              />
             </div>
-          </Card>
-        </Col>
-      </Row>
+          </div>
+        </Card>
+      </Col>
+    </Row>
+  )
+
+  return (
+    <div className="filling-page">
+      {selectedTemplate ? renderFillingView() : renderSelectionView()}
     </div>
   )
 }

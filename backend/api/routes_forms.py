@@ -3,6 +3,7 @@ API routes - Form Items, Form Templates, Form Versions
 """
 import json
 import logging
+import re
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File, Form
 from services import form_service
@@ -622,6 +623,165 @@ async def ai_refresh_layout_rules(request: Request, user: dict = Depends(_requir
     except Exception as e:
         raise HTTPException(400, f"规则脚本更新失败：{e}")
     return {"code": 0, "data": {"html": new_html}, "message": "规则脚本已更新"}
+
+
+# ==================== AI: Streamed Layout Editing ====================
+
+LAYOUT_EDIT_SYSTEM_PROMPT = (
+    "你是一名前端表单布局工程师。用户会提供当前表单的完整 HTML 和一条修改需求"
+    "（背景色、字体、组件布局、分组、间距、样式等）。\n"
+    "请只输出 JSON，格式：\n"
+    "{\"note\":\"一句话说明做了哪些改动\",\"edits\":[[\"要被替换的原文片段\",\"替换后的新片段\"], ...]}\n"
+    "要求：\n"
+    "1. edits 中的原文片段必须完整、精确地出现在当前 HTML 中（可取含属性的整行）\n"
+    "2. 不要改动 <script id=\"...\"> 标签内的任何脚本，也不要新增脚本\n"
+    "3. 不要改动 data-field、data-field-row、data-step-* 等属性\n"
+    "4. 尽量小步多改，一次 3~8 处替换；无法改动的需求在 note 里说明\n"
+    "5. 只输出 JSON，不要任何解释或 markdown 代码块标记\n"
+)
+
+
+@router.post("/ai/edit-layout/stream")
+async def ai_edit_layout_stream(request: Request, user: dict = Depends(_require_admin)):
+    """
+    流式编辑已有表单 HTML（样式/布局微调）：
+      Body(JSON):
+        html: str          当前完整 HTML
+        instruction: str   用户提出的修改需求
+        model_id: int      (model 与 agent 二选一)
+        agent_name: str
+      SSE:
+        {content} / {reasoning}  流式增量
+        {edits, note, applied, total, html}  最终替换结果
+        [DONE]
+    """
+    from fastapi.responses import StreamingResponse
+    body = await request.json()
+    html = body.get('html') or ''
+    instruction = (body.get('instruction') or '').strip()
+    model_id = body.get('model_id')
+    agent_name = (body.get('agent_name') or '').strip()
+
+    if not html:
+        raise HTTPException(400, "HTML 不能为空")
+    if not instruction:
+        raise HTTPException(400, "请输入修改需求")
+    if not model_id and not agent_name:
+        raise HTTPException(400, "请选择模型或智能体")
+
+    user_prompt = (
+        f"当前表单 HTML：\n```html\n{html}\n```\n\n"
+        f"修改需求：{instruction}\n\n"
+        "请按规则输出 JSON。"
+    )
+
+    headers = {'Cache-Control': 'no-cache', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no'}
+
+    def _sse(obj) -> bytes:
+        return f"data: {json.dumps(obj, ensure_ascii=False)}\n\n".encode('utf-8')
+
+    def gen():
+        try:
+            chunks = []
+            if agent_name:
+                for kind, c in _agent_stream_text(
+                    agent_name, user_prompt,
+                    user_id=str(user['id']),
+                    user_role=user.get('role', ''),
+                    user_name=user.get('display_name') or user.get('username') or '',
+                ):
+                    if c and kind in ('text', 'reasoning'):
+                        chunks.append(c if kind == 'text' else '')
+                    if kind == 'text':
+                        yield _sse({"content": c})
+                    elif kind == 'reasoning':
+                        yield _sse({"reasoning": c})
+                    elif kind == '__error__':
+                        yield _sse({"error": c})
+                        yield b"data: [DONE]\n\n"
+                        return
+            else:
+                for kind, c in _llm_stream(model_id, LAYOUT_EDIT_SYSTEM_PROMPT, user_prompt):
+                    if kind == 'text' and c:
+                        chunks.append(c)
+                        yield _sse({"content": c})
+                    elif kind == 'reasoning' and c:
+                        yield _sse({"reasoning": c})
+                    elif kind == '__error__':
+                        yield _sse({"error": c})
+                        yield b"data: [DONE]\n\n"
+                        return
+
+            full = ''.join(chunks)
+            # 兜底：剥掉 markdown 代码围栏 / ```json 前后缀
+            cleaned = full.strip()
+            if cleaned.startswith('```'):
+                cleaned = re.sub(r'^```[a-zA-Z]*\s*', '', cleaned)
+                if cleaned.endswith('```'):
+                    cleaned = cleaned[:-3].rstrip()
+            cleaned = cleaned.strip()
+
+            edits, note = [], ''
+            parsed = None
+            try:
+                obj = json.loads(cleaned)
+                if isinstance(obj, dict):
+                    edits, note = obj.get('edits') or [], obj.get('note') or ''
+                    parsed = obj
+            except Exception:
+                pass
+            if not parsed:
+                # 正则兜底：抓 { "note":... } 结构
+                m = re.search(r'\{[\s\S]*"edits"\s*:\s*\[[\s\S]*\]\s*\}', cleaned)
+                if m:
+                    try:
+                        obj = json.loads(m.group(0))
+                        if isinstance(obj, dict):
+                            edits, note = obj.get('edits') or [], obj.get('note') or note
+                            parsed = obj
+                    except Exception:
+                        pass
+            if not parsed:
+                blocks = form_service._extract_json_blocks(cleaned)
+                for b in blocks:
+                    try:
+                        obj = json.loads(b)
+                        if isinstance(obj, dict) and obj.get('edits'):
+                            edits, note = obj.get('edits'), obj.get('note') or note
+                            parsed = obj
+                            break
+                    except Exception:
+                        continue
+            # 规范化 edits：每项必须 [old, new] 或 {old,new} 或 {from,to}
+            norm = []
+            for e in (edits or []):
+                if isinstance(e, (list, tuple)) and len(e) >= 2:
+                    norm.append([str(e[0]), str(e[1])])
+                elif isinstance(e, dict):
+                    o = e.get('old') or e.get('from')
+                    n = e.get('new') or e.get('to')
+                    if o is not None and n is not None:
+                        norm.append([str(o), str(n)])
+            edits = norm
+
+            if not edits:
+                yield _sse({"message": "模型未返回可应用的编辑（原文起始片段），已打印响应以便调优提示词",
+                             "error": "no edits", "raw": full[:800]})
+                yield b"data: [DONE]\n\n"
+                return
+
+            new_html, applied, total = form_service.apply_html_edits(html, edits)
+            yield _sse({"edits": edits, "note": note, "applied": applied,
+                        "total": total, "html": new_html})
+            yield b"data: [DONE]\n\n"
+        except Exception as e:
+            try:
+                yield _sse({"error": str(e) or e.__class__.__name__})
+                yield b"data: [DONE]\n\n"
+            except Exception:
+                pass
+
+    return StreamingResponse(gen(), media_type='text/event-stream', headers=headers)
 
 
 # ==================== Upload File to Generate Form Template ====================
