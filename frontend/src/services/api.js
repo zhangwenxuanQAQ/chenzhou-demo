@@ -281,6 +281,8 @@ export const apiClient = {
   createBot: (data) => api.post('/bots', data),
   updateBot: (id, data) => api.put(`/bots/${id}`, data),
   deleteBot: (id) => api.delete(`/bots/${id}`),
+  publishBot: (id) => api.post(`/bots/${id}/publish`),
+  unpublishBot: (id) => api.post(`/bots/${id}/unpublish`),
 
   // Form Items
   getFormItems: (category) => api.get('/forms/items', { params: { category } }),

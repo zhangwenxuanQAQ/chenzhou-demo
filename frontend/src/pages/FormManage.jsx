@@ -768,6 +768,30 @@ export default function FormManage() {
   }, [items, itemSearch])
 
   const activeVersion = versions.find(v => v.id === activeVersionId) || null
+
+  // 比较当前编辑器 HTML 与已保存版本的 HTML，判断是否有未保存的变更
+  const isLayoutDirty = useMemo(() => {
+    if (!activeVersion) return false
+    try {
+      const layoutObj = typeof activeVersion.layout === 'string'
+        ? (JSON.parse(activeVersion.layout || '{}') || {}) : (activeVersion.layout || {})
+      const saved = layoutObj.html || ''
+      return saved !== (htmlCode || '')
+    } catch (e) { return false }
+  }, [activeVersion, htmlCode])
+
+  // 有未保存的布局修改时，切换 tab 或离开页面弹一次确认
+  useEffect(() => {
+    if (!isLayoutDirty) return
+    let warned = false
+    const warn = (e) => {
+      if (warned) return
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [isLayoutDirty])
   const existingCodes = useMemo(() => items.map(i => i.code), [items])
 
   // ── items 树形数据：父项 = 步骤(step) 或 有 parent_id 的项；其余为顶层 ──
@@ -1096,7 +1120,6 @@ export default function FormManage() {
       message.success(`版本 ${newVersion} 发布成功`)
       setPublishOpen(false)
       loadVersions(currentTmpl.id)
-      loadTmplDetail(currentTmpl.id)
     } catch (e) {
       message.error(e.response?.data?.detail || '发布失败：' + (e.message || e))
     }
@@ -1487,8 +1510,9 @@ export default function FormManage() {
                   </Space>
                   <Button size="small" icon={<SaveOutlined />}
                     onClick={handleLayoutSave}
-                    disabled={!activeVersion || !currentTmpl}>
-                    保存布局
+                    disabled={!activeVersion || !currentTmpl || !isLayoutDirty}>
+                    {isLayoutDirty && <span>保存布局 <Tag color="warning" style={{ margin: '0 0 0 4px' }}>有未保存修改</Tag></span>}
+                    {!isLayoutDirty && <span>保存布局 <Tag color="success" style={{ margin: '0 0 0 4px' }}>已保存</Tag></span>}
                   </Button>
                 </div>
                 <ResizableSplit initialLeftPercent={55}>

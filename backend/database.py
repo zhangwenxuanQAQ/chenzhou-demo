@@ -105,6 +105,11 @@ def _migrate(conn: sqlite3.Connection):
         if 'parent_id' not in ficols:
             conn.execute("ALTER TABLE form_items ADD COLUMN parent_id INTEGER DEFAULT NULL")
 
+    # bots 扩展：补充欢迎语
+    bcols = {r[1] for r in conn.execute("PRAGMA table_info(bots)").fetchall()}
+    if 'welcome_message' not in bcols:
+        conn.execute("ALTER TABLE bots ADD COLUMN welcome_message TEXT DEFAULT ''")
+
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -172,8 +177,10 @@ CREATE TABLE IF NOT EXISTS bots (
     name            TEXT NOT NULL,
     agent_id        INTEGER REFERENCES agents(id),
     model_id        INTEGER REFERENCES llm_models(id),
+    description     TEXT DEFAULT '',
     config_json     TEXT DEFAULT '{}',
     greeting        TEXT DEFAULT '',
+    welcome_message TEXT DEFAULT '',
     is_published    INTEGER DEFAULT 0,
     created_at      TEXT DEFAULT (datetime('now','localtime')),
     updated_at      TEXT DEFAULT (datetime('now','localtime'))

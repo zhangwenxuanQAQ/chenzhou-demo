@@ -8,6 +8,7 @@ from typing import Optional
 from database import get_connection
 from file_parsers import read_file_text
 from constants import FILLING_AUTO_FILL_SYSTEM_PROMPT
+from services.form_service import get_version_by_template
 
 
 # ==================== 表单上下文 / 提示词构造 ====================

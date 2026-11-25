@@ -51,3 +51,19 @@ async def update_bot(bot_id: int, request: Request, user: dict = Depends(_requir
 async def delete_bot(bot_id: int, request: Request, user: dict = Depends(_require_apikey)):
     bot_service.delete_bot(bot_id)
     return {"code": 0, "message": "机器人已删除"}
+
+
+@router.post("/{bot_id}/publish")
+async def publish_bot(bot_id: int, request: Request, user: dict = Depends(_require_apikey)):
+    b = bot_service.set_published(bot_id, 1)
+    if not b:
+        raise HTTPException(404, "机器人不存在")
+    return {"code": 0, "data": b, "message": "机器人已发布"}
+
+
+@router.post("/{bot_id}/unpublish")
+async def unpublish_bot(bot_id: int, request: Request, user: dict = Depends(_require_apikey)):
+    b = bot_service.set_published(bot_id, 0)
+    if not b:
+        raise HTTPException(404, "机器人不存在")
+    return {"code": 0, "data": b, "message": "机器人已下架"}

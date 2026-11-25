@@ -57,12 +57,10 @@ def create_bot(data: dict) -> dict:
     with write_lock():
         with conn:
             cur = conn.execute(
-                "INSERT INTO bots (agent_id, name, description, welcome_message, agent_config_json, status, avatar, keywords_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, datetime('now','localtime'), datetime('now','localtime'))",
-                (data['agent_id'], data['name'], data.get('description', ''),
+                "INSERT INTO bots (name, agent_id, description, greeting, welcome_message, created_at, updated_at) VALUES (?, ?, ?, ?, ?, datetime('now','localtime'), datetime('now','localtime'))",
+                (data['name'], data.get('agent_id'), data.get('description', ''),
+                 data.get('greeting', ''),
                  data.get('welcome_message', ''),
-                 json.dumps(data.get('agent_config', {}), ensure_ascii=False),
-                 data.get('avatar', ''),
-                 json.dumps(data.get('keywords', []), ensure_ascii=False),
                 ),
             )
             bid = cur.lastrowid
@@ -72,23 +70,15 @@ def create_bot(data: dict) -> dict:
 def update_bot(bot_id: int, data: dict) -> dict:
     conn = get_connection()
     updates = {}
-    for k in ['agent_id', 'name', 'description', 'welcome_message', 'status', 'avatar']:
+    for k in ['agent_id', 'name', 'description', 'greeting', 'welcome_message', 'status', 'is_published', 'config_json']:
         if k in data:
             updates[k] = data[k]
-    if 'agent_config' in data:
-        updates['agent_config_json'] = json.dumps(data.get('agent_config', {}), ensure_ascii=False)
-    if 'keywords' in data:
-        updates['keywords_json'] = json.dumps(data.get('keywords', []), ensure_ascii=False)
     updates['updated_at'] = "datetime('now','localtime')"
-    if not updates:
+    if not updates or list(updates.keys()) == ['updated_at']:
         return get_bot(bot_id)
-    if 'updated_at' in updates:
-        clause = ", ".join(f"{k} = {v}" if v == "datetime('now','localtime')" else f"{k} = ?" for k, v in updates.items())
-        params = [v for k, v in updates.items() if v != "datetime('now','localtime')"]
-        params.append(bot_id)
-    else:
-        clause = ", ".join(f"{k} = ?" for k in updates)
-        params = list(updates.values()) + [bot_id]
+    clause = ", ".join(f"{k} = {v}" if v == "datetime('now','localtime')" else f"{k} = ?" for k, v in updates.items())
+    params = [v for k, v in updates.items() if v != "datetime('now','localtime')"]
+    params.append(bot_id)
     with write_lock():
         with conn:
             conn.execute(f"UPDATE bots SET {clause} WHERE id = ?", params)
@@ -101,3 +91,14 @@ def delete_bot(bot_id: int) -> bool:
         with conn:
             conn.execute("DELETE FROM bots WHERE id = ?", (bot_id,))
     return True
+
+
+def set_published(bot_id: int, is_published: int) -> Optional[dict]:
+    conn = get_connection()
+    with write_lock():
+        with conn:
+            conn.execute(
+                "UPDATE bots SET is_published = ?, updated_at = datetime('now','localtime') WHERE id = ?",
+                (is_published, bot_id),
+            )
+    return get_bot(bot_id)
