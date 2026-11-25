@@ -131,12 +131,20 @@ textarea / number / date / select），options 为下拉选项（label 为显示
     {{"code": "字段编码", "value": "提取到的值", "field_name": "字段中文名"}}
   ],
   "field_options": [
-    {{"code": "字段编码", "field_name": "字段中文名", "options": ["选项1", "选项2"]}}
+    {{"code": "字段编码", "field_name": "字段中文名",
+       "options": [{{"label": "企业法人", "value": "2"}}, {{"label": "事业法人", "value": "3"}}]}}
   ],
   "next_step": "下一步 title  或  空串"
 }}
 - 「field_options」是**可选**的：没有可枚举字段时输出空数组 [] 或省略
   该键；每项最多 8 个选项，最常用的在前；已填过的字段不要放进。
+- **field_options.options 必须是对象数组**，每个 option 都有 `label`
+  （显示名）和 `value`（写入表单的值，**必须与 form options JSON 里
+  option.value 完全一致**，不能写中文 label）；源码字段「enum_options
+  」等就是从 form options 来的，你要 1:1 拷贝过来，不能改 label 或编
+  value。
+- field_fills 的 value 同理，必须与 field_options 里该字段的 option
+  `value` 对应（不是写中文 label）。
 - 「next_step」是**可选**的：当前步骤必填项未全 filled 时**必须**为
   ""；全部 filled 后返回下一步 title；整个表单最后一步返回 ""提交"。
 - 严格合法 JSON，不要带尾逗号、不要中文引号、不要注释。

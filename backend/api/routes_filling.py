@@ -234,6 +234,7 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
         yield _sse({
             "type": "done",
             "answer": parsed['answer'],
+            "next_action": parsed.get('next_action', ''),
             "field_fills": parsed['field_fills'],
             "field_options": parsed.get('field_options', []),
             "next_step": parsed.get('next_step', ''),

@@ -166,6 +166,29 @@
   margin-top: 8px;
   margin-left: 0;
 }
+.chat-next-action {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.chat-next-action-label {
+  font-size: 11px;
+  color: #b08700;
+  font-weight: 500;
+}
+.chat-next-action-btn {
+  font-size: 12px;
+  font-weight: 400;
+  color: #b08700;
+  border-color: #e9d8a6;
+  background: #fff9e6;
+}
+.chat-next-action-btn:hover {
+  background: #fff4cc !important;
+  border-color: #d9b13a !important;
+}
 .chat-suggestion {
   margin-top: 6px;
   padding: 4px 10px;

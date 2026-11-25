@@ -8,7 +8,6 @@ import {
   FolderOpenOutlined, CheckCircleOutlined, LoadingOutlined,
   MessageOutlined,
 } from '@ant-design/icons'
-import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../services/api'
 import './FillingPage.css'
 
@@ -22,7 +21,6 @@ const versionOf = (t) => {
 }
 
 export default function FillingPage() {
-  const navigate = useNavigate()
   const [templates, setTemplates] = useState([])
   const [selectedTemplate, setSelectedTemplate] = useState(null)
   const [record, setRecord] = useState(null)
@@ -106,11 +104,12 @@ export default function FillingPage() {
 
   // 用户点击 field_options 内 chip 后，写入该字段并立即保存进度
   const applyFieldOption = (code, value) => {
-    if (!code || value === undefined || value === '') return
+    const win = iframeRef.current?.contentWindow
+    if (!win || !code || value === undefined || value === null || value === '') return
+    console.log('[applyFieldOption]', { code, value: value, hasIFrame: !!iframeRef.current })
     const strVal = typeof value === 'string' ? value : JSON.stringify(value)
+    win.postMessage({ type: 'form-set-value', code, value: strVal }, '*')
     formValuesRef.current[code] = strVal
-    iframeRef.current?.contentWindow?.postMessage(
-      { type: 'form-set-value', code, value: strVal }, '*')
     saveProgress(formValuesRef.current)
   }
 
@@ -163,6 +162,7 @@ export default function FillingPage() {
           const fieldFills = payload?.field_fills || []
           const fieldOptions = payload?.field_options || []
           const nextStep = payload?.next_step || ''
+          const nextAction = payload?.next_action || ''
           const progress = payload?.progress
           fillFormField(fieldFills)
           setMessages((prev) => {
@@ -174,6 +174,7 @@ export default function FillingPage() {
               progress,
               fieldOptions,
               nextStep,
+              nextAction,
             }
             return p
           })
@@ -282,7 +283,18 @@ export default function FillingPage() {
                   进度 {record.progress || 0}%
                 </Tag>
               )}
-              <Button size="small" icon={<FolderOpenOutlined />} onClick={() => navigate('/filling')}>
+              <Button size="small" icon={<FolderOpenOutlined />}
+                onClick={() => {
+                  setSelectedTemplate(null)
+                  setRecord(null)
+                  setHtml('')
+                  setFormVersion('')
+                  setMessages([])
+                  setModelId(null)
+                  setInput('')
+                  formValuesRef.current = {}
+                  delete window.__FORM_DATA__
+                }}>
                 返回表单列表
               </Button>
             </Space>
@@ -304,7 +316,7 @@ export default function FillingPage() {
                 ref={iframeRef}
                 title="form-layout"
                 className="form-iframe"
-                sandbox="allow-scripts"
+                sandbox="allow-scripts allow-same-origin allow-forms allow-modals"
                 // eslint-disable-next-line react/no-danger
                 srcDoc={html}
               />
@@ -380,21 +392,46 @@ export default function FillingPage() {
                         {typeof m.progress === 'number' && <em>，进度 {m.progress}%</em>}
                       </div>
                     )}
+                    {m.nextAction && m.nextAction !== '' && !m.error && (
+                      <div className="chat-next-action">
+                        <span className="chat-next-action-label">下一步操作：</span>
+                        <Button
+                          size="small"
+                          className="chat-next-action-btn"
+                          onClick={async () => {
+                            if (!touchedRef.current || !modelId) {
+                              message.warning('请先选择模型')
+                              return
+                            }
+                            // 空字串防止 answer 里已经写过相同字段，把这句直接发给后端让其继续
+                            await sendChat(m.nextAction)
+                          }}
+                        >
+                          <SendOutlined style={{ fontSize: 11 }} />
+                          {m.nextAction}
+                        </Button>
+                      </div>
+                    )}
                     {m.fieldOptions?.length > 0 && (
                       <div className="chat-field-options">
                         {m.fieldOptions.map((opt, j) => (
                           <div key={j} className="chat-field-opt-group">
                             <span className="chat-field-opt-name">{opt.field_name || opt.code}</span>
                             <div className="chat-field-opt-chips">
-                              {opt.options.map((o, k) => (
-                                <Tag
-                                  key={k}
-                                  className="chat-field-opt-chip"
-                                  onClick={() => applyFieldOption(opt.code, o)}
-                                >
-                                  {o}
-                                </Tag>
-                              ))}
+                              {opt.options.map((o, k) => {
+                                // 兼容对象 {label, value} / 字符串
+                                const label = typeof o === 'string' ? o : (o?.label || o?.value || '')
+                                const value = typeof o === 'string' ? o : (o?.value ?? o?.label ?? '')
+                                return (
+                                  <Tag
+                                    key={k}
+                                    className="chat-field-opt-chip"
+                                    onClick={() => applyFieldOption(opt.code, value)}
+                                  >
+                                    {label}
+                                  </Tag>
+                                )
+                              })}
                             </div>
                           </div>
                         ))}

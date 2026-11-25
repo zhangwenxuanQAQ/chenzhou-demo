@@ -2846,3 +2846,29 @@ sqlite3.OperationalError: no such table: main._bots_bak
 2026-11-25 17:50:09,956 [WARNING] api.routes_filling: 应用填报结果失败: no such table: main._chat_sessions_bak
 2026-11-25 17:50:59,212 [WARNING] api.routes_filling: 记录用户消息失败: no such table: main._chat_sessions_bak
 2026-11-25 17:51:01,255 [WARNING] api.routes_filling: 应用填报结果失败: no such table: main._chat_sessions_bak
+2026-11-25 17:53:50,993 [WARNING] api.routes_filling: 记录用户消息失败: no such table: main._chat_sessions_bak
+2026-11-25 17:53:51,649 [WARNING] api.routes_filling: 应用填报结果失败: no such table: main._chat_sessions_bak
+2026-11-25 17:54:42,248 [INFO] cwai-platform: Initializing database...
+2026-11-25 17:54:42,254 [INFO] cwai-platform: Database initialized and demo data seeded.
+2026-11-25 17:55:04,671 [WARNING] api.routes_filling: 记录用户消息失败: no such table: main._chat_sessions_bak
+2026-11-25 17:55:05,827 [WARNING] api.routes_filling: 应用填报结果失败: no such table: main._chat_sessions_bak
+2026-11-25 17:55:22,217 [WARNING] api.routes_filling: 记录用户消息失败: no such table: main._chat_sessions_bak
+2026-11-25 17:55:23,758 [WARNING] api.routes_filling: 应用填报结果失败: no such table: main._chat_sessions_bak
+2026-11-25 17:57:24,159 [INFO] cwai-platform: Initializing database...
+2026-11-25 17:57:24,164 [INFO] cwai-platform: Database initialized and demo data seeded.
+2026-11-25 17:59:59,376 [WARNING] api.routes_filling: 记录用户消息失败: no such table: main._chat_sessions_bak
+2026-11-25 18:00:00,182 [WARNING] api.routes_filling: 应用填报结果失败: no such table: main._chat_sessions_bak
+2026-11-25 18:00:10,166 [WARNING] api.routes_filling: 记录用户消息失败: no such table: main._chat_sessions_bak
+2026-11-25 18:00:11,139 [WARNING] api.routes_filling: 应用填报结果失败: no such table: main._chat_sessions_bak
+2026-11-25 18:00:17,475 [WARNING] api.routes_filling: 记录用户消息失败: no such table: main._chat_sessions_bak
+2026-11-25 18:00:19,099 [WARNING] api.routes_filling: 应用填报结果失败: no such table: main._chat_sessions_bak
+2026-11-25 18:04:09,623 [WARNING] api.routes_filling: 记录用户消息失败: no such table: main._chat_sessions_bak
+2026-11-25 18:04:11,144 [WARNING] api.routes_filling: 应用填报结果失败: no such table: main._chat_sessions_bak
+2026-11-25 18:04:21,639 [WARNING] api.routes_filling: 记录用户消息失败: no such table: main._chat_sessions_bak
+2026-11-25 18:04:22,822 [WARNING] api.routes_filling: 应用填报结果失败: no such table: main._chat_sessions_bak
+2026-11-25 18:04:40,772 [WARNING] api.routes_filling: 记录用户消息失败: no such table: main._chat_sessions_bak
+2026-11-25 18:04:42,228 [WARNING] api.routes_filling: 应用填报结果失败: no such table: main._chat_sessions_bak
+2026-11-25 18:07:09,591 [INFO] cwai-platform: Initializing database...
+2026-11-25 18:07:09,595 [INFO] cwai-platform: Database initialized and demo data seeded.
+2026-11-25 18:12:40,042 [WARNING] api.routes_filling: 记录用户消息失败: no such table: main._chat_sessions_bak
+2026-11-25 18:12:42,070 [WARNING] api.routes_filling: 应用填报结果失败: no such table: main._chat_sessions_bak

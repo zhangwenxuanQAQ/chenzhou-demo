@@ -992,16 +992,40 @@ FORM_BRIDGE_SCRIPT = '''<script>
   window.addEventListener('message', function(e){
     var d = e && e.data;
     if(d && d.type === 'form-set-value' && d.code){
+      console.log('[form-bridge] form-set-value', d.code, d.value);
       var el = document.querySelector('[data-field="'+d.code+'"]');
-      if(el){
-        var proto;
-        if(el.tagName === 'SELECT') proto = HTMLSelectElement.prototype;
-        else if(el.tagName === 'TEXTAREA') proto = HTMLTextAreaElement.prototype;
-        else proto = HTMLInputElement.prototype;
-        Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, d.value);
-        el.dispatchEvent(new Event('input', {bubbles:true}));
-        el.dispatchEvent(new Event('change', {bubbles:true}));
+      if(!el){ console.warn('[form-bridge] no element for', d.code); return; }
+      if(!el.dataset._bridgeInit){
+        console.log('[form-bridge] below:', el.outerHTML.substring(0,200));
+        el.dataset._bridgeInit = '1';
       }
+      var targetValue = (d.value == null ? '' : String(d.value)).trim();
+      var proto;
+      if(el.tagName === 'SELECT') proto = HTMLSelectElement.prototype;
+      else if(el.tagName === 'TEXTAREA') proto = HTMLTextAreaElement.prototype;
+      else proto = HTMLInputElement.prototype;
+      // 下拉框：优先按 option.value 匹配；若全是 label 没有 value（种子数据
+      // 常见情况），退化为按 option text 匹配，再把 select 强制置为
+      // 命中的 option 的 value，否则浏览器直接忽略不存在的 value
+      if(el.tagName === 'SELECT'){
+        var opt = el.querySelector('option[value="' + targetValue + '"]');
+        if(!opt){
+          var byText = Array.prototype.filter.call(el.querySelectorAll('option'), function(o){
+            return (o.textContent || '').trim() === targetValue || o.value === targetValue;
+          })[0];
+          opt = byText;
+        }
+        if(opt){
+          targetValue = opt.value;
+        } else {
+          // 找不到对应 option：不要改 select，避免取值丢失，只上报给父窗口
+          try{ window.parent.postMessage({type:'form-value', code: d.code, value: ''}, '*'); }catch(err){}
+          return;
+        }
+      }
+      Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, targetValue);
+      el.dispatchEvent(new Event('input', {bubbles:true}));
+      el.dispatchEvent(new Event('change', {bubbles:true}));
     }
   });
 })();

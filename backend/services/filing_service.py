@@ -191,22 +191,36 @@ def parse_filling_response(raw: str) -> dict:
                             'field_name': item.get('field_name', ''),
                         })
                 # 枚举候选项（前端以 chips 方式渲染，可点选填表）
+                # 兼容三种格式:
+                #   [{"label": "企业法人", "value": "2"}]   新版
+                #   ["企业法人"]                            旧版降级
+                #   {"label": "企业法人", "value": "2"} 不带 type
                 options = []
                 for item in (obj.get('field_options') or []):
                     if not isinstance(item, dict):
                         continue
                     code = (item.get('code') or '').strip()
-                    opts = item.get('options') or []
-                    if not isinstance(opts, list):
+                    opts_in = item.get('options') or []
+                    if not isinstance(opts_in, list):
                         continue
-                    opts = [str(o).strip() for o in opts if isinstance(o, (str, int, float)) and str(o).strip()]
-                    opts = opts[:8]
-                    if not code or not opts:
+                    out = []
+                    for o in opts_in[:8]:
+                        if isinstance(o, dict):
+                            label = str(o.get('label') or o.get('name') or '').strip()
+                            value = o.get('value', '')
+                            value = '' if value is None else str(value).strip()
+                            if label or value:
+                                out.append({'label': label, 'value': value})
+                        elif isinstance(o, (str, int, float)):
+                            s = str(o).strip()
+                            if s:
+                                out.append({'label': s, 'value': s})
+                    if not code or not out:
                         continue
                     options.append({
                         'code': code,
                         'field_name': (item.get('field_name') or '').strip(),
-                        'options': opts,
+                        'options': out,
                     })
                 next_step = str(obj.get('next_step') or '').strip()
                 next_action = str(obj.get('next_action') or '').strip()
