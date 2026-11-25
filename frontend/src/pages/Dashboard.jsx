@@ -1,21 +1,17 @@
-import React, { useEffect, useState } from 'react'
+import React from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Card, Row, Col, Typography, Space, Tag, Statistic, Progress } from 'antd'
+import { Card, Row, Col, Typography } from 'antd'
 import {
-  FormOutlined, MessageOutlined, BarChartOutlined, FileTextOutlined,
-  RobotOutlined, UserOutlined, TableOutlined, BookOutlined,
-  CheckCircleOutlined, ClockCircleOutlined, ExclamationCircleOutlined
+  FormOutlined, MessageOutlined,
+  UserOutlined, TableOutlined,
 } from '@ant-design/icons'
 import { useAuth } from '../context'
-import apiClient from '../services/api'
 
 const { Title, Text } = Typography
 
 const quickActions = [
   { key: '/filling', icon: <FormOutlined />, title: '智能填报', desc: 'AI辅助填报，智能预填数据', color: '#1677ff' },
   { key: '/qa', icon: <MessageOutlined />, title: '智能问答', desc: '多模态问答，知识库驱动', color: '#52c41a' },
-  { key: '/supervision', icon: <BarChartOutlined />, title: '分级分类监管', desc: '智能分级，任务派发', color: '#fa541c' },
-  { key: '/report', icon: <FileTextOutlined />, title: '报告自动生成', desc: '多维报表，一键生成', color: '#722ed1' },
   { key: '/forms', icon: <TableOutlined />, title: '表单管理', desc: '表单模板配置与版本管理', color: '#eb2f96' },
   { key: '/users', icon: <UserOutlined />, title: '用户管理', desc: '用户权限与API Key管理', color: '#8c8c8c' },
 ]
@@ -23,12 +19,6 @@ const quickActions = [
 export default function Dashboard() {
   const navigate = useNavigate()
   const { user } = useAuth()
-  const [stats, setStats] = useState(null)
-
-  useEffect(() => {
-    // Load supervision stats for dashboard
-    apiClient.getSupervisionStats().then(res => setStats(res.data)).catch(() => {})
-  }, [])
 
   return (
     <div className="animate-fade-in">
@@ -40,12 +30,12 @@ export default function Dashboard() {
               欢迎使用，{user?.display_name || user?.username || '用户'}
             </Title>
             <Text style={{ color: 'rgba(255,255,255,0.85)' }}>
-              郴州市经营主体AI年报服务平台 — 智能填报 · 智能问答 · 分级分类监管 · 报告自动生成
+              郴州市经营主体AI年报服务平台 — 智能填报 · 智能问答
             </Text>
           </div>
           <div style={{ display: 'flex', gap: 16 }}>
             <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: 28, fontWeight: 700 }}>4</div>
+              <div style={{ fontSize: 28, fontWeight: 700 }}>2</div>
               <div style={{ fontSize: 12, opacity: 0.8 }}>核心场景</div>
             </div>
             <div style={{ textAlign: 'center' }}>
@@ -84,47 +74,6 @@ export default function Dashboard() {
             </Card>
           </Col>
         ))}
-      </Row>
-
-      {/* Stats */}
-      <Title level={5} style={{ margin: '20px 0 12px' }}>监管概览</Title>
-      <Row gutter={[12, 12]}>
-        <Col span={6}>
-          <Card>
-            <Statistic title="监管任务总数" value={stats?.total || 0} prefix={<BarChartOutlined />} />
-          </Card>
-        </Col>
-        <Col span={6}>
-          <Card>
-            <Statistic
-              title="高风险任务"
-              value={stats?.by_level?.high || 0}
-              valueStyle={{ color: '#ff4d4f' }}
-              prefix={<ExclamationCircleOutlined />}
-            />
-          </Card>
-        </Col>
-        <Col span={6}>
-          <Card>
-            <Statistic
-              title="已分配任务"
-              value={stats?.by_status?.assigned || 0}
-              valueStyle={{ color: '#fa8c16' }}
-              prefix={<ClockCircleOutlined />}
-            />
-          </Card>
-        </Col>
-        <Col span={6}>
-          <Card>
-            <Statistic
-              title="平均风险分"
-              value={stats?.avg_risk_score || 0}
-              precision={1}
-              suffix="分"
-              prefix={<CheckCircleOutlined />}
-            />
-          </Card>
-        </Col>
       </Row>
     </div>
   )

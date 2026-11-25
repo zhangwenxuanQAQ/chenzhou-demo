@@ -62,8 +62,6 @@ export const TAB_ITEMS = [
   { key: '/', label: '工作台', icon: '⊡', title: '工作台' },
   { key: '/filling', label: '智能填报', icon: '✍', title: '智能填报' },
   { key: '/qa', label: '智能问答', icon: '💬', title: '智能问答' },
-  { key: '/supervision', label: '分级分类监管', icon: '📊', title: '分级分类监管' },
-  { key: '/report', label: '报告自动生成', icon: '📄', title: '报告自动生成' },
   { key: '/forms', label: '填报表单', icon: '📋', title: '填报表单' },
   { key: '/agents', label: '智能体', icon: '🤖', title: '智能体' },
   { key: '/models', label: '模型', icon: '⚙', title: '模型库' },

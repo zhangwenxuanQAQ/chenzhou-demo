@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react'
 import {
   Card, Row, Col, Tag, Typography, Button, Space,
-  Upload, Progress, message, Empty, Input, Select, Avatar,
+  Upload, Progress, message, Empty, Input, Select,
 } from 'antd'
 import {
   FileTextOutlined, SendOutlined, UploadOutlined,
   FolderOpenOutlined, CheckCircleOutlined, LoadingOutlined,
+  MessageOutlined,
 } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../services/api'
@@ -90,17 +91,6 @@ export default function FillingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [record?.id])
 
-  // 聊天区列宽测量：动态读取 right-card 真实宽度，fixed 输入框同宽对齐容器
-  const rightCardRef = useRef(null)
-  const [inputAreaWidth, setInputAreaWidth] = useState(0)
-  useEffect(() => {
-    const el = rightCardRef.current
-    if (!el) return
-    const ro = new ResizeObserver(() => setInputAreaWidth(el.offsetWidth))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [selectedTemplate, loaded])
-
   // AI 联动填充：postMessage 注入 iframe 并保存进度
   const fillFormField = (fieldFills) => {
     if (!fieldFills?.length) return
@@ -111,6 +101,16 @@ export default function FillingPage() {
       formValuesRef.current[f.code] = value
       win.postMessage({ type: 'form-set-value', code: f.code, value }, '*')
     })
+    saveProgress(formValuesRef.current)
+  }
+
+  // 用户点击 field_options 内 chip 后，写入该字段并立即保存进度
+  const applyFieldOption = (code, value) => {
+    if (!code || value === undefined || value === '') return
+    const strVal = typeof value === 'string' ? value : JSON.stringify(value)
+    formValuesRef.current[code] = strVal
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: 'form-set-value', code, value: strVal }, '*')
     saveProgress(formValuesRef.current)
   }
 
@@ -161,6 +161,9 @@ export default function FillingPage() {
         onDone: (payload) => {
           const answer = payload?.answer ?? ''
           const fieldFills = payload?.field_fills || []
+          const fieldOptions = payload?.field_options || []
+          const nextStep = payload?.next_step || ''
+          const progress = payload?.progress
           fillFormField(fieldFills)
           setMessages((prev) => {
             const p = [...prev]
@@ -168,7 +171,9 @@ export default function FillingPage() {
               role: 'assistant',
               content: answer,
               filled: fieldFills.length || undefined,
-              progress: payload?.progress,
+              progress,
+              fieldOptions,
+              nextStep,
             }
             return p
           })
@@ -285,7 +290,7 @@ export default function FillingPage() {
           bodyStyle={{ padding: 0 }}
         >
           {record && (
-            <div style={{ padding: '12px 16px 0' }}>
+            <div className="form-header-wrap" style={{ padding: '12px 16px 0' }}>
               <Progress
                 percent={record.progress || 0}
                 strokeColor={{ from: '#108ee9', to: '#87d068' }}
@@ -294,14 +299,16 @@ export default function FillingPage() {
             </div>
           )}
           {html ? (
-            <iframe
-              ref={iframeRef}
-              title="form-layout"
-              className="form-iframe"
-              sandbox="allow-scripts"
-              // eslint-disable-next-line react/no-danger
-              srcDoc={html}
-            />
+            <div className="form-iframe-wrap">
+              <iframe
+                ref={iframeRef}
+                title="form-layout"
+                className="form-iframe"
+                sandbox="allow-scripts"
+                // eslint-disable-next-line react/no-danger
+                srcDoc={html}
+              />
+            </div>
           ) : (
             <Empty
               description="该表单模板尚未生成渲染 HTML，请先在表单管理页生成并重新发布该版本"
@@ -314,7 +321,6 @@ export default function FillingPage() {
       {/* 右侧：报告助手聊天（模型选择 + 表单联动） */}
       <Col className="filling-chat-col" xs={24} md={10} lg={9}>
         <Card
-          ref={rightCardRef}
           title={
             <Space>
               <Text strong>报告助手</Text>
@@ -348,64 +354,86 @@ export default function FillingPage() {
             <div className="chat-messages" ref={chatRef}>
               {messages.length === 0 ? (
                 <div className="chat-empty">
-                  <Avatar size={48} style={{ backgroundColor: '#1677ff' }} icon={<SendOutlined />} />
+                  <MessageOutlined style={{ fontSize: 32 }} />
                   <p>你好！我可以帮你解答填报问题，并根据回答自动填充表单信息。</p>
                 </div>
               ) : (
                 messages.map((m, i) => (
-                  <div key={i} className={`chat-msg ${m.role}`}>
-                    <Avatar
-                      size={32}
-                      icon={m.role === 'user' ? <FolderOpenOutlined /> : <SendOutlined />}
-                      className="chat-msg-avatar"
-                    />
-                    <div className="chat-msg-body">
-                      <div className="chat-msg-content">
-                        {m.content || (m.streaming ? ' ' : '')}
-                        {m.streaming && <span className="chat-cursor">▍</span>}
-                      </div>
-                      {m.fileMeta && (
-                        <div className="chat-file-meta">
-                          [{m.fileMeta.name} {m.fileMeta.size}]
-                        </div>
-                      )}
-                      {m.filled > 0 && (
-                        <div className="chat-field-fills">
-                          <CheckCircleOutlined style={{ color: '#52c41a', marginRight: 4 }} />
-                          已自动填入 {m.filled} 个表单字段
-                          {typeof m.progress === 'number' && <>，当前进度 {m.progress}%</>}
-                        </div>
-                      )}
-                      {m.error && (
-                        <div className="chat-error">出错了，请重试</div>
-                      )}
+                  <div
+                    key={i}
+                    className={`chat-msg ${m.role}`}
+                  >
+                    <div className="chat-msg-bubble">
+                      {m.content || (m.streaming ? '' : null)}
+                      {m.streaming && <span className="chat-cursor">▍</span>}
                     </div>
+                    {m.fileMeta && (
+                      <div className="chat-file-meta">
+                        <FileTextOutlined style={{ fontSize: 11, marginRight: 4 }} />
+                        {m.fileMeta.name} {m.fileMeta.size}
+                      </div>
+                    )}
+                    {m.filled > 0 && (
+                      <div className="chat-field-fills">
+                        <CheckCircleOutlined style={{ marginRight: 4, color: '#52c41a', fontSize: 11 }} />
+                        已自动填入 {m.filled} 个信息项
+                        {typeof m.progress === 'number' && <em>，进度 {m.progress}%</em>}
+                      </div>
+                    )}
+                    {m.fieldOptions?.length > 0 && (
+                      <div className="chat-field-options">
+                        {m.fieldOptions.map((opt, j) => (
+                          <div key={j} className="chat-field-opt-group">
+                            <span className="chat-field-opt-name">{opt.field_name || opt.code}</span>
+                            <div className="chat-field-opt-chips">
+                              {opt.options.map((o, k) => (
+                                <Tag
+                                  key={k}
+                                  className="chat-field-opt-chip"
+                                  onClick={() => applyFieldOption(opt.code, o)}
+                                >
+                                  {o}
+                                </Tag>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {m.nextStep && m.nextStep !== '' && !m.error && (
+                      <Button
+                        type="primary"
+                        size="small"
+                        className="chat-next-step-btn"
+                        onClick={async () => {
+                          try {
+                            await apiClient.saveRecord(record.id, { data: { ...formValuesRef.current } })
+                            // 简单：refresh record；后续可加真正的 step 跳转接口
+                            const rec = await apiClient.getRecord(record.id)
+                            setRecord(rec.data || rec)
+                          } catch (e) {
+                            message.error('保存失败')
+                          }
+                        }}
+                      >
+                        下一步：{m.nextStep} →
+                      </Button>
+                    )}
+                    {m.error && (
+                      <div className="chat-error">出错了，请重试</div>
+                    )}
                   </div>
                 ))
               )}
             </div>
 
-            {/* 输入区：fixed 屏幕底部，宽度由 rightCardRef 实测，恒与卡片同宽 */}
-            <div className="chat-input-area" style={{ width: inputAreaWidth || '100%' }}>
+            {/* 输入区：随卡片 flex 流，固定在卡片底部 */}
+            <div className="chat-input-area">
               <div
                 className="chat-input-box"
                 onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#1677ff')}
                 onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#d9d9d9')}
               >
-                <Upload
-                  beforeUpload={(f) => handleFileSelect(f)}
-                  showUploadList={false}
-                  accept=".txt,.pdf,.doc,.docx,.xls,.xlsx,.md,.csv,.jpg,.png"
-                  maxCount={1}
-                >
-                  <div
-                    className="chat-input-file"
-                    title="上传文件（PDF / Word / Excel / 图片）"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <UploadOutlined />
-                  </div>
-                </Upload>
                 <Input.TextArea
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
@@ -429,6 +457,16 @@ export default function FillingPage() {
                   className="chat-input-actions"
                   style={{ visibility: loading ? 'hidden' : 'visible' }}
                 >
+                  {/* 上传文件按钮（左） */}
+                  <Upload
+                    beforeUpload={(f) => handleFileSelect(f)}
+                    showUploadList={false}
+                    accept=".txt,.pdf,.doc,.docx,.xls,.xlsx,.md,.csv,.jpg,.png"
+                    maxCount={1}
+                  >
+                    <Button size="small" icon={<UploadOutlined />}>上传文件</Button>
+                  </Upload>
+                  {/* 发送按钮（右） */}
                   <Button
                     type="primary"
                     size="small"

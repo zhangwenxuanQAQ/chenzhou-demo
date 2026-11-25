@@ -45,7 +45,17 @@ async function streamChat(base, path, body, {
         firstFrame = false
         onEvent?.({ type: 'session', session_id: payload.session_id })
       }
-      if (payload.type && onEvent) { onEvent(payload); continue }
+      if (payload.type && payload.type !== 'error') {
+        // 业务帧：delta / done / error / reasoning / session / items（区分 type，避免被 openai 帧同义抢走）
+        switch (payload.type) {
+          case 'delta': onDelta?.(payload.content || '', path); continue
+          case 'reasoning': onReason?.(payload.content || '', path); continue
+          case 'done': onDone?.(payload, path); break
+          case 'error': onError?.(new Error(payload.error || 'unknown error'), path); break
+          default: onEvent?.(payload)
+        }
+        continue
+      }
       // openai 风格帧：delta.content / delta.reasoning_content / finish_reason
       const delta = payload.choices?.[0]?.delta || {}
       if (delta.content)   onDelta?.(delta.content, path)
@@ -347,22 +357,6 @@ export const apiClient = {
   deleteQaSession: (id) => api.delete(`/qa/sessions/${id}`),
   getMessages: (sessionId) => api.get(`/qa/sessions/${sessionId}/messages`),
   qaChat: (data) => api.post('/qa/chat', data),
-
-  // Supervision
-  getSupervisionTasks: (filters = {}) => api.get('/supervision/tasks', { params: filters }),
-  getSupervisionStats: () => api.get('/supervision/stats'),
-  createTask: (data) => api.post('/supervision/tasks', data),
-  updateTask: (id, data) => api.put(`/supervision/tasks/${id}`, data),
-  deleteTask: (id) => api.delete(`/supervision/tasks/${id}`),
-  assignTask: (id, assignee) => api.post(`/supervision/tasks/${id}/assign`, { assignee }),
-  updateTaskStatus: (id, status) => api.put(`/supervision/tasks/${id}/status`, { status }),
-  getClassification: () => api.get('/supervision/classification'),
-
-  // Reports
-  getReports: () => api.get('/reports'),
-  getReport: (id) => api.get(`/reports/${id}`),
-  generateReport: (data) => api.post('/reports/generate', data),
-  deleteReport: (id) => api.delete(`/reports/${id}`),
 
   // Knowledge Base
   getKbDocuments: (category) => api.get('/kb', { params: { category } }),

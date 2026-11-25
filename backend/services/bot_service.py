@@ -29,9 +29,12 @@ def _row_to_bot(r) -> Optional[dict]:
     return d
 
 
-def list_bots(agent_id: Optional[str] = None, agent_name: Optional[str] = None, keyword: str = '') -> List[dict]:
+def list_bots(agent_id: Optional[str] = None, agent_name: Optional[str] = None,
+              keyword: str = '', only_published: bool = False) -> List[dict]:
     sql = "SELECT * FROM bots WHERE 1=1"
     params = []
+    if only_published:
+        sql += " AND is_published = 1"
     if agent_id is not None and str(agent_id).strip():
         sql += " AND agent_id = ?"
         params.append(str(agent_id))
@@ -40,7 +43,7 @@ def list_bots(agent_id: Optional[str] = None, agent_name: Optional[str] = None, 
         params.append(agent_name)
     if keyword:
         sql += " AND (name LIKE ? OR description LIKE ?)"
-        pass; params.extend([f"%{keyword}%", f"%{keyword}%"])
+    params.extend([f"%{keyword}%", f"%{keyword}%"] if keyword else [])
     sql += " ORDER BY id"
     conn = get_connection()
     rows = [_row_to_bot(r) for r in conn.execute(sql, params).fetchall()]

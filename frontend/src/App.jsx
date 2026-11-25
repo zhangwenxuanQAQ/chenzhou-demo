@@ -13,8 +13,6 @@ import BotPage from './pages/BotPage'
 import FormManage from './pages/FormManage'
 import FillingPage from './pages/FillingPage'
 import QaPage from './pages/QaPage'
-import SupervisionPage from './pages/SupervisionPage'
-import ReportPage from './pages/ReportPage'
 import KbPage from './pages/KbPage'
 
 function App() {
@@ -33,8 +31,6 @@ function App() {
     '/': <Dashboard />,
     '/filling': <FillingPage />,
     '/qa': <QaPage />,
-    '/supervision': <SupervisionPage />,
-    '/report': <ReportPage />,
     '/users': <UserPage />,
     '/agents': <AgentPage />,
     '/models': <ModelPage />,

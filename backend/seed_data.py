@@ -73,16 +73,7 @@ SAMPLE_AGENTS = [
         "tools": ["kb_search", "vision_analyze", "regulation_lookup"],
         "config": {"vision_enabled": True}
     },
-    {
-        "name": "监管分析助手",
-        "model_id": 3,
-        "system_prompt": "你是郴州市市场监管部门的智能分析助手，负责协助监管人员进行分级分类监管分析和报告生成。",
-        "description": "用于监管场景的AI分析助手",
-        "tools": ["data_query", "report_generate"],
-        "config": {}
-    },
 ]
-
 SAMPLE_BOTS = [
     {
         "name": "智能填报助手",
@@ -207,75 +198,6 @@ SAMPLE_KB_DOCS = [
     },
 ]
 
-SAMPLE_SUPERVISION_TASKS = [
-    {
-        "name": "郴州市示例餐饮管理有限公司 - 未按时年报",
-        "entity_type": "私营企业",
-        "level": "high",
-        "category": "分级分类",
-        "status": "discovered",
-        "assignee": "",
-        "deadline": "2025-07-15",
-        "description": "该企业2025年度年报已逾期15天未填报，系统自动升级为高风险处理。",
-        "risk_score": 85.0
-    },
-    {
-        "name": "郴州市北湖区某餐饮店 - 经营场所异常",
-        "entity_type": "个体工商户",
-        "level": "medium",
-        "category": "双随机",
-        "status": "assigned",
-        "assignee": "李组长（北湖区市监所）",
-        "deadline": "2025-08-01",
-        "description": "双随机检查发现经营场所与注册地址不符。",
-        "risk_score": 65.0
-    },
-    {
-        "name": "郴州某某商贸有限责任公司 - 资本异常",
-        "entity_type": "私营企业",
-        "level": "high",
-        "category": "分级分类",
-        "status": "pending",
-        "assignee": "",
-        "deadline": "2025-08-10",
-        "description": "注册资本1000万元，但年报申报营业收入为0，疑似注册资本虚高。",
-        "risk_score": 80.0
-    },
-    {
-        "name": "郴州市某建筑科技有限公司 - 年度核查",
-        "entity_type": "私营企业",
-        "level": "low",
-        "category": "定期核查",
-        "status": "processing",
-        "assignee": "王主任（郴州局）",
-        "deadline": "2025-09-01",
-        "description": "年度例行核查任务，预计7月份启动。",
-        "risk_score": 30.0
-    },
-    {
-        "name": "郴州市某农业合作社 - 信用修复跟踪",
-        "entity_type": "农民专业合作社",
-        "level": "low",
-        "category": "信用跟踪",
-        "status": "completed",
-        "assignee": "张科长（信用科）",
-        "deadline": "2025-05-20",
-        "description": "该企业于2024年被列入经营异常名录，目前信用修复申请已通过，进行跟踪观察。",
-        "risk_score": 20.0
-    },
-    {
-        "name": "苏仙区某电子科技公司 - 社保人数异常",
-        "entity_type": "私营企业",
-        "level": "medium",
-        "category": "分级分类",
-        "status": "assigned",
-        "assignee": "赵科员（苏仙区市监所）",
-        "deadline": "2025-07-31",
-        "description": "年报申报从业人数200人，但社保参保人数仅12人，差异较大需核查。",
-        "risk_score": 60.0
-    },
-]
-
 
 def seed_data():
     """Seed initial demo data. Called on app startup if DB is empty."""
@@ -377,16 +299,6 @@ def seed_data():
                         "VALUES (?, '', ?, ?, ?, ?)",
                         (doc['name'], doc['file_type'], doc['category'],
                          doc['content_preview'], now)
-                    )
-
-                # Create supervision tasks
-                for t in SAMPLE_SUPERVISION_TASKS:
-                    conn.execute(
-                        "INSERT INTO supervision_tasks (name, entity_type, level, category, status, assignee, deadline, description, risk_score, created_at, updated_at) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (t['name'], t['entity_type'], t['level'], t['category'],
-                         t['status'], t['assignee'], t['deadline'], t['description'],
-                         t['risk_score'], now, now)
                     )
 
     print("[INIT] Demo data seeded successfully.")

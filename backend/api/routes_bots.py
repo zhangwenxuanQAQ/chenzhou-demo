@@ -10,12 +10,21 @@ from services.auth import make_apikey_dependency
 router = APIRouter(prefix="/api/bots", tags=["Bots"])
 
 _require_apikey = make_apikey_dependency(roles=('admin', 'bot_admin'))
+# 智能问答页（/qa）面向所有登录用户，仅验证 key 有效、不限制角色
+_require_apikey_any = make_apikey_dependency(roles=None)
 
 
 @router.get("/")
 async def list_bots(request: Request, agent_id: str = None, agent_name: str = None,
                     keyword: str = '', user: dict = Depends(_require_apikey)):
     bots = bot_service.list_bots(agent_id=agent_id, agent_name=agent_name, keyword=keyword)
+    return {"code": 0, "data": bots}
+
+
+@router.get("/published")
+async def list_bots_published(request: Request, user: dict = Depends(_require_apikey_any)):
+    """返回已发布的机器人列表（面向智能问答页，任意登录用户）。"""
+    bots = bot_service.list_bots(only_published=True)
     return {"code": 0, "data": bots}
 
 

@@ -141,7 +141,7 @@ export default function LoginPage() {
 
         <div className="login-footer" style={{color: 'rgba(255,255,255,0.6)', fontSize: 12}}>
           <p>郴州市经营主体AI年报服务平台 © 2025</p>
-          <p>基于AI大模型的智能填报 · 智能问答 · 分级分类监管 · 报告自动生成</p>
+          <p>基于AI大模型的智能填报 · 智能问答</p>
         </div>
       </div>
     </div>

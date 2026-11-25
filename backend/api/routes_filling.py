@@ -86,7 +86,7 @@ async def save_record(record_id: int, request: Request, user: dict = Depends(_re
     record = form_service.get_record(record_id)
     if not record:
         raise HTTPException(404, "填报记录不存在")
-    fields, _ = filing_service.build_form_context(record)
+    fields, _v, _s, _c = filing_service.build_form_context(record)
     data = body.get('data') or {}
     progress = body.get('progress')
     rec = _save_filling_data(record_id, fields, data,
@@ -100,11 +100,13 @@ async def get_record_fields(record_id: int, request: Request, user: dict = Depen
     record = form_service.get_record(record_id)
     if not record:
         raise HTTPException(404, "填报记录不存在")
-    fields, version = filing_service.build_form_context(record)
+    fields, version, _steps, _cidx = filing_service.build_form_context(record)
     layout = (version or {}).get('layout') or {}
     html = layout.get('html', '') if isinstance(layout, dict) else ''
+    # 仅返回非 step 字段给前端使用（不要 step 占位行）
+    real_fields = [f for f in fields if (f.get('field_type') or f.get('type') or '') != 'step']
     return {"code": 0, "data": {
-        "fields": fields,
+        "fields": real_fields,
         "version": (version or {}).get('version', ''),
         "version_id": (version or {}).get('id'),
         "html": html,
@@ -153,8 +155,9 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
     if not record:
         raise HTTPException(404, "填报记录不存在")
 
-    fields, _ = filing_service.build_form_context(record)
+    fields, _v, steps, current_idx = filing_service.build_form_context(record)
     data = filing_service.get_existing_data(record)
+    current_step = steps[current_idx].get('name', '') if 0 <= current_idx < len(steps) else ''
 
     # 会话：沿用 session_id，否则惰性创建（首个问题后再创建，失败不阻断对话）
     session = chat_service.get_session(session_id) if session_id else None
@@ -181,8 +184,15 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
                 logger.warning("记录用户消息失败: %s", e)
 
         history = chat_service.get_messages(session['id'])[:-1] if session else []
+        # 把字段列表过滤掉 step 占位行再传给 LLM，仅保留当前步骤信息项
+        current_step_fields = [
+            f for f in fields
+            if (f.get('field_type') or f.get('type') or '') != 'step'
+        ]
         prompt = filing_service.build_filling_user_prompt(
-            question, history, file_name, file_text, fields, data)
+            question, history, file_name, file_text,
+            current_step_fields, data,
+            step_name=current_step, steps=steps, current_idx=current_idx)
 
         try:
             model, llm = _build_model(model_id)
@@ -214,7 +224,10 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
             final_record = form_service.get_record(record['id'])
             if session:
                 chat_service.add_message(session['id'], 'assistant', parsed['answer'], '', {
-                    'field_fills': parsed['field_fills']})
+                    'field_fills': parsed['field_fills'],
+                    'field_options': parsed.get('field_options', []),
+                    'next_step': parsed.get('next_step', ''),
+                })
         except Exception as e:
             logger.warning("应用填报结果失败: %s", e)
 
@@ -222,6 +235,8 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
             "type": "done",
             "answer": parsed['answer'],
             "field_fills": parsed['field_fills'],
+            "field_options": parsed.get('field_options', []),
+            "next_step": parsed.get('next_step', ''),
             "progress": (final_record or {}).get('progress', 0),
             "record_id": record['id'],
         })

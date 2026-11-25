@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import {
-  Card, Form, Input, Button, Space, message, Spin, Row, Col, Select, Tooltip
+  Card, Form, Input, Button, Space, message, Spin, Row, Col, Select, Tooltip, Upload
 } from 'antd'
 import { RobotOutlined, SendOutlined, PaperClipOutlined, CheckCircleOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
@@ -20,7 +20,10 @@ export default function QaPage() {
   useEffect(() => {
     apiClient.getBotsPublished().then(res => {
       setBots(res.data || [])
-    }).catch(() => {})
+    }).catch((e) => {
+      console.error('加载已发布机器人失败:', e)
+      message.error('机器人列表加载失败，请刷新重试')
+    })
   }, [])
 
   // Select bot

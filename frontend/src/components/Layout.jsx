@@ -3,9 +3,9 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { Menu, Dropdown, Avatar, Space, Badge } from 'antd'
 import {
   DashboardOutlined, FormOutlined, MessageOutlined,
-  BarChartOutlined, FileTextOutlined, TableOutlined,
+  TableOutlined,
   RobotOutlined, SettingOutlined, UserOutlined,
-  BookOutlined, LogoutOutlined, MenuOutlined
+  LogoutOutlined, MenuOutlined
 } from '@ant-design/icons'
 import { useAuth, useTabContext, TAB_ITEMS } from '../context'
 import './Layout.css'
@@ -20,8 +20,6 @@ const menuItems = [
       { key: '/', icon: <DashboardOutlined />, label: '工作台' },
       { key: '/filling', icon: <FormOutlined />, label: '智能填报' },
       { key: '/qa', icon: <MessageOutlined />, label: '智能问答' },
-      { key: '/supervision', icon: <BarChartOutlined />, label: '分级分类监管' },
-      { key: '/report', icon: <FileTextOutlined />, label: '报告自动生成' },
     ]
   },
   {

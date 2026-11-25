@@ -26,8 +26,6 @@ from api import (
     routes_forms,
     routes_filling,
     routes_qa,
-    routes_supervision,
-    routes_reports,
     routes_knowledge
 )
 
@@ -58,7 +56,7 @@ logger.info("Database initialized and demo data seeded.")
 # Create FastAPI app
 app = FastAPI(
     title="郴州市经营主体AI年报服务平台",
-    description="基于AI大模型的年报智能填报、智能问答、分级分类监管、报告自动生成平台",
+    description="基于AI大模型的年报智能填报、智能问答平台",
     version="1.0.0"
 )
 
@@ -97,8 +95,6 @@ app.include_router(routes_bots.router)
 app.include_router(routes_forms.router)
 app.include_router(routes_filling.router)
 app.include_router(routes_qa.router)
-app.include_router(routes_supervision.router)
-app.include_router(routes_reports.router)
 app.include_router(routes_knowledge.router)
 
 # 挂载前端静态资源 (Docker 部署时启用：./frontend-dist)

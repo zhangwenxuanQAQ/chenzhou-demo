@@ -162,6 +162,49 @@ def _migrate(conn: sqlite3.Connection):
                 )
             conn.execute("DROP TABLE _bots_bak")
 
+    _fix_chat_sessions_fk_to_bots(conn)
+
+    # chat_sessions 旧库补列：metadata_json（chat_service 会读写该字段，缺列会导致 save_session_bindings 抛错被吞）
+    cscols = {r[1] for r in conn.execute("PRAGMA table_info(chat_sessions)").fetchall()}
+    if cscols and 'metadata_json' not in cscols:
+        conn.execute("ALTER TABLE chat_sessions ADD COLUMN metadata_json TEXT DEFAULT '{}'")
+
+
+def _fix_chat_sessions_fk_to_bots(conn: sqlite3.Connection):
+    """历史迁移遗留：`bots` 表迁移过程中 `RENAME TO _bots_bak` 时，已存在的
+    `chat_sessions.bot_id REFERENCES bots(id)` 被 SQLite 持久化为
+    `REFERENCES "_bots_bak"(id)`，而 `_bots_bak` 随后被 drop。
+    在 foreign_keys=ON 下，INSERT/UPDATE chat_sessions 时 SQLite 引擎校验外键会
+    报 `no such table: main._bots_bak`。这里幂等地重建 chat_sessions 表，把外键指回 bots。
+    """
+    sql_row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='chat_sessions'"
+    ).fetchone()
+    if not sql_row:
+        return
+    ddl = (sql_row[0] or '').lower()
+    # 幂等：未命中残留外键则跳过
+    if '_bots_bak' not in ddl:
+        return
+    # 重建：原样保留现有列/数据，仅修正外键
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(chat_sessions)").fetchall()]
+    col_list = ', '.join(cols)
+    conn.execute("ALTER TABLE chat_sessions RENAME TO _chat_sessions_bak")
+    conn.execute(f"""
+        CREATE TABLE chat_sessions (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            bot_id          INTEGER REFERENCES bots(id),
+            form_record_id  INTEGER REFERENCES form_records(id),
+            title           TEXT DEFAULT '新对话',
+            created_at      TEXT DEFAULT (datetime('now','localtime')),
+            last_message_at TEXT DEFAULT (datetime('now','localtime')),
+            metadata_json   TEXT DEFAULT '{{}}'
+        )
+    """)
+    conn.execute(f"INSERT INTO chat_sessions ({col_list}) SELECT {col_list} FROM _chat_sessions_bak")
+    conn.execute("DROP TABLE _chat_sessions_bak")
+
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -318,31 +361,6 @@ CREATE TABLE IF NOT EXISTS kb_documents (
     file_type       TEXT DEFAULT 'text',
     category        TEXT DEFAULT '年报知识',
     content_preview TEXT DEFAULT '',
-    created_at      TEXT DEFAULT (datetime('now','localtime'))
-);
-
-CREATE TABLE IF NOT EXISTS supervision_tasks (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    name            TEXT NOT NULL,
-    entity_type     TEXT DEFAULT '企业',
-    level           TEXT DEFAULT 'medium',
-    category        TEXT DEFAULT '年度审核',
-    status          TEXT DEFAULT 'discovered',
-    assignee        TEXT DEFAULT '',
-    deadline        TEXT DEFAULT '',
-    description     TEXT DEFAULT '',
-    risk_score      REAL DEFAULT 50.0,
-    created_at      TEXT DEFAULT (datetime('now','localtime')),
-    updated_at      TEXT DEFAULT (datetime('now','localtime'))
-);
-
-CREATE TABLE IF NOT EXISTS reports (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    title           TEXT NOT NULL,
-    category        TEXT DEFAULT '年度报告',
-    content_json    TEXT DEFAULT '{}',
-    file_path       TEXT DEFAULT '',
     created_at      TEXT DEFAULT (datetime('now','localtime'))
 );
 
