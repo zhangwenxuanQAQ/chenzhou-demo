@@ -1,4 +1,4 @@
-"""
+﻿"""
 Hermes Agent service
 封装 hermes CLI 的调用，提供智能体（Profile）的管理与详情数据读取。
 - 列表 / 创建 / 删除 / 重命名 / 描述：subprocess 调用官方 CLI
@@ -73,6 +73,16 @@ class HermesAgentService:
             here = Path(sys.executable).parent
             ext = 'hermes.exe' if os.name == 'nt' else 'hermes'
             self.hermes_bin = str(here / ext)
+        # 工具集缓存：按 agent 名缓存 list_tools 结果，
+        # 避免 list_agents 时为每个 agent 都跑 discover_plugins（首次最慢）
+        self._tools_cache: dict = {}
+
+    def _invalidate_tools_cache(self, name: Optional[str] = None):
+        """显式清除工具缓存（save_config_yaml 等改配置后调用）"""
+        if name is None:
+            self._tools_cache.clear()
+        else:
+            self._tools_cache.pop(name, None)
 
     # ==================== 基础工具 ====================
 
@@ -541,6 +551,108 @@ class HermesAgentService:
             return set()
         return self._normalize_skill_names(skills_cfg.get('disabled'))
 
+    def get_skill_tree(self, name: str, category: str, skill_dir: str) -> list:
+        """递归遍历技能目录，返回文件树
+
+        节点结构：{name, path, size, type: 'file'|'dir'}
+        排序：目录在前，按名称字母序。
+        """
+        skill_root = self.get_agent_dir(name) / 'skills' / category / skill_dir
+        if not skill_root.is_dir():
+            raise AgentNotFoundError(f"技能 {category}/{skill_dir} 不存在")
+
+        def _walk(node: Path, rel: str) -> dict:
+            node_name = node.name
+            full_rel = '' if not rel else f'{rel}/{node_name}'
+            children = []
+            if node.is_dir():
+                entries = []
+                for child in sorted(node.iterdir(), key=lambda p: p.name.lower()):
+                    if child.name.startswith('.'):
+                        continue
+                    if child.is_dir():
+                        entries.append(_walk(child, full_rel))
+                    else:
+                        try:
+                            size = child.stat().st_size
+                        except OSError:
+                            size = 0
+                        entries.append({
+                            'name': child.name,
+                            'path': f'{full_rel}/{child.name}',
+                            'size': size,
+                            'type': 'file',
+                        })
+                # 目录在前
+                entries.sort(key=lambda x: (0 if x['type'] == 'dir' else 1, x['name']))
+                children = entries
+            return {
+                'name': node_name,
+                'path': full_rel,
+                'type': 'dir',
+                'children': children,
+            }
+
+        return [_walk(p, '') for p in [skill_root]]
+
+    def read_skill_file(self, name: str, category: str, skill_dir: str, path: str) -> dict:
+        """读取技能目录下的单个文件文本内容
+
+        path 为相对技能根目录的路径，例如 'SKILL.md' 或 'scripts/run.py'。
+        出于安全考虑，禁止任何路径穿越。
+        """
+        skill_root = self.get_agent_dir(name) / 'skills' / category / skill_dir
+        if not skill_root.is_dir():
+            raise AgentNotFoundError(f"技能 {category}/{skill_dir} 不存在")
+        target = (skill_root / path).resolve()
+        try:
+            target.relative_to(skill_root.resolve())
+        except ValueError:
+            raise HermesAgentError(f"路径不合法：{path}")
+        if not target.is_file():
+            raise AgentNotFoundError(f"文件 {path} 不存在")
+        try:
+            content = target.read_text(encoding='utf-8', errors='replace')
+        except UnicodeDecodeError:
+            raise HermesAgentError(f"文件 {path} 为二进制，不支持预览")
+        return {'path': path, 'content': content, 'size': target.stat().st_size}
+
+    def write_skill_file(self, name: str, category: str, skill_dir: str,
+                         path: str, content: str) -> dict:
+        """写入技能目录下的单个文件（同样禁止路径穿越）"""
+        skill_root = self.get_agent_dir(name) / 'skills' / category / skill_dir
+        if not skill_root.is_dir():
+            raise AgentNotFoundError(f"技能 {category}/{skill_dir} 不存在")
+        target = (skill_root / path).resolve()
+        try:
+            target.relative_to(skill_root.resolve())
+        except ValueError:
+            raise HermesAgentError(f"路径不合法：{path}")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content or '', encoding='utf-8')
+        return {'path': path, 'size': target.stat().st_size}
+
+    def delete_skill_file(self, name: str, category: str, skill_dir: str,
+                          path: str) -> dict:
+        """删除技能目录下的单个文件（禁止删除 SKILL.md 与路径穿越）"""
+        skill_root = self.get_agent_dir(name) / 'skills' / category / skill_dir
+        if not skill_root.is_dir():
+            raise AgentNotFoundError(f"技能 {category}/{skill_dir} 不存在")
+        rel = (path or '').strip()
+        if not rel:
+            raise HermesAgentError("path 不能为空")
+        target = (skill_root / rel).resolve()
+        try:
+            target.relative_to(skill_root.resolve())
+        except ValueError:
+            raise HermesAgentError(f"路径不合法：{path}")
+        if not target.is_file():
+            raise AgentNotFoundError(f"文件 {path} 不存在")
+        if target.name == 'SKILL.md' and target.parent == skill_root:
+            raise HermesAgentError("根目录的 SKILL.md 不可删除（属于技能元数据）")
+        target.unlink()
+        return {'path': path, 'deleted': True}
+
     def toggle_skill(self, name: str, category: str, skill_dir: str, enabled: bool) -> dict:
         self._check_agent_exists(name)
         skill_root = self.get_agent_dir(name) / 'skills' / category / skill_dir
@@ -634,8 +746,21 @@ class HermesAgentService:
     # ==================== 工具 ====================
 
     def list_tools(self, name: str) -> list:
-        """获取工具集列表，优先 hermes_cli 进程内解析，失败时返回空列表"""
+        """获取工具集列表，优先 hermes_cli 进程内解析，失败时返回空列表
+
+        返回字段（与 ai-center 字段对照）：
+        - `name`     : 工具集名（= ai-center CONFIGURABLE_TOOLSETS 第 1 列）
+        - `label`    : 中文标签
+        - `enabled`  : 该工具集是否启用（与 ai-center toolsets[key]['enabled'] 一致）
+        - `sub_tools`: 子工具 [{name, description}, ...]
+
+        前端"已启用工具数" = sum(1 for t in tools if t['enabled']) = 24（与 ai-center
+        默认 `tool_count` 一致）；"总工具数" = len(tools) = len(CONFIGURABLE_TOOLSETS)。
+        """
         self._check_agent_exists(name)
+        cached = self._tools_cache.get(name)
+        if cached is not None:
+            return cached
         try:
             from hermes_cli.tools_config import (
                 CONFIGURABLE_TOOLSETS,
@@ -665,14 +790,31 @@ class HermesAgentService:
                 discover_plugins(force=True)
                 cfg = load_config()
                 enabled = _get_platform_tools(cfg, 'cli', include_default_mcp_servers=False)
-                for key, label, _subs in CONFIGURABLE_TOOLSETS:
+                tool_label_map = {key: label for key, label, _ in CONFIGURABLE_TOOLSETS}
+                reflect_cache: dict = {}
+                for key, label, subs_ref in CONFIGURABLE_TOOLSETS:
                     tools.append({
                         'name': key,
                         'label': label,
                         'description': label,
                         'enabled': key in enabled,
+                        'sub_tools': self._resolve_sub_tools(subs_ref, tool_label_map, reflect_cache),
                     })
-                for ts_key, (label, desc) in get_plugin_toolsets():
+                for ts_item in get_plugin_toolsets():
+                    if not ts_item or not isinstance(ts_item, tuple) or len(ts_item) < 2:
+                        continue
+                    ts_key = ts_item[0]
+                    meta = ts_item[1]
+                    # 兼容两种形态：(key, (label, desc)) 或 (key, label, desc)
+                    if isinstance(meta, tuple):
+                        label = meta[0]
+                        desc = meta[1] if len(meta) > 1 else ''
+                    elif isinstance(meta, dict):
+                        label = meta.get('label') or ts_key
+                        desc = meta.get('description') or ''
+                    else:
+                        label = str(meta)
+                        desc = ''
                     tools.append({
                         'name': ts_key,
                         'label': label,
@@ -684,15 +826,115 @@ class HermesAgentService:
         except Exception as e:
             logger.warning("list_tools 进程内解析失败 agent=%s: %s", name, e, exc_info=True)
             return []
+        # 解析成功才缓存，避免首次失败把 0 缓存住
+        self._tools_cache[name] = tools
         return tools
 
-    def _get_tool_count(self, name: str) -> int:
-        """工具数 = list_tools 返回的工具集总数（与 ai-center 一致），
-        hermes_cli 不可用时返回 0（前端应显示 -）"""
-        tools = self.list_tools(name)
-        return len(tools) if tools else 0
+    @staticmethod
+    def _resolve_sub_tools(weak_subs, tool_label_map: dict,
+                           reflect_cache: dict) -> list:
+        """解析工具集引用的子工具为 {name, description} 列表
 
-    # ==================== config.yaml 完整读写 ====================
+        CONFIGURABLE_TOOLSETS 第 3 列三种形式：
+        - str（强引用逗号串）：如 "web_search, web_extract"，按 "," 拆为 list
+        - list/tuple 强引用：[(tool_name, desc), ...]
+        - 字符串弱引用（描述性文案）：整段直接当 desc 用
+
+        同时尝试从 hermes 工具库反射出工具完整的 description（一次只反射一次，
+        用 reflect_cache 缓存避免重复 import）。
+        """
+        # 工具描述反射缓存（agent 级别）从 tools.registry.registry 反射
+        # ToolEntry 实例的 description 字段（register() 时每个 tool 填写的简介）。
+        def _try_get_tool_desc(tname: str) -> str:
+            if not tname:
+                return ''
+            if tname in reflect_cache:
+                return reflect_cache[tname]
+            desc = ''
+            try:
+                from tools import registry as _tools_registry
+                entry = _tools_registry.registry.get_entry(tname)
+                if entry is not None:
+                    desc = (getattr(entry, 'description', '') or '').strip()
+            except Exception:
+                desc = ''
+            reflect_cache[tname] = desc
+            return desc
+
+        # 归一化 weak_subs 为 list[tuple(str, desc)] items
+        if isinstance(weak_subs, str):
+            items = [s.strip() for s in weak_subs.split(',') if s.strip()]
+        elif isinstance(weak_subs, (list, tuple)):
+            items = list(weak_subs)
+        else:
+            items = [weak_subs] if weak_subs else []
+
+        result = []
+        for entry in items:
+            if isinstance(entry, (list, tuple)):
+                if not len(entry):
+                    continue
+                first = entry[0]
+                second = entry[1] if len(entry) > 1 else None
+                # 'list:' 前缀的工具集强引用
+                if isinstance(first, str) and first.startswith('list:'):
+                    tname = first[5:]
+                    result.append({
+                        'name': tname,
+                        'description': _try_get_tool_desc(tname) or (second or '').strip(),
+                    })
+                # 工具集的强引用：是另一个已知 toolset 的 name
+                elif isinstance(first, str) and first in tool_label_map:
+                    result.append({
+                        'name': first,
+                        'description': _try_get_tool_desc(first) or (second or '').strip(),
+                    })
+                else:
+                    name = first if isinstance(first, str) else str(first)
+                    description = (
+                        _try_get_tool_desc(name)
+                        or (second if isinstance(second, str) else '').strip()
+                    )
+                    result.append({'name': name, 'description': description})
+            else:
+                # 纯字符串列表项：作为单个工具名处理，desc 走工具库反射
+                candidate = str(entry).strip() if isinstance(entry, str) else str(entry)
+                desc = _try_get_tool_desc(candidate)
+                result.append({'name': candidate, 'description': desc})
+        return result
+
+    def _get_tool_count(self, name: str) -> int:
+        """启用工具数 — 与 ai-center 语义对齐：
+        统计所有已启用工具集下、子工具中出现在 _get_platform_tools() 结果里的个数。
+        例如 c2default 默认 47，业务调优后显示为 47/48。
+        """
+        tools = self.list_tools(name)
+        if not tools:
+            return 0
+        try:
+            with self._with_agent_home(self.get_agent_dir(name)):
+                from hermes_cli.config import load_config
+                from hermes_cli.tools_config import _get_platform_tools
+                cfg = load_config()
+                enabled = set(_get_platform_tools(cfg, 'cli', include_default_mcp_servers=False))
+        except Exception:
+            # 降级：仅按 list_tools 的 enabled 工具集计总数
+            return sum(1 for t in tools if t.get('enabled'))
+        count = 0
+        for t in tools:
+            if not t.get('enabled'):
+                continue
+            subs = t.get('sub_tools') or []
+            if not subs:
+                # 工具集本身就是一个工具（无子工具）——按 enabled 列表判定
+                if t.get('name') in enabled:
+                    count += 1
+                continue
+            for sub in subs:
+                sub_name = sub.get('name') if isinstance(sub, dict) else str(sub)
+                if sub_name in enabled:
+                    count += 1
+        return count
 
     def _get_media_dir(self) -> Path:
         """媒体文件存储目录（data_dir/hermes_media）"""
@@ -734,6 +976,9 @@ class HermesAgentService:
 
         # 写入文件
         target.write_text(content, encoding='utf-8')
+
+        # config.yaml 改了 tools.* 字段，工具数量需要重算
+        self._invalidate_tools_cache()
 
         # 记录版本
         self._save_config_version(name, content, label, note)

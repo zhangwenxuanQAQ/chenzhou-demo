@@ -151,7 +151,6 @@ export default function UserPage() {
   }
 
   const columns = [
-    { title: 'ID', dataIndex: 'id', key: 'id', width: 55 },
     {
       title: '用户名', dataIndex: 'username', key: 'username', width: 130,
       render: (t, r) => (
@@ -256,6 +255,8 @@ export default function UserPage() {
         onCancel={() => setModalOpen(false)}
         onOk={handleSubmit}
         okText={editingUser ? '保存' : '创建'}
+        getContainer={false}
+        rootStyle={{ position: 'absolute' }}
       >
         <Form form={form} layout="vertical">
           {!editingUser && (
@@ -290,6 +291,8 @@ export default function UserPage() {
         title="API Key"
         open={!!apiKeyModal}
         onCancel={() => setApiKeyModal(null)}
+        getContainer={false}
+        rootStyle={{ position: 'absolute' }}
         footer={[
           <Button key="close" onClick={() => setApiKeyModal(null)}>关闭</Button>,
           <Button key="copy" type="primary" icon={<CopyOutlined />} onClick={copyKey}>复制</Button>

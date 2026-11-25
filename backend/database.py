@@ -64,6 +64,22 @@ def _migrate(conn: sqlite3.Connection):
     mcols = {r[1] for r in conn.execute("PRAGMA table_info(llm_models)").fetchall()}
     if 'model_type' not in mcols:
         conn.execute("ALTER TABLE llm_models ADD COLUMN model_type TEXT NOT NULL DEFAULT 'text'")
+    # 模型库扩展字段
+    if 'display_name' not in mcols:
+        conn.execute("ALTER TABLE llm_models ADD COLUMN display_name TEXT NOT NULL DEFAULT ''")
+        conn.execute("UPDATE llm_models SET display_name = name WHERE display_name IS NULL OR display_name = ''")
+    if 'support_image' not in mcols:
+        conn.execute("ALTER TABLE llm_models ADD COLUMN support_image INTEGER NOT NULL DEFAULT 0")
+    if 'enable_deep_thinking' not in mcols:
+        conn.execute("ALTER TABLE llm_models ADD COLUMN enable_deep_thinking INTEGER NOT NULL DEFAULT 0")
+    if 'connection_status' not in mcols:
+        conn.execute("ALTER TABLE llm_models ADD COLUMN connection_status INTEGER DEFAULT 0")
+    if 'is_default' not in mcols:
+        conn.execute("ALTER TABLE llm_models ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0")
+        # 默认第一行为默认
+        conn.execute(
+            "UPDATE llm_models SET is_default = 1 WHERE id = (SELECT MIN(id) FROM llm_models)"
+        )
 
     # 补建 agent_config_history 表
     conn.execute("""
@@ -80,6 +96,14 @@ def _migrate(conn: sqlite3.Connection):
         CREATE INDEX IF NOT EXISTS idx_agent_config_history_agent
             ON agent_config_history (agent_name, id DESC)
     """)
+
+    # form_items 扩展：默认值 + 父项（步骤条包含的信息项）
+    ficols = {r[1] for r in conn.execute("PRAGMA table_info(form_items)").fetchall()}
+    if ficols:
+        if 'default_value' not in ficols:
+            conn.execute("ALTER TABLE form_items ADD COLUMN default_value TEXT DEFAULT ''")
+        if 'parent_id' not in ficols:
+            conn.execute("ALTER TABLE form_items ADD COLUMN parent_id INTEGER DEFAULT NULL")
 
 
 SCHEMA = """
@@ -111,6 +135,7 @@ CREATE TABLE IF NOT EXISTS api_keys (
 CREATE TABLE IF NOT EXISTS llm_models (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     name            TEXT NOT NULL,
+    display_name    TEXT NOT NULL DEFAULT '',
     version         TEXT DEFAULT '',
     model_type      TEXT DEFAULT 'text',
     provider        TEXT DEFAULT '',
@@ -119,6 +144,10 @@ CREATE TABLE IF NOT EXISTS llm_models (
     api_key         TEXT DEFAULT '',
     params_json     TEXT DEFAULT '{}',
     description     TEXT DEFAULT '',
+    support_image   INTEGER NOT NULL DEFAULT 0,
+    enable_deep_thinking INTEGER NOT NULL DEFAULT 0,
+    connection_status INTEGER DEFAULT 0,
+    is_default      INTEGER NOT NULL DEFAULT 0,
     is_active       INTEGER DEFAULT 1,
     created_at      TEXT DEFAULT (datetime('now','localtime')),
     updated_at      TEXT DEFAULT (datetime('now','localtime'))
@@ -157,10 +186,12 @@ CREATE TABLE IF NOT EXISTS form_items (
     field_type      TEXT DEFAULT 'text',
     required        INTEGER DEFAULT 0,
     placeholder     TEXT DEFAULT '',
+    default_value   TEXT DEFAULT '',
     options_json    TEXT DEFAULT '[]',
     category        TEXT DEFAULT '基础信息',
     verification    TEXT DEFAULT '',
     description     TEXT DEFAULT '',
+    parent_id       INTEGER DEFAULT NULL,
     is_active       INTEGER DEFAULT 1,
     sort_order      INTEGER DEFAULT 0,
     created_at      TEXT DEFAULT (datetime('now','localtime')),

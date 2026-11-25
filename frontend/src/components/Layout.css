@@ -149,6 +149,12 @@
   min-height: calc(100vh - 56px - 40px - 20px * 2);
   height: calc(100vh - 56px - 40px - 20px * 2);
   overflow: auto;
+  /* 作为 antd 受控类组件（Modal / Drawer / Popover 等）的定位上下文。
+     antd 默认把传送根挂到 document.body，会盖在内容页之上、光标的层级出现层级冲突。
+     这里把 admin-panel 提升为 position:relative + 较大 z-index，配合
+     Modal/Drawer 上 rootStyle={{ position: 'absolute' }} 让弹层挂在内容区内、而不是 body 上。 */
+  position: relative;
+  z-index: 5;
 }
 
 /* 让表格区占满剩余高度，分页用 margin-top:auto 推到面板底部（与表格之间有留白，更靠近页面底部） */
@@ -183,4 +189,32 @@
   display: flex;
   justify-content: center;
   align-items: center;
+}
+
+/* 智能体详情：tabs 区域内单独纵向滚动（数据超高度时出现纵向滚动条，而不是被外层裁掉） */
+.admin-panel .agent-detail-tabs {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.admin-panel .agent-detail-tabs .ant-tabs-nav {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0 4px;
+}
+.admin-panel .agent-detail-tabs .ant-tabs-content-holder {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.admin-panel .agent-detail-tabs .ant-tabs-content,
+.admin-panel .agent-detail-tabs .ant-tabs-tabpane {
+  height: 100%;
+  min-height: 0;
+}
+.admin-panel .agent-detail-tabs .ant-tabs-tabpane-active {
+  overflow-y: auto;
+  overflow-x: hidden;
+  height: 100%;
 }

@@ -1,7 +1,7 @@
-"""
+﻿"""
 API routes - Authentication, Users
 """
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from typing import Optional
 
@@ -58,14 +58,15 @@ class UserUpdate(BaseModel):
 
 
 @router.get("/api/users")
-async def list_users(request: Request, api_key: str = Depends(lambda: request.headers.get('X-API-Key', ''))):
+async def list_users(request: Request):
     """List all users."""
+    api_key = request.headers.get('X-API-Key', '')
     if not api_key:
         raise HTTPException(401, "缺少API Key")
     from services.auth import get_user_by_api_key
     user = get_user_by_api_key(api_key)
     if not user:
-        raise HTTPException(403, "API Key无效")
+        raise HTTPException(401, "API Key无效或已过期")
     users = user_service.list_users()
     # Mask API keys for non-admin
     if user['role'] != 'admin':
@@ -81,7 +82,7 @@ async def get_me(request: Request):
         raise HTTPException(401, "缺少API Key")
     user = auth_service.get_user_by_api_key(api_key)
     if not user:
-        raise HTTPException(403, "API Key无效")
+        raise HTTPException(401, "API Key无效或已过期")
     if user.get('password_hash'):
         del user['password_hash']
     return {"code": 0, "data": user}
@@ -94,7 +95,7 @@ async def get_user(user_id: int, request: Request):
         raise HTTPException(401, "缺少API Key")
     user = auth_service.get_user_by_api_key(api_key)
     if not user:
-        raise HTTPException(403, "API Key无效")
+        raise HTTPException(401, "API Key无效或已过期")
     target = user_service.get_user(user_id)
     if not target:
         raise HTTPException(404, "用户不存在")
@@ -110,7 +111,7 @@ async def update_user(user_id: int, request: Request):
         raise HTTPException(401, "缺少API Key")
     user = auth_service.get_user_by_api_key(api_key)
     if not user:
-        raise HTTPException(403, "API Key无效")
+        raise HTTPException(401, "API Key无效或已过期")
     if user['role'] != 'admin' and user['id'] != user_id:
         raise HTTPException(403, "无权限修改该用户")
     body = await request.json()
@@ -143,7 +144,7 @@ async def toggle_user_status(user_id: int, request: Request):
         raise HTTPException(401, "缺少API Key")
     user = auth_service.get_user_by_api_key(api_key)
     if not user:
-        raise HTTPException(403, "API Key无效")
+        raise HTTPException(401, "API Key无效或已过期")
     if user['role'] != 'admin':
         raise HTTPException(403, "仅管理员可操作")
     target = user_service.get_user(user_id)
@@ -161,7 +162,7 @@ async def regenerate_api_key(user_id: int, request: Request):
         raise HTTPException(401, "缺少API Key")
     user = auth_service.get_user_by_api_key(api_key)
     if not user:
-        raise HTTPException(403, "API Key无效")
+        raise HTTPException(401, "API Key无效或已过期")
     if user['role'] != 'admin' and user['id'] != user_id:
         raise HTTPException(403, "无权限")
     new_key = user_service.regenerate_api_key(user_id)

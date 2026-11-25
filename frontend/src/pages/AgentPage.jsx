@@ -199,9 +199,11 @@ export default function AgentPage() {
         open={visible} onCancel={() => setVisible(false)} onOk={onSave}
         confirmLoading={saving}
         okText={editing ? '保存' : '创建'} cancelText="取消"
+        getContainer={false}
+        rootStyle={{ position: 'absolute' }}
         destroyOnClose
       >
-        <Form form={form} layout="vertical" preserve={false} initialValues={{ clone_from: 'default' }}>
+        <Form form={form} layout="vertical" initialValues={{ clone_from: 'default' }}>
           {!editing && (
             <Form.Item
               name="name" label="智能体名称"

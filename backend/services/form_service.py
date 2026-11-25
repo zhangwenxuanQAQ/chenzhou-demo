@@ -52,12 +52,14 @@ def create_form_item(data: dict) -> dict:
     with write_lock():
         with conn:
             cur = conn.execute(
-                "INSERT INTO form_items (name, code, field_type, required, placeholder, options_json, category, verification, description, is_active, sort_order, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)",
+                "INSERT INTO form_items (name, code, field_type, required, placeholder, default_value, options_json, category, verification, description, parent_id, is_active, sort_order, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)",
                 (data['name'], data['code'], data.get('field_type', 'text'),
                  1 if data.get('required') else 0, data.get('placeholder', ''),
+                 data.get('default_value', ''),
                  options_json, data.get('category', '基础信息'),
                  data.get('verification', ''), data.get('description', ''),
+                 data.get('parent_id'),
                  data.get('sort_order', 0), now, now)
             )
             item_id = cur.lastrowid
@@ -67,7 +69,7 @@ def create_form_item(data: dict) -> dict:
 def update_form_item(item_id: int, data: dict) -> Optional[dict]:
     """Update an existing form item."""
     conn = get_connection()
-    allowed = ['name', 'code', 'field_type', 'required', 'placeholder', 'category', 'verification', 'description', 'is_active', 'sort_order']
+    allowed = ['name', 'code', 'field_type', 'required', 'placeholder', 'default_value', 'category', 'verification', 'description', 'parent_id', 'is_active', 'sort_order']
     if 'options' in data and isinstance(data['options'], list):
         data['options_json'] = json.dumps(data['options'], ensure_ascii=False)
         del data['options']
@@ -171,13 +173,14 @@ def create_template(data: dict) -> dict:
     """Create a new form template."""
     conn = get_connection()
     now = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    is_published = int(data.get('is_published', 1))
     with write_lock():
         with conn:
             cur = conn.execute(
                 "INSERT INTO form_templates (name, category, entity_type, description, is_published, current_version, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, 0, 'v1.0', ?, ?)",
+                "VALUES (?, ?, ?, ?, ?, 'v1.0', ?, ?)",
                 (data['name'], data.get('category', '年度报告'), data.get('entity_type', '企业'),
-                 data.get('description', ''), now, now)
+                 data.get('description', ''), is_published, now, now)
             )
             template_id = cur.lastrowid
     return get_template(template_id)
@@ -209,7 +212,7 @@ def delete_template(template_id: int) -> bool:
 
 
 def create_version(template_id: int, data: dict) -> dict:
-    """Create a new version for a template."""
+    """Create or update a version for a template (upsert by template_id + version)."""
     conn = get_connection()
     now = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     version = data.get('version', 'v1.0')
@@ -218,16 +221,44 @@ def create_version(template_id: int, data: dict) -> dict:
     linkage_json = json.dumps(data.get('linkage', []), ensure_ascii=False)
     with write_lock():
         with conn:
-            cur = conn.execute(
-                "INSERT INTO form_template_versions (template_id, version, fields_json, layout_json, linkage_json, is_published, created_at) "
-                "VALUES (?, ?, ?, ?, ?, 0, ?)",
-                (template_id, version, fields_json, layout_json, linkage_json, now)
-            )
-            version_id = cur.lastrowid
-            # Unpublish all previous versions
-            conn.execute("UPDATE form_template_versions SET is_published = 0 WHERE template_id = ? AND id != ?", (template_id, version_id))
+            row = conn.execute(
+                "SELECT id, is_published FROM form_template_versions WHERE template_id = ? AND version = ?",
+                (template_id, version)
+            ).fetchone()
+
+            if row:
+                # Update existing version, keep its publish state
+                version_id = row['id']
+                conn.execute(
+                    "UPDATE form_template_versions SET fields_json=?, layout_json=?, linkage_json=? WHERE id=?",
+                    (fields_json, layout_json, linkage_json, version_id)
+                )
+            else:
+                # Insert new version (default to draft)
+                cur = conn.execute(
+                    "INSERT INTO form_template_versions (template_id, version, fields_json, layout_json, linkage_json, is_published, created_at) "
+                    "VALUES (?, ?, ?, ?, ?, 0, ?)",
+                    (template_id, version, fields_json, layout_json, linkage_json, now)
+                )
+                version_id = cur.lastrowid
+            # After updating, re-read is_published state to know the current publish status
+            vrow = conn.execute(
+                "SELECT is_published FROM form_template_versions WHERE id=?",
+                (version_id,)
+            ).fetchone()
+            is_pub = vrow['is_published'] if vrow else 0
+
+            # If this version is currently published, keep it; unpublish others
+            if is_pub == 1:
+                conn.execute(
+                    "UPDATE form_template_versions SET is_published = 0 WHERE template_id = ? AND id != ?",
+                    (template_id, version_id)
+                )
             # Update template's current version
-            conn.execute("UPDATE form_templates SET current_version = ? WHERE id = ?", (version, template_id))
+            conn.execute(
+                "UPDATE form_templates SET current_version = ? WHERE id = ?",
+                (version, template_id)
+            )
     return {
         'id': version_id,
         'template_id': template_id,
@@ -235,7 +266,7 @@ def create_version(template_id: int, data: dict) -> dict:
         'fields': data.get('fields', []),
         'layout': data.get('layout', {}),
         'linkage': data.get('linkage', []),
-        'is_published': 0
+        'is_published': int(is_pub)
     }
 
 
@@ -284,43 +315,127 @@ _TYPE_MAP = {
     "number": "number", "数字": "number", "int": "number", "float": "number",
     "amount": "amount", "金额": "amount", "price": "amount",
     "date": "date", "日期": "date", "datetime": "date", "time": "date",
-    "select": "select", "下拉": "select", "radio": "select",
-    "checkbox": "boolean", "multi": "boolean", "多选": "boolean",
-    "boolean": "boolean", "bool": "boolean", "是/否": "boolean",
-    "textarea": "text", "text": "text",
+    "select": "select", "下拉": "select", "radio": "select", "单选": "select",
+    "checkbox": "checkbox", "multi": "checkbox", "多选": "checkbox",
+    "boolean": "boolean", "bool": "boolean", "是/否": "boolean", "switch": "boolean",
+    "step": "step", "steps": "step", "步骤": "step", "步骤条": "step",
+    "group": "step", "section": "step", "章节": "step", "分组": "step",
+    "textarea": "text",
 }
+
+_BOOL_OPTIONS = [{"label": "是", "value": "1"}, {"label": "否", "value": "0"}]
+
+
+def _normalize_options(options):
+    """把各种形式的 options 统一成 [{"label":..., "value":...}]。"""
+    if isinstance(options, str):
+        # "2 企业法人 3 事业法人" / "是,否" / "甲、乙、丙"
+        text = options.strip()
+        if not text:
+            return []
+        parts = re.split(r'[、,，;；/|\n]+|\s+(?=\d+\s)', text)
+        parsed = []
+        for p in parts:
+            p = p.strip()
+            if not p:
+                continue
+            m = re.match(r'^(\d+|[A-Za-z])\s+(.+)$', p)
+            if m:
+                parsed.append({"label": m.group(2).strip(), "value": m.group(1)})
+            else:
+                parsed.append({"label": p, "value": p})
+        return parsed
+    if not isinstance(options, list):
+        return []
+    result = []
+    for o in options:
+        if isinstance(o, dict):
+            label = o.get('label', o.get('name', o.get('text', '')))
+            value = o.get('value', o.get('code', label))
+            if str(label).strip():
+                result.append({"label": str(label), "value": str(value)})
+        elif o is not None and str(o).strip():
+            result.append({"label": str(o), "value": str(o)})
+    return result
+
+
+def _iter_balanced_json(text: str):
+    """按出现顺序扫描 text，yield 所有最外层平衡的 JSON 数组/对象字符串。
+
+    只把「从 [ 或 { 开始且括号配平」的片段视为候选，避免匹配到
+    字段内部的空数组（如 "options": []）。
+    """
+    i, n = 0, len(text)
+    pairs = {'[': ']', '{': '}'}
+    while i < n:
+        ch = text[i]
+        if ch not in pairs:
+            i += 1
+            continue
+        open_ch = ch
+        close_ch = pairs[ch]
+        depth = 0
+        in_str = False
+        escape = False
+        for j in range(i, n):
+            c = text[j]
+            if in_str:
+                if escape:
+                    escape = False
+                elif c == '\\':
+                    escape = True
+                elif c == '"':
+                    in_str = False
+                continue
+            if c == '"':
+                in_str = True
+            elif c == open_ch:
+                depth += 1
+            elif c == close_ch:
+                depth -= 1
+                if depth == 0:
+                    yield text[i:j + 1]
+                    i = j + 1
+                    break
+        else:
+            # 未配平，跳过当前起点
+            i += 1
 
 
 def _extract_json_blocks(text: str):
-    """Extract all JSON arrays/strings from free-form LLM output (balanced-brace scan)."""
+    """Extract all JSON arrays/objects from free-form LLM output.
+
+    策略：
+    1. 优先解析 ```json``` 代码块
+    2. 全文平衡扫描（正确跳过 "options": [] 这类内部空数组）
+    3. 兜底逐行解析
+    最后过滤掉空结果（[] / {}），只保留有效数据。
+    """
+    if not text:
+        return []
+
     results = []
-    for m in re.finditer(r'```(?:json)?\s*(.*?)```', text, re.DOTALL):
-        block = m.group(1).strip()
-        trimmed = _trim_to_json(block)
-        if trimmed:
+
+    # 1) 代码围栏
+    for m in re.finditer(r'```(?:json|JSON)?\s*(.*?)```', text, re.DOTALL):
+        for cand in _iter_balanced_json(m.group(1).strip()):
             try:
-                results.append(json.loads(trimmed))
+                results.append(json.loads(cand))
             except Exception:
                 pass
-    for m in re.finditer(r'\[[^\s\[]*\]', text, re.DOTALL):
-        raw = m.group(0)
-        if raw and raw not in [json.dumps(r) for r in results]:
+
+    # 2) 全文平衡扫描
+    if not results:
+        for cand in _iter_balanced_json(text):
             try:
-                results.append(json.loads(raw))
+                obj = json.loads(cand)
             except Exception:
-                pass
-    for m in re.finditer(r'[{][\s\S]*[}]', text):
-        raw = m.group(0)
-        trimmed = _trim_to_json(raw)
-        if trimmed:
-            try:
-                obj = json.loads(trimmed)
-                if isinstance(obj, list) or (isinstance(obj, dict) and "code" in obj):
-                    if obj not in results:
-                        results.append(obj)
-            except Exception:
-                pass
-    # last-resort: JSON LINES
+                continue
+            # 只保留有意义的结构
+            if isinstance(obj, list) or (isinstance(obj, dict) and obj.get('code')):
+                results.append(obj)
+
+    # 3) 逐行兜底
     if not results:
         for line in text.splitlines():
             line = line.strip().rstrip(',')
@@ -329,15 +444,17 @@ def _extract_json_blocks(text: str):
             for candidate in (line, f'[{line}]'):
                 try:
                     v = json.loads(candidate)
-                    if isinstance(v, dict) and "code" in v:
-                        results.append(v)
-                        break
-                    if isinstance(v, list):
-                        results.extend(v)
-                        break
                 except Exception:
                     continue
-    return results
+                if isinstance(v, dict) and v.get('code'):
+                    results.append(v)
+                    break
+                if isinstance(v, list) and v:
+                    results.extend(v)
+                    break
+
+    # 过滤空结构
+    return [r for r in results if r]
 
 
 def _trim_to_json(text: str) -> str:
@@ -364,9 +481,13 @@ def _trim_to_json(text: str) -> str:
 
 
 def _normalize_items(raw_items):
-    """Normalize a list of raw item dicts from LLM output into standard form-item dicts."""
+    """Normalize a list of raw item dicts from LLM output into standard form-item dicts.
+
+    支持步骤条：type=step 的项作为父级，其余项的 step_parent 指向其 code，
+    由前端保存时按 code → id 建立 parent_id 关联。
+    """
     if not isinstance(raw_items, list):
-        raw_items = raw_items if isinstance(raw_items, list) else []
+        return []
     normalized = []
     for item in raw_items:
         if not isinstance(item, dict):
@@ -375,31 +496,33 @@ def _normalize_items(raw_items):
         name  = item.get('name', item.get('field_name', item.get('label', '')))
         if not code or not name:
             continue
+        code = str(code).strip()
+        name = str(name).strip()
         type_raw = str(item.get('type', item.get('field_type', 'text'))).lower().strip()
         field_type = _TYPE_MAP.get(type_raw, 'text')
         required = bool(item.get('required', False))
         if isinstance(required, str):
-            required = required.lower() in ('true', '1', 'yes', 'required')
-        options = item.get('options', [])
-        if isinstance(options, str):
-            try:
-                options = json.loads(options)
-            except Exception:
-                options = []
-        verification = item.get('verification', item.get('rule', ''))
+            required = required.lower() in ('true', '1', 'yes', 'required', '是', '必填')
+        options = _normalize_options(item.get('options', []))
+        if field_type == 'boolean' and not options:
+            options = list(_BOOL_OPTIONS)
         description  = item.get('description', item.get('desc', item.get('hint', '')))
         placeholder  = item.get('placeholder', item.get('tip', ''))
         category     = item.get('category', 'other')
+        default_val  = item.get('default_value', item.get('default', ''))
+        step_parent  = str(item.get('step', item.get('step_code', '')) or '').strip()
         normalized_item = {
-            "code": str(code),
-            "name": str(name),
+            "code": code,
+            "name": name,
             "field_type": field_type,
             "required": 1 if required else 0,
-            "placeholder": str(placeholder),
-            "description": str(description),
-            "verification": str(verification),
-            "options": options if isinstance(options, list) else [],
-            "category": str(category),
+            "placeholder": str(placeholder or ''),
+            "description": str(description or ''),
+            "verification": str(item.get('verification', '') or ''),
+            "options": options,
+            "category": str(category or 'other'),
+            "default_value": str(default_val if default_val is not None else ''),
+            "step_parent": step_parent,
         }
         normalized.append(normalized_item)
     return normalized
@@ -503,7 +626,164 @@ def generate_layout_html(items: list, layout_pref: str = "") -> str:
     return html
 
 
-# ==================== Form Records ====================
+def generate_layout_from_items(items: list, title: str = "企业年度数据填报") -> str:
+    """
+    根据信息项生成 HTML 表单（按身份项顺序逐项渲染，连续 step 合并为步骤条）。
+    规则：
+      1. 按信息项顺序从上到下展示组件。
+      2. 多个连续 step 项属于同一个步骤条。
+      3. 子信息项必须显示在父信息项下面（缩进 + 卡片）。
+      4. 每个组件独占一行。
+    """
+    def _field_html(item: dict) -> str:
+        code = item.get("code", "")
+        name = item.get("name", "")
+        ftype = item.get("field_type", "text")
+        req = item.get("required", 0)
+        desc = item.get("description", "")
+        ph = item.get("placeholder", "")
+        default_val = item.get("default_value", "") or ""
+        required_star = '<span style="color:#ff4d4f;margin-left:4px">*</span>' if req else ""
+        desc_html = f'<div style="color:#999;font-size:12px;margin-top:2px">{desc}</div>' if desc else ""
+        label = f'<label style="display:block;font-size:13px;margin-bottom:4px;font-weight:500">{name}{required_star}</label>'
+
+        # checkbox 用 hidden + 多选 简化处理
+        options = item.get("options", []) or []
+        opts_normalized = []
+        for o in options:
+            if isinstance(o, dict):
+                opts_normalized.append((str(o.get("label", "")), str(o.get("value", ""))))
+            else:
+                opts_normalized.append((str(o), str(o)))
+
+        if ftype == "select":
+            opts_html = "<option value=\"\">请选择</option>" + "\n".join(
+                f'          <option value="{v}"{" selected" if v == default_val else ""}>{lbl}</option>'
+                for lbl, v in opts_normalized
+            )
+            input_html = (f'<select data-field="{code}" style="width:100%;padding:8px 12px;border:1px solid #d9d9d9;'
+                          f'border-radius:6px;font-size:14px;background:#fff">{opts_html}</select>')
+        elif ftype == "checkbox" and opts_normalized:
+            boxes = "\n".join(
+                f'          <label style="display:inline-flex;align-items:center;gap:6px;margin-right:16px;font-size:14px">'
+                f'<input type="checkbox" name="{code}" value="{v}"{" checked" if v == default_val else ""}/>{lbl}</label>'
+                for lbl, v in opts_normalized
+            )
+            input_html = f'<div style="line-height:2">{boxes}</div>'
+        elif ftype == "boolean":
+            checked_true = " checked" if default_val in ("true", "1") else ""
+            checked_false = " checked" if default_val in ("false", "0") else ""
+            input_html = (
+                f'<div style="line-height:2">'
+                f'<label style="margin-right:24px;font-size:14px"><input type="radio" name="{code}" value="true"{checked_true}/>是</label>'
+                f'<label style="font-size:14px"><input type="radio" name="{code}" value="false"{checked_false}/>否</label>'
+                f'</div>'
+            )
+        elif ftype == "date":
+            input_html = (f'<input type="date" value="{default_val}" data-field="{code}" placeholder="{ph}"'
+                          f' style="width:100%;padding:8px 12px;border:1px solid #d9d9d9;border-radius:6px;font-size:14px"/>')
+        elif ftype in ("number", "amount"):
+            input_html = (f'<input type="number" value="{default_val}" data-field="{code}" placeholder="{ph}"'
+                          f' style="width:100%;padding:8px 12px;border:1px solid #d9d9d9;border-radius:6px;font-size:14px"/>')
+        else:  # text / textarea
+            if len(ph) > 0 or ftype in ("textarea", "editor"):
+                input_html = (f'<textarea rows="3" value="{default_val}" data-field="{code}" placeholder="{ph}"'
+                              f' style="width:100%;padding:8px 12px;border:1px solid #d9d9d9;border-radius:6px;font-size:14px;resize:vertical">{default_val}</textarea>')
+            else:
+                input_html = (f'<input type="text" value="{default_val}" data-field="{code}" placeholder="{ph}"'
+                              f' style="width:100%;padding:8px 12px;border:1px solid #d9d9d9;border-radius:6px;font-size:14px"/>')
+        # 行式（一行一个组件）
+        return f'''      <div style="margin-bottom:16px">
+        {label}
+        {input_html}
+        {desc_html}
+      </div>'''
+
+    def _step_card(step_idx: int, step_name: str, body_html: str) -> str:
+        return f'''    <div style="margin-bottom:32px">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px">
+        <div style="width:28px;height:28px;border-radius:50%;background:#1677ff;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:14px">{step_idx}</div>
+        <div style="font-size:16px;font-weight:600;color:#1a1a2e">{step_name}</div>
+      </div>
+      <div style="margin-left:14px;padding-left:24px;border-left:2px solid #e6f4ff">
+{body_html}
+      </div>
+    </div>\n'''
+
+    # 1) 找到所有 step 项及其子项；构造渲染平面：[ (kind, item[, parent_id]) ]
+    #    kind ∈ {'step','child','normal'}；child 的 parent 必须是某 step 项 id
+    step_ids = {it.get("id") for it in items if it.get("field_type") == "step"}
+    rendered_ids = set()
+    block = []   # 列表元素: (kind, item[, parent_id])
+    for it in items:
+        if it.get("field_type") == "step":
+            block.append(("step", it))
+            rendered_ids.add(it.get("id"))
+        else:
+            parent_id = it.get("parent_id")
+            if parent_id in step_ids:
+                block.append(("child", it, parent_id))
+            else:
+                block.append(("normal", it))
+            rendered_ids.add(it.get("id"))
+
+    sections_html = ""
+    out = []
+    step_count = 0
+    in_step = False
+    step_title = ""
+    step_subs = []
+
+    def close_step():
+        nonlocal in_step, step_title, step_subs, step_count
+        if in_step:
+            step_count += 1
+            body = "".join(step_subs) if step_subs else ''
+            out.append(_step_card(step_count, step_title, body))
+            in_step = False
+            step_title = ""
+            step_subs = []
+
+    for element in block:
+        if element[0] == "step":
+            if in_step:
+                # 在 step 内部，另一个 step：原规则是连续 step 合并为一组
+                # 给已有 step 后缀新名
+                step_title = step_title + " / " + element[1]["name"]
+            else:
+                in_step = True
+                step_title = element[1]["name"]
+        elif element[0] == "child":
+            if in_step:
+                # 在 step 中渲染子项
+                step_subs.append(_field_html(element[1]))
+            else:
+                # 不知道为什么子项不在 step 中，当作普通项
+                out.append(_field_html(element[1]))
+        elif element[0] == "normal":
+            close_step()
+            out.append(_field_html(element[1]))
+    close_step()
+    sections_html = "".join(out)
+
+    html = f'''<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{title}</title></head>
+<body style="background:#f5f7fa;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;margin:0;padding:24px 0">
+  <div style="max-width:800px;margin:0 auto;background:#fff;border-radius:12px;padding:32px;box-shadow:0 2px 12px rgba(0,0,0,0.06)">
+    <div style="text-align:center;margin-bottom:32px">
+      <div style="font-size:20px;font-weight:700;color:#1a1a2e;margin-bottom:4px">{title}</div>
+      <div style="font-size:13px;color:#999">请如实填写以下信息，带 <span style="color:#ff4d4f">*</span> 为必填项</div>
+    </div>
+{sections_html}
+    <div style="text-align:center;padding-top:8px">
+      <button type="submit" style="background:#1677ff;color:#fff;border:none;padding:10px 48px;border-radius:6px;font-size:14px;cursor:pointer;letter-spacing:1px">提 交 填 报</button>
+    </div>
+  </div>
+</body>
+</html>'''
+    return html
 
 def list_records(user_id: int, status: str = None) -> list:
     """List form records for a user."""

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { useParams, useLocation, useNavigate } from 'react-router-dom'
 import {
   Button, Empty, Input, message, Spin, Tabs, Tag, Tooltip, Form,
-  Popconfirm, Switch, Space, Upload, Drawer, Timeline, Modal,
+  Popconfirm, Switch, Space, Upload, Drawer, Timeline, Modal, Select,
 } from 'antd'
 import {
   SaveOutlined, HeartOutlined, BookOutlined, DatabaseOutlined,
@@ -10,9 +10,14 @@ import {
   ThunderboltOutlined, ClockCircleOutlined, FolderOpenOutlined,
   ToolOutlined, SearchOutlined, DeleteOutlined, CodeOutlined,
   CaretRightOutlined, DownOutlined, LeftOutlined, StopOutlined,
-  HistoryOutlined, RollbackOutlined,
+  HistoryOutlined, RollbackOutlined, PlusOutlined, ApiOutlined,
 } from '@ant-design/icons'
 import { apiClient } from '../services/api'
+import MarkdownEditorWrapper from '../components/MarkdownEditorWrapper'
+import ModelLibraryModal from '../components/ModelLibraryModal'
+import SkillFormModal from '../components/SkillFormModal'
+import ToolDetailModal from '../components/ToolDetailModal'
+import SkillDetailModal from '../components/SkillDetailModal'
 
 /** 文件类型标签页配置 */
 const FILE_TABS = [
@@ -47,6 +52,12 @@ export default function AgentDetailPage() {
   const [toolStatusFilter, setToolStatusFilter] = useState('all')
   const [togglingKey, setTogglingKey] = useState(null)
   const [collapsedGroups, setCollapsedGroups] = useState(new Set())
+
+  // 技能/工具弹层状态
+  const [skillFormOpen, setSkillFormOpen] = useState(false)
+  const [skillDetail, setSkillDetail] = useState(null) // skill 对象或 null
+  const [toolDetail, setToolDetail] = useState(null)   // tool 对象或 null
+  const [modelLibOpen, setModelLibOpen] = useState(false)
 
   const loadAgent = useCallback(async () => {
     if (!agentName) return
@@ -237,13 +248,13 @@ export default function AgentDetailPage() {
     </div>
   )
 
-  // ── 渲染：文件编辑标签页 ─────────────────────────────────
+  // ── 渲染：文件编辑标签页（markdown 编辑器，含 编辑/预览 切换）─
   const renderFileTab = (tab) => {
     const content = fileContents[tab.file_type] ?? ''
     const dirty = !!fileDirty[tab.file_type]
     return (
       <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 12, flexWrap: 'wrap' }}>
           <span style={{ color: '#8f959e', fontSize: 13 }}>{tab.desc}</span>
           <Button
             type="primary"
@@ -255,15 +266,10 @@ export default function AgentDetailPage() {
             保存{dirty ? ' *' : ''}
           </Button>
         </div>
-        <Input.TextArea
+        <MarkdownEditorWrapper
           value={content}
-          onChange={(e) => handleContentChange(tab.file_type, e.target.value)}
-          autoSize={{ minRows: 16, maxRows: 30 }}
-          style={{
-            borderRadius: 8, resize: 'none', fontSize: 13, lineHeight: 1.7,
-            fontFamily: "'SF Mono', Monaco, 'Cascadia Code', 'Consolas', monospace",
-            background: '#fafafa',
-          }}
+          onChange={(v) => handleContentChange(tab.file_type, v)}
+          minHeight={420}
         />
       </div>
     )
@@ -302,10 +308,25 @@ export default function AgentDetailPage() {
     }
     return (
       <div>
-        <div style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-          {renderFilterBar(skillSearch, setSkillSearch, skillStatusFilter, setSkillStatusFilter)}
-          <span style={{ color: '#8f959e', fontSize: 13 }}>共 {skills.length} 个技能</span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {renderFilterBar(skillSearch, setSkillSearch, skillStatusFilter, setSkillStatusFilter)}
+            <span style={{ color: '#8f959e', fontSize: 13 }}>共 {skills.length} 个技能</span>
+          </div>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => setSkillFormOpen(true)}
+          >
+            新增技能
+          </Button>
         </div>
+        <SkillFormModal
+          open={skillFormOpen}
+          agentName={agentName}
+          onClose={() => setSkillFormOpen(false)}
+          onCreated={() => loadCapabilities()}
+        />
         {skillGroups.map((group) => {
           const collapsed = collapsedGroups.has(group.category)
           return (
@@ -335,15 +356,19 @@ export default function AgentDetailPage() {
                     const skillEnabled = skill.status !== 'disabled'
                     const toggleKey = `skill:${group.category}/${skill.dir_name}`
                     return (
-                      <div
-                        key={`${group.category}/${skill.dir_name || skill.name}`}
-                        style={{
-                          padding: '14px 16px', borderRadius: 12,
-                          background: skillEnabled ? 'rgba(0, 0, 0, 0.02)' : 'rgba(0, 0, 0, 0.008)',
-                          border: skillEnabled ? '1px solid rgba(0, 0, 0, 0.04)' : '1px dashed rgba(0, 0, 0, 0.18)',
-                          opacity: skillEnabled ? 1 : 0.62,
-                        }}
-                      >
+                      <Tooltip key={`${group.category}/${skill.dir_name || skill.name}`} title="点击查看目录 / 文件" placement="top">
+                        <div
+                          style={{
+                            height: '100%',
+                            padding: '14px 16px', borderRadius: 12,
+                            background: skillEnabled ? 'rgba(0, 0, 0, 0.02)' : 'rgba(0, 0, 0, 0.008)',
+                            border: skillEnabled ? '1px solid rgba(0, 0, 0, 0.04)' : '1px dashed rgba(0, 0, 0, 0.18)',
+                            opacity: skillEnabled ? 1 : 0.62,
+                            cursor: 'pointer',
+                            transition: 'box-shadow .2s',
+                          }}
+                          onClick={() => setSkillDetail(skill)}
+                        >
                         <div style={{
                           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                           gap: 8, marginBottom: 6,
@@ -398,7 +423,8 @@ export default function AgentDetailPage() {
                             />
                           </Popconfirm>
                         </div>
-                      </div>
+                        </div>
+                      </Tooltip>
                     )
                   })}
                 </div>
@@ -417,9 +443,11 @@ export default function AgentDetailPage() {
     }
     return (
       <div>
-        <div style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-          {renderFilterBar(toolSearch, setToolSearch, toolStatusFilter, setToolStatusFilter)}
-          <span style={{ color: '#8f959e', fontSize: 13 }}>共 {tools.length} 个工具</span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {renderFilterBar(toolSearch, setToolSearch, toolStatusFilter, setToolStatusFilter)}
+            <span style={{ color: '#8f959e', fontSize: 13 }}>共 {tools.length} 个工具</span>
+          </div>
         </div>
         <div style={{
           display: 'grid',
@@ -429,15 +457,18 @@ export default function AgentDetailPage() {
           {filteredTools.map((tool) => {
             const toggleKey = `tool:${tool.name}`
             return (
-              <div
-                key={tool.name}
-                style={{
-                  padding: '14px 16px', borderRadius: 12,
-                  background: tool.enabled ? 'rgba(0, 0, 0, 0.02)' : 'rgba(0, 0, 0, 0.008)',
-                  border: tool.enabled ? '1px solid rgba(0, 0, 0, 0.04)' : '1px dashed rgba(0, 0, 0, 0.18)',
-                  opacity: tool.enabled ? 1 : 0.62,
-                }}
-              >
+              <Tooltip key={tool.name} title="点击查看子工具列表" placement="top">
+                <div
+                  style={{
+                    height: '100%',
+                    padding: '14px 16px', borderRadius: 12,
+                    background: tool.enabled ? 'rgba(0, 0, 0, 0.02)' : 'rgba(0, 0, 0, 0.008)',
+                    border: tool.enabled ? '1px solid rgba(0, 0, 0, 0.04)' : '1px dashed rgba(0, 0, 0, 0.18)',
+                    opacity: tool.enabled ? 1 : 0.62,
+                    cursor: 'pointer',
+                  }}
+                  onClick={() => setToolDetail(tool)}
+                >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
                   <div style={{
                     fontSize: 14, fontWeight: 600, color: '#1f2329',
@@ -457,17 +488,25 @@ export default function AgentDetailPage() {
                     marginTop: 10, maxHeight: 56, overflow: 'hidden',
                   }}>
                     {tool.sub_tools.slice(0, 6).map((sub) => (
-                      <Tooltip key={sub.name} title={sub.description || sub.name}>
-                        <Tag style={{ borderRadius: 6, margin: 0 }}>
-                          <code style={{ fontSize: 11 }}>{sub.name}</code>
-                        </Tag>
-                      </Tooltip>
+                      <Tag key={sub.name} style={{ borderRadius: 6, margin: 0 }} title={sub.description || sub.name}>
+                        <code style={{ fontSize: 11 }}>{sub.name}</code>
+                      </Tag>
                     ))}
                     {tool.sub_tools.length > 6 && (
                       <Tag style={{ borderRadius: 6, margin: 0 }}>+{tool.sub_tools.length - 6}</Tag>
                     )}
                   </div>
-                ) : null}
+                ) : (
+                  <div style={{
+                    fontSize: 12, color: '#bfbfbf', marginTop: 10,
+                    display: 'flex', alignItems: 'center', gap: 6,
+                  }}>
+                    <ThunderboltOutlined style={{ fontSize: 12 }} />
+                    <span style={{
+                      overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                    }}>{tool.description || '该工具集未解析到子工具'}</span>
+                  </div>
+                )}
                 <div
                   style={{
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -486,7 +525,8 @@ export default function AgentDetailPage() {
                     <span style={{ fontSize: 12, color: '#8f959e' }}>{tool.enabled ? '启用' : '停用'}</span>
                   </Space>
                 </div>
-              </div>
+                </div>
+              </Tooltip>
             )
           })}
         </div>
@@ -528,6 +568,7 @@ export default function AgentDetailPage() {
           model: cfg.model || '',
           api_key: cfg.api_key || '',
           url: cfg.url || '',
+          provider: cfg.provider || 'openai',
         })
       }).catch(() => {})
     }
@@ -550,12 +591,17 @@ export default function AgentDetailPage() {
   }
 
   const renderModelTab = () => (
-    <div style={{ maxWidth: 560 }}>
+    <div style={{ maxWidth: 640 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
         <span style={{ color: '#8f959e', fontSize: 13 }}>
           智能体调用的大模型配置（写入 config.yaml），可直接填写或从模型库引用
         </span>
-        <Button type="primary" icon={<SaveOutlined />} loading={savingModel} onClick={handleSaveModel}>保存</Button>
+        <Space size={8}>
+          <Button icon={<ApiOutlined />} onClick={() => setModelLibOpen(true)}>
+            从模型库引用
+          </Button>
+          <Button type="primary" icon={<SaveOutlined />} loading={savingModel} onClick={handleSaveModel}>保存</Button>
+        </Space>
       </div>
       <Form form={modelForm} layout="vertical">
         <Form.Item
@@ -580,7 +626,28 @@ export default function AgentDetailPage() {
         >
           <Input placeholder="http://localhost:8000/v1" maxLength={512} />
         </Form.Item>
+        <Form.Item
+          name="provider"
+          label="提供商"
+          initialValue="openai"
+          style={{ marginBottom: 0 }}
+        >
+          <Input placeholder="openai" maxLength={64} />
+        </Form.Item>
       </Form>
+      <ModelLibraryModal
+        open={modelLibOpen}
+        onClose={() => setModelLibOpen(false)}
+        onPick={(m) => {
+          // 回填 model / url / provider；api_key 模型库不存储，保持原值
+          modelForm.setFieldsValue({
+            model: m.name || '',
+            url: m.base_url || m.url || '',
+            provider: m.provider || 'openai',
+          })
+          message.success(`已应用模型库：${m.display_name || m.name}`)
+        }}
+      />
     </div>
   )
 
@@ -640,6 +707,8 @@ export default function AgentDetailPage() {
       title="config.yaml"
       open={configOpen}
       onClose={() => setConfigOpen(false)}
+      getContainer={false}
+      rootStyle={{ position: 'absolute' }}
       width="60%"
       extra={
         <Space>
@@ -732,6 +801,8 @@ export default function AgentDetailPage() {
       onCancel={() => setVersionPreview(null)}
       footer={[<Button key="close" onClick={() => setVersionPreview(null)}>关闭</Button>]}
       width={800}
+      getContainer={false}
+      rootStyle={{ position: 'absolute' }}
     >
       <Input.TextArea
         value={versionPreview?.content || ''}
@@ -831,10 +902,18 @@ export default function AgentDetailPage() {
       <div style={{ height: 1, flexShrink: 0, background: '#e8eaed' }} />
 
       {/* 内容标签页 */}
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: '0 8px' }}>
+      <div style={{
+        flex: 1,
+        minHeight: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+        padding: '0 8px',
+      }}>
         <Tabs
           activeKey={activeTab}
           onChange={setActiveTab}
+          className="agent-detail-tabs"
           items={[
             ...FILE_TABS.map((tab) => ({
               key: tab.key,
@@ -876,6 +955,21 @@ export default function AgentDetailPage() {
 
       {renderConfigDrawer()}
       {renderVersionPreview()}
+
+      {/* 技能/工具详情弹层 */}
+      <SkillDetailModal
+        open={!!skillDetail}
+        agentName={agentName}
+        skill={skillDetail}
+        onClose={() => setSkillDetail(null)}
+        onFileChanged={() => loadCapabilities()}
+      />
+      <ToolDetailModal
+        open={!!toolDetail}
+        tool={toolDetail}
+        onClose={() => setToolDetail(null)}
+        onToggle={(tool, checked) => handleToggleTool(tool, checked)}
+      />
     </div>
   )
 }

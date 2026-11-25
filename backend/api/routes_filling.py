@@ -1,4 +1,4 @@
-"""
+﻿"""
 API routes - Smart Filling (智能填报)
 """
 import json
@@ -8,30 +8,22 @@ from typing import Optional
 from services import form_service
 from services import filing_service
 from services import chat_service
-from services.auth import get_user_by_api_key
+from services.auth import make_apikey_dependency
 
 router = APIRouter(prefix="/api/filling", tags=["Filling"])
 
-
-def _get_user(request: Request) -> dict:
-    api_key = request.headers.get('X-API-Key', '')
-    if not api_key:
-        raise HTTPException(401, "缺少API Key")
-    user = get_user_by_api_key(api_key)
-    if not user:
-        raise HTTPException(403, "API Key无效")
-    return user
+_require_apikey = make_apikey_dependency()
 
 
 @router.post("/select-form/{template_id}")
-async def select_form(template_id: int, request: Request, user: dict = Depends(_get_user)):
+async def select_form(template_id: int, request: Request, user: dict = Depends(_require_apikey)):
     """Select a form template to start filling. Returns or creates a draft record."""
     record = form_service.get_filling_record(user['id'], template_id)
     return {"code": 0, "data": record, "message": f"已选择表单，填报进度 {record.get('progress', 0)}%"}
 
 
 @router.get("/record/{record_id}")
-async def get_record(record_id: int, request: Request, user: dict = Depends(_get_user)):
+async def get_record(record_id: int, request: Request, user: dict = Depends(_require_apikey)):
     """Get form record data."""
     record = form_service.get_record(record_id)
     if not record:
@@ -40,7 +32,7 @@ async def get_record(record_id: int, request: Request, user: dict = Depends(_get
 
 
 @router.put("/record/{record_id}")
-async def save_record(record_id: int, request: Request, user: dict = Depends(_get_user)):
+async def save_record(record_id: int, request: Request, user: dict = Depends(_require_apikey)):
     """Save form record data (progress)."""
     body = await request.json()
     data = body.get('data', {})
@@ -49,7 +41,7 @@ async def save_record(record_id: int, request: Request, user: dict = Depends(_ge
 
 
 @router.post("/record/{record_id}/submit")
-async def submit_record(record_id: int, request: Request, user: dict = Depends(_get_user)):
+async def submit_record(record_id: int, request: Request, user: dict = Depends(_require_apikey)):
     """Submit the completed form."""
     record = form_service.submit_record(record_id)
     if not record:
@@ -58,7 +50,7 @@ async def submit_record(record_id: int, request: Request, user: dict = Depends(_
 
 
 @router.post("/record/{record_id}/ai-fill")
-async def ai_fill(record_id: int, request: Request, user: dict = Depends(_get_user)):
+async def ai_fill(record_id: int, request: Request, user: dict = Depends(_require_apikey)):
     """Trigger AI auto-fill for the form record."""
     record = filing_service.auto_fill_form(record_id)
     if not record:
@@ -69,7 +61,7 @@ async def ai_fill(record_id: int, request: Request, user: dict = Depends(_get_us
 # ==================== Filling Chat (边问边填) ====================
 
 @router.get("/record/{record_id}/fields")
-async def get_record_fields(record_id: int, request: Request, user: dict = Depends(_get_user)):
+async def get_record_fields(record_id: int, request: Request, user: dict = Depends(_require_apikey)):
     """Get form fields for a record (for chat context)."""
     record = form_service.get_record(record_id)
     if not record:
@@ -80,7 +72,7 @@ async def get_record_fields(record_id: int, request: Request, user: dict = Depen
 
 
 @router.post("/chat")
-async def filling_chat(request: Request, user: dict = Depends(_get_user)):
+async def filling_chat(request: Request, user: dict = Depends(_require_apikey)):
     """
     Chat with AI assistant for filling.
     Body: {session_id, question, file_id?, record_id?}
@@ -126,7 +118,7 @@ async def filling_chat(request: Request, user: dict = Depends(_get_user)):
 
 
 @router.post("/chat/apply-fill/{record_id}")
-async def apply_field_fills(record_id: int, request: Request, user: dict = Depends(_get_user)):
+async def apply_field_fills(record_id: int, request: Request, user: dict = Depends(_require_apikey)):
     """Apply field fills from AI response to the form record."""
     body = await request.json()
     field_fills = body.get('field_fills', [])
@@ -154,7 +146,7 @@ async def apply_field_fills(record_id: int, request: Request, user: dict = Depen
 # ==================== Upload File for Filling Chat ====================
 
 @router.post("/upload")
-async def upload_file(request: Request, file: UploadFile = File(...), user: dict = Depends(_get_user)):
+async def upload_file(request: Request, file: UploadFile = File(...), user: dict = Depends(_require_apikey)):
     """Upload a file for image analysis in filling chat."""
     import os
     import uuid

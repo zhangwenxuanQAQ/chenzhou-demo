@@ -1,36 +1,26 @@
-"""
+﻿"""
 API routes - Bots
 """
 from fastapi import APIRouter, Depends, HTTPException, Request
 from typing import Dict, Any
 
 from services import bot_service
+from services.auth import make_apikey_dependency
 
 router = APIRouter(prefix="/api/bots", tags=["Bots"])
 
-
-def _require_apikey_admin(request: Request):
-    api_key = request.headers.get('X-API-Key', '')
-    if not api_key:
-        raise HTTPException(401, "缺少API Key")
-    from services.auth import get_user_by_api_key
-    user = get_user_by_api_key(api_key)
-    if not user:
-        raise HTTPException(403, "API Key无效")
-    if user['role'] not in ('admin', 'bot_admin'):
-        raise HTTPException(403, "无权限操作机器人管理")
-    return user
+_require_apikey = make_apikey_dependency(roles=('admin', 'bot_admin'))
 
 
 @router.get("/")
 async def list_bots(request: Request, agent_id: int = None, agent_name: str = None,
-                    keyword: str = '', user: dict = Depends(_require_apikey_admin)):
+                    keyword: str = '', user: dict = Depends(_require_apikey)):
     bots = bot_service.list_bots(agent_id=agent_id, agent_name=agent_name, keyword=keyword)
     return {"code": 0, "data": bots}
 
 
 @router.get("/{bot_id}")
-async def get_bot(bot_id: int, request: Request, user: dict = Depends(_require_apikey_admin)):
+async def get_bot(bot_id: int, request: Request, user: dict = Depends(_require_apikey)):
     b = bot_service.get_bot(bot_id)
     if not b:
         raise HTTPException(404, "机器人不存在")
@@ -38,7 +28,7 @@ async def get_bot(bot_id: int, request: Request, user: dict = Depends(_require_a
 
 
 @router.post("/")
-async def create_bot(request: Request, user: dict = Depends(_require_apikey_admin)):
+async def create_bot(request: Request, user: dict = Depends(_require_apikey)):
     body = await request.json()
     if not body.get('name'):
         raise HTTPException(400, "机器人名称不能为空")
@@ -49,7 +39,7 @@ async def create_bot(request: Request, user: dict = Depends(_require_apikey_admi
 
 
 @router.put("/{bot_id}")
-async def update_bot(bot_id: int, request: Request, user: dict = Depends(_require_apikey_admin)):
+async def update_bot(bot_id: int, request: Request, user: dict = Depends(_require_apikey)):
     body = await request.json()
     b = bot_service.update_bot(bot_id, body)
     if not b:
@@ -58,6 +48,6 @@ async def update_bot(bot_id: int, request: Request, user: dict = Depends(_requir
 
 
 @router.delete("/{bot_id}")
-async def delete_bot(bot_id: int, request: Request, user: dict = Depends(_require_apikey_admin)):
+async def delete_bot(bot_id: int, request: Request, user: dict = Depends(_require_apikey)):
     bot_service.delete_bot(bot_id)
     return {"code": 0, "message": "机器人已删除"}

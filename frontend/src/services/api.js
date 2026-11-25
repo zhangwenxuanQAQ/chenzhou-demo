@@ -68,6 +68,51 @@ async function streamChat(base, path, body, {
   }
 }
 
+// 通用 multipart SSE 流：上传文件 + 字段 + 流式响应
+async function streamMultipartChat(base, path, fd, {
+  onDelta, onReason, onItems, onEvent, onDone, onError,
+}) {
+  const apiKey = localStorage.getItem('apiKey') || ''
+  const resp = await fetch(base + path, {
+    method: 'POST',
+    headers: { 'X-API-Key': apiKey },
+    body: fd,
+  })
+  if (!resp.ok) {
+    let detail = `HTTP ${resp.status}`
+    try {
+      const j = await resp.json(); detail = j?.detail || detail
+    } catch { /* ignore */ }
+    throw new Error(detail)
+  }
+  const reader = resp.body.getReader()
+  const decoder = new TextDecoder()
+  let buf = ''
+  while (true) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buf += decoder.decode(value, { stream: true })
+    const lines = buf.split('\n')
+    buf = lines.pop() ?? ''
+    for (const rawLine of lines) {
+      const line = rawLine.replace(/^\uFEFF/, '').trimStart()
+      if (!line.startsWith('data:')) continue
+      const data = line.slice(5).trim()
+      if (!data) continue
+      if (data === '[DONE]') { onDone?.(); return }
+      let payload
+      try { payload = JSON.parse(data) } catch { continue }
+      if (payload.error) { onError?.(new Error(payload.error)); return }
+      if (payload.items !== undefined) { onItems?.(payload.items, payload); continue }
+      // 单字段增量
+      if (payload.content)   onDelta?.(payload.content)
+      if (payload.reasoning) onReason?.(payload.reasoning)
+      if (payload.message)   onEvent?.(payload)
+    }
+  }
+  onDone?.()
+}
+
 const api = axios.create({
   baseURL: API_BASE,
   timeout: 30000
@@ -122,6 +167,10 @@ export const apiClient = {
   createModel: (data) => api.post('/models', data),
   updateModel: (id, data) => api.put(`/models/${id}`, data),
   deleteModel: (id) => api.delete(`/models/${id}`),
+  testModelById: (id) => api.post(`/models/${id}/test`, {}, { timeout: 120000 }),
+  testModelConfig: (data) => api.post('/models/test', data, { timeout: 120000 }),
+  autoGenerateModel: (data) => api.post('/models/auto-generate', data, { timeout: 30000 }),
+  setDefaultModel: (id) => api.post(`/models/${id}/set-default`),
 
   // Agents (智能体 - hermes 实现)
   getAgents: () => api.get('/agents'),
@@ -148,6 +197,15 @@ export const apiClient = {
   createAgentSkill: (name, data) => api.post(`/agents/${name}/skills`, data),
   deleteAgentSkill: (name, category, dir) => api.delete(`/agents/${name}/skills/${category}/${encodeURIComponent(dir)}`),
   toggleAgentSkill: (name, category, dir, enabled) => api.post(`/agents/${name}/skills/${category}/${encodeURIComponent(dir)}/toggle`, { enabled }),
+  // 技能文件（目录树 / 文件读写）
+  getAgentSkillTree: (name, category, dir) =>
+    api.get(`/agents/${name}/skills/${category}/${encodeURIComponent(dir)}/tree`),
+  getAgentSkillFile: (name, category, dir, path) =>
+    api.get(`/agents/${name}/skills/${category}/${encodeURIComponent(dir)}/file`, { params: { path } }),
+  putAgentSkillFile: (name, category, dir, path, content) =>
+    api.put(`/agents/${name}/skills/${category}/${encodeURIComponent(dir)}/file`, { path, content }),
+  deleteAgentSkillFile: (name, category, dir, path) =>
+    api.delete(`/agents/${name}/skills/${category}/${encodeURIComponent(dir)}/file`, { data: { path } }),
   getAgentTools: (name) => api.get(`/agents/${name}/tools`),
   toggleAgentTool: (name, tool, enabled) => api.post(`/agents/${name}/tools/${encodeURIComponent(tool)}/toggle`, { enabled }),
   // 会话 / 对话
@@ -182,6 +240,7 @@ export const apiClient = {
   getFormItems: (category) => api.get('/forms/items', { params: { category } }),
   getFormItem: (id) => api.get(`/forms/items/${id}`),
   createFormItem: (data) => api.post('/forms/items', data),
+  createFormItemsBatch: (items) => api.post('/forms/items/batch', { items }),
   updateFormItem: (id, data) => api.put(`/forms/items/${id}`, data),
   deleteFormItem: (id) => api.delete(`/forms/items/${id}`),
 
@@ -200,6 +259,11 @@ export const apiClient = {
   // Form AI
   aiRecognizeItems: (data) => api.post('/forms/ai/recognize-items', data),
   aiGenerateLayout: (data) => api.post('/forms/ai/generate-layout', data),
+  generateLayoutFromItems: (items, title = '企业年度数据填报') =>
+    api.post('/forms/ai/generate-layout', { items, title, layout_pref: 'default-from-items' }),
+  aiRecognizeItemsStream: (data, handlers) =>
+    streamMultipartChat(API_BASE, '/forms/ai/recognize-items/stream', data, handlers),
+  getAgents: () => api.get('/agents'),
 
   // Filling
   selectForm: (templateId) => api.post(`/filling/select-form/${templateId}`),

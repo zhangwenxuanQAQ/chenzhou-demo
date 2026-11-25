@@ -119,7 +119,6 @@ export default function BotPage() {
   }
 
   const columns = [
-    { title: 'ID', dataIndex: 'id', key: 'id', width: 60 },
     {
       title: '名称', dataIndex: 'name', key: 'name', width: 180,
       render: (t, r) => (
@@ -218,6 +217,8 @@ export default function BotPage() {
         onCancel={() => setModalOpen(false)}
         onOk={handleSubmit}
         okText="保存"
+        getContainer={false}
+        rootStyle={{ position: 'absolute' }}
         width={560}
       >
         <Form form={form} layout="vertical">

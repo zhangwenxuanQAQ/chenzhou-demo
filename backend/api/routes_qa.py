@@ -1,4 +1,4 @@
-"""
+﻿"""
 API routes - Smart QA (智能问答)
 """
 import json
@@ -8,31 +8,23 @@ from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from services import chat_service
 from services import filing_service
 from services import agent_service
-from services.auth import get_user_by_api_key
+from services.auth import make_apikey_dependency
 
 logger = logging.getLogger('cwai-platform.qa')
 
 router = APIRouter(prefix="/api/qa", tags=["QA"])
 
-
-def _get_user(request: Request) -> dict:
-    api_key = request.headers.get('X-API-Key', '')
-    if not api_key:
-        raise HTTPException(401, "缺少API Key")
-    user = get_user_by_api_key(api_key)
-    if not user:
-        raise HTTPException(403, "API Key无效")
-    return user
+_require_apikey = make_apikey_dependency()
 
 
 @router.get("/sessions")
-async def list_sessions(request: Request, bot_id: int = None, user: dict = Depends(_get_user)):
+async def list_sessions(request: Request, bot_id: int = None, user: dict = Depends(_require_apikey)):
     sessions = chat_service.list_sessions(user['id'], bot_id)
     return {"code": 0, "data": sessions}
 
 
 @router.get("/sessions/{session_id}")
-async def get_session(session_id: int, request: Request, user: dict = Depends(_get_user)):
+async def get_session(session_id: int, request: Request, user: dict = Depends(_require_apikey)):
     session = chat_service.get_session(session_id)
     if not session or session['user_id'] != user['id']:
         raise HTTPException(404, "会话不存在")
@@ -40,7 +32,7 @@ async def get_session(session_id: int, request: Request, user: dict = Depends(_g
 
 
 @router.post("/sessions")
-async def create_session(request: Request, user: dict = Depends(_get_user)):
+async def create_session(request: Request, user: dict = Depends(_require_apikey)):
     body = await request.json()
     bot_id = body.get('bot_id')
     title = body.get('title', '新对话')
@@ -51,7 +43,7 @@ async def create_session(request: Request, user: dict = Depends(_get_user)):
 
 
 @router.delete("/sessions/{session_id}")
-async def delete_session(session_id: int, request: Request, user: dict = Depends(_get_user)):
+async def delete_session(session_id: int, request: Request, user: dict = Depends(_require_apikey)):
     session = chat_service.get_session(session_id)
     if not session or session['user_id'] != user['id']:
         raise HTTPException(404, "会话不存在")
@@ -60,7 +52,7 @@ async def delete_session(session_id: int, request: Request, user: dict = Depends
 
 
 @router.get("/sessions/{session_id}/messages")
-async def get_messages(session_id: int, request: Request, user: dict = Depends(_get_user)):
+async def get_messages(session_id: int, request: Request, user: dict = Depends(_require_apikey)):
     session = chat_service.get_session(session_id)
     if not session or session['user_id'] != user['id']:
         raise HTTPException(404, "会话不存在")
@@ -69,7 +61,7 @@ async def get_messages(session_id: int, request: Request, user: dict = Depends(_
 
 
 @router.post("/chat")
-async def qa_chat(request: Request, user: dict = Depends(_get_user)):
+async def qa_chat(request: Request, user: dict = Depends(_require_apikey)):
     """
     QA chat (smart QA with multimodal support).
     Body: {session_id, question, file_id?}
@@ -164,7 +156,7 @@ def _mock_answer(question: str, file_id: str) -> str:
 
 
 @router.post("/upload")
-async def upload_file(request: Request, file: UploadFile = File(...), user: dict = Depends(_get_user)):
+async def upload_file(request: Request, file: UploadFile = File(...), user: dict = Depends(_require_apikey)):
     """Upload file for multimodal QA."""
     import os
     import uuid

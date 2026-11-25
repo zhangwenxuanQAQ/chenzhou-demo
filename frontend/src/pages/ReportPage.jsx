@@ -194,6 +194,8 @@ export default function ReportPage() {
         confirmLoading={generating}
         okText="开始生成"
         width={520}
+        getContainer={false}
+        rootStyle={{ position: 'absolute' }}
       >
         <Form form={form} layout="vertical" initialValues={{ report_type: 'enterprise_summary' }}>
           <Form.Item label="报告类型" name="report_type" rules={[{ required: true, message: '请选择报告类型' }]}>
@@ -237,6 +239,8 @@ export default function ReportPage() {
           <Button key="close" onClick={() => setDetailModal(null)}>关闭</Button>
         ]}
         width={900}
+        getContainer={false}
+        rootStyle={{ position: 'absolute' }}
       >
         {detailModal && (
           <div>

@@ -88,6 +88,46 @@ def get_user_by_api_key(api_key: str):
     return None
 
 
+def require_apikey(request, roles: tuple = None) -> dict:
+    """FastAPI 公共依赖：从 X-API-Key 头部解析当前用户。
+
+    - 头部缺失         -> 401 "缺少API Key"
+    - key 无效/已删除  -> 401 "API Key无效或已过期"
+    - roles 指定且 user.role 不在白名单 -> 403 "无权限操作"
+
+    两种用法（推荐第 1 种，最简洁）：
+        # 仅校验 key 有效，不限制角色
+        user = Depends(require_apikey)
+
+        # 限制角色白名单：
+        from services.auth import make_apikey_dependency
+        _dep = make_apikey_dependency(roles=('admin', 'agent_admin'))
+        user = Depends(_dep)
+    """
+    from fastapi import HTTPException
+    api_key = request.headers.get('X-API-Key', '')
+    if not api_key:
+        raise HTTPException(401, "缺少API Key")
+    user = get_user_by_api_key(api_key)
+    if not user:
+        raise HTTPException(401, "API Key无效或已过期")
+    if roles and user.get('role') not in roles:
+        raise HTTPException(403, "无权限操作")
+    return user
+
+
+def make_apikey_dependency(roles: tuple = None):
+    """绑定 roles 白名单，返回 FastAPI 可直接用于 Depends 的闭包。"""
+    from fastapi import Request
+
+    def _dep(request: Request):
+        return require_apikey(request, roles=roles)
+
+    _dep.__name__ = 'require_apikey_with_roles'
+    _dep.__annotations__ = {'request': Request, 'return': dict}
+    return _dep
+
+
 def login(username: str, password: str):
     """Authenticate user with username and password."""
     init_db()

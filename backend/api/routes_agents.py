@@ -1,4 +1,4 @@
-"""
+﻿"""
 API routes - AI Agents (基于 hermes CLI / 文件系统)
 """
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File, Form
@@ -7,23 +7,13 @@ from typing import Optional
 
 from services import agent_service
 from services.agent_service import HermesAgentService, HermesAgentError, AgentNotFoundError
+from services.auth import make_apikey_dependency
 
 DEFAULT_AGENT_NAME = 'default'
 
 router = APIRouter(prefix="/api/agents", tags=["Agents"])
 
-
-def _require_apikey(request: Request):
-    api_key = request.headers.get('X-API-Key', '')
-    if not api_key:
-        raise HTTPException(401, "缺少API Key")
-    from services.auth import get_user_by_api_key
-    user = get_user_by_api_key(api_key)
-    if not user:
-        raise HTTPException(403, "API Key无效")
-    if user['role'] not in ('admin', 'agent_admin'):
-        raise HTTPException(403, "无权限操作智能体管理")
-    return user
+_require_apikey = make_apikey_dependency(roles=('admin', 'agent_admin'))
 
 
 def _service() -> 'agent_service.HermesAgentService':
@@ -208,6 +198,7 @@ async def put_model(name: str, request: Request, user: dict = Depends(_require_a
             model=body.get('model'),
             api_key=body.get('api_key'),
             url=body.get('url'),
+            provider=body.get('provider'),
         )
         return {"code": 0, "data": r, "message": "模型配置已更新"}
     except Exception as e:
@@ -293,6 +284,56 @@ async def toggle_skill(name: str, category: str, skill_dir: str, request: Reques
     try:
         r = _service().toggle_skill(name, category, skill_dir, enabled)
         return {"code": 0, "data": r}
+    except Exception as e:
+        _guard(e)
+
+
+@router.get("/{name}/skills/{category}/{skill_dir}/tree")
+async def get_skill_tree(name: str, category: str, skill_dir: str,
+                         user: dict = Depends(_require_apikey)):
+    """获取技能目录树"""
+    try:
+        return {"code": 0, "data": _service().get_skill_tree(name, category, skill_dir)}
+    except Exception as e:
+        _guard(e)
+
+
+@router.get("/{name}/skills/{category}/{skill_dir}/file")
+async def read_skill_file(name: str, category: str, skill_dir: str,
+                          path: str, user: dict = Depends(_require_apikey)):
+    """读取技能内单个文件"""
+    try:
+        return {"code": 0, "data": _service().read_skill_file(name, category, skill_dir, path)}
+    except Exception as e:
+        _guard(e)
+
+
+@router.put("/{name}/skills/{category}/{skill_dir}/file")
+async def write_skill_file(name: str, category: str, skill_dir: str,
+                           request: Request, user: dict = Depends(_require_apikey)):
+    """保存技能内单个文件"""
+    body = await request.json()
+    path = (body.get('path') or '').strip()
+    if not path:
+        raise HTTPException(400, "path 不能为空")
+    content = body.get('content', '') or ''
+    try:
+        return {"code": 0, "data": _service().write_skill_file(name, category, skill_dir, path, content)}
+    except Exception as e:
+        _guard(e)
+
+
+@router.delete("/{name}/skills/{category}/{skill_dir}/file")
+async def delete_skill_file(name: str, category: str, skill_dir: str, request: Request,
+                            user: dict = Depends(_require_apikey)):
+    """删除技能内单个文件"""
+    body = await request.json()
+    path = (body.get('path') or '').strip()
+    if not path:
+        raise HTTPException(400, "path 不能为空")
+    try:
+        r = _service().delete_skill_file(name, category, skill_dir, path)
+        return {"code": 0, "data": r, "message": "文件已删除"}
     except Exception as e:
         _guard(e)
 

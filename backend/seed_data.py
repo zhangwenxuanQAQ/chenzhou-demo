@@ -9,34 +9,49 @@ from database import get_connection, write_lock, init_db
 
 SAMPLE_LLM_MODELS = [
     {
-        "name": "Qwen-7B",
-        "version": "v1.0",
-        "provider": "Alibaba",
-        "model_id": "qwen-7b-chat",
-        "base_url": "http://localhost:8080/v1",
+        "name": "qwen-max",
+        "display_name": "通义千问-Max",
+        "model_type": "text",
+        "version": "qwen3",
+        "provider": "alibaba",
+        "model_id": "qwen-max",
+        "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
         "api_key": "sk-demo-123456789",
-        "params": {"temperature": 0.7, "max_tokens": 4096},
-        "description": "通义千问大模型，支持年报智能问答"
+        "params": {"temperature": 0.7, "max_tokens": 4096, "top_p": 0.9, "context_length": 32768},
+        "support_image": 1,
+        "enable_deep_thinking": 1,
+        "is_default": 1,
+        "description": "阿里云百炼通义千问旗舰模型，支持智能问答与年报智能填报"
     },
     {
-        "name": "GLM-4",
-        "version": "v4.0",
-        "provider": "Zhipu AI",
-        "model_id": "glm-4-chat",
-        "base_url": "http://localhost:8081/v1",
+        "name": "glm-4-plus",
+        "display_name": "智谱-GLM-4-Plus",
+        "model_type": "text",
+        "version": "glm-4",
+        "provider": "zhipu",
+        "model_id": "glm-4-plus",
+        "base_url": "https://open.bigmodel.cn/api/paas/v4",
         "api_key": "sk-demo-glm-2025",
-        "params": {"temperature": 0.5, "max_tokens": 8192},
-        "description": "智谱GLM大模型，适用于智能填报"
+        "params": {"temperature": 0.5, "max_tokens": 8192, "top_p": 0.9, "context_length": 32768},
+        "support_image": 0,
+        "enable_deep_thinking": 1,
+        "is_default": 0,
+        "description": "智谱GLM-4-Plus大模型，适用于智能填报与年报问答"
     },
     {
-        "name": "ChatGPT-4o",
-        "version": "4o",
-        "provider": "OpenAI",
-        "model_id": "gpt-4o",
-        "base_url": "https://api.openai.com/v1",
-        "api_key": "sk-demo-openai",
-        "params": {"temperature": 0.3, "max_tokens": 4096},
-        "description": "OpenAI GPT-4o 大模型"
+        "name": "qwen-vl-max",
+        "display_name": "通义千问-VL-Max",
+        "model_type": "vision",
+        "version": "qwen3",
+        "provider": "alibaba",
+        "model_id": "qwen-vl-max",
+        "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "api_key": "sk-demo-123456789",
+        "params": {"temperature": 0.3, "max_tokens": 8192, "top_p": 0.9, "context_length": 32768},
+        "support_image": 1,
+        "enable_deep_thinking": 0,
+        "is_default": 0,
+        "description": "通义千问视觉多模态模型，支持营业执照图片识别"
     },
 ]
 
@@ -266,11 +281,7 @@ def seed_data():
     init_db()
     conn = get_connection()
 
-    # Check if data already seeded
-    count = conn.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()['cnt']
-    if count > 0:
-        return  # Already seeded
-
+    # Check if data already seeded (admin user already created by ensure_default_admin)
     from services.auth import hash_password, generate_api_key
     now = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
@@ -280,13 +291,20 @@ def seed_data():
             models = conn.execute("SELECT COUNT(*) AS cnt FROM llm_models").fetchone()['cnt']
             if models == 0:
                 # Create LLM models
+                conn.execute("DELETE FROM llm_models")
                 for m in SAMPLE_LLM_MODELS:
                     params_json = json.dumps(m['params'], ensure_ascii=False)
                     conn.execute(
-                        "INSERT INTO llm_models (name, version, provider, model_id, base_url, api_key, params_json, description, is_active, created_at, updated_at) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
-                        (m['name'], m['version'], m['provider'], m['model_id'],
-                         m['base_url'], m['api_key'], params_json, m['description'], now, now)
+                        "INSERT INTO llm_models "
+                        "(name, display_name, model_type, version, provider, model_id, base_url, api_key, "
+                        " params_json, description, support_image, enable_deep_thinking, connection_status, is_default, "
+                        " is_active, created_at, updated_at) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 1, ?, ?)",
+                        (m['name'], m.get('display_name', m['name']), m.get('model_type', 'text'),
+                         m['version'], m['provider'], m['model_id'],
+                         m['base_url'], m['api_key'], params_json, m['description'],
+                         m.get('support_image', 0), m.get('enable_deep_thinking', 0),
+                         m.get('is_default', 0), now, now)
                     )
                 # Get created IDs
                 model_ids = [r['id'] for r in conn.execute("SELECT id FROM llm_models ORDER BY id").fetchall()]

@@ -116,7 +116,6 @@ export default function KbPage() {
   }
 
   const columns = [
-    { title: 'ID', dataIndex: 'id', key: 'id', width: 60 },
     {
       title: '名称/标题', dataIndex: 'name', key: 'name', width: 280,
       render: (t) => (
@@ -204,6 +203,8 @@ export default function KbPage() {
         onCancel={() => setModalOpen(false)}
         onOk={handleCreate}
         okText="添加"
+        getContainer={false}
+        rootStyle={{ position: 'absolute' }}
       >
         <Form form={form} layout="vertical">
           <Form.Item label="标题" name="title" rules={[{ required: true, message: '请输入标题' }]}>
@@ -225,6 +226,8 @@ export default function KbPage() {
         onCancel={() => setDetailModal(null)}
         footer={[<Button key="close" onClick={() => setDetailModal(null)}>关闭</Button>]}
         width={720}
+        getContainer={false}
+        rootStyle={{ position: 'absolute' }}
       >
         {detailModal && (
           <div>

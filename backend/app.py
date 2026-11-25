@@ -4,7 +4,6 @@ FastAPI Main Application
 """
 import sys
 import os
-import logging
 from pathlib import Path
 
 # Add backend directory to path
@@ -33,11 +32,20 @@ from api import (
 )
 
 # Setup logging
+import logging
 import config
-logging.basicConfig(
-    level=config.log_level().upper(),
-    format='%(asctime)s [%(levelname)s] %(name)s: %(message)s'
-)
+_log_level = (config.log_level() or 'INFO').upper()
+# 兼容：如果 logging.basicConfig 已设置 root handler（uvicorn 启动等），增量添加 FileHandler
+_root = logging.getLogger()
+if not any(isinstance(h, logging.FileHandler) and getattr(h, 'baseFilename', None) and h.baseFilename.endswith('backend.log') for h in getattr(_root, 'handlers', [])):
+    _log_dir = os.path.join(backend_dir, "logs")
+    os.makedirs(_log_dir, exist_ok=True)
+    _log_file = os.path.join(_log_dir, "backend.log")
+    _fh = logging.FileHandler(_log_file, encoding='utf-8')
+    _fh.setFormatter(logging.Formatter('%(asctime)s [%(levelname)s] %(name)s: %(message)s'))
+    _fh.setLevel(_log_level)
+    _root.addHandler(_fh)
+_root.setLevel(_log_level)
 logger = logging.getLogger('cwai-platform')
 
 # Initialize database and seed data
@@ -102,4 +110,4 @@ if _frontend_dist.is_dir():
 if __name__ == "__main__":
     import uvicorn
     logger.info("Starting backend server on http://0.0.0.0:8301")
-    uvicorn.run(app, host="0.0.0.0", port=8301)
+    uvicorn.run(app, host="0.0.0.0", port=8301, log_level="info")

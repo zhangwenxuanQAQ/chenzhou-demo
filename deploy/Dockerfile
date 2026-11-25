@@ -13,6 +13,7 @@ FROM python:3.11-slim AS production
 WORKDIR /app/backend
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install "hermes-agent==0.19.0" --no-deps --index-url https://mirrors.aliyun.com/pypi/simple/
 
 COPY backend/ .
 COPY --from=frontend-builder /app/frontend/dist ./frontend-dist
