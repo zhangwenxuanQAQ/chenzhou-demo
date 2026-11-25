@@ -612,6 +612,8 @@ export default function FormManage() {
   const [previewOpen, setPreviewOpen] = useState(false)
   const [ruleDrawerOpen, setRuleDrawerOpen] = useState(false)
   const [selectedItems, setSelectedItems] = useState([])
+  const [publishOpen, setPublishOpen] = useState(false)
+  const [publishVersion, setPublishVersion] = useState('')
 
   // ── AI state ──────────────────────────────────────────────────────────────
   const [models, setModels] = useState([])
@@ -652,7 +654,21 @@ export default function FormManage() {
     setVersionsLoading(true)
     try {
       const vRes = await apiClient.getVersion(templateId)
-      const vList = vRes.data || []
+      let vList = vRes.data || []
+      // 若该模板还没有任何版本，自动创建一条草稿版本（v1.0）
+      if (!vList.length) {
+        try {
+          const cRes = await apiClient.createTemplateVersion(templateId, {
+            version: 'v1.0',
+            fields: [],
+            layout: {},
+            linkage: [],
+          })
+          vList = cRes.data || []
+        } catch (e) {
+          console.warn('auto create version failed', e)
+        }
+      }
       setVersions(vList)
       const draft = vList.find(v => !v.is_published)
       const active = draft || vList[0] || null
@@ -751,7 +767,13 @@ export default function FormManage() {
       return
     }
     try {
-      const res = await apiClient.generateLayoutFromItems(fullItems)
+      // 给后端带完整的信息项列表 + 联动规则 + 模板标题
+      const cur = activeVersion && activeVersion.layout
+      const currentLinkage = (cur && Array.isArray(cur.linkage)) ? cur.linkage : []
+      const res = await apiClient.generateLayoutFromItems(fullItems, {
+        title: currentTmpl?.name || '企业年度数据填报',
+        linkage: currentLinkage,
+      })
       const html = res?.data?.html || ''
       if (html) {
         setHtmlCode(html)
@@ -763,7 +785,7 @@ export default function FormManage() {
     } catch (e) {
       message.error('生成失败：' + (e?.response?.data?.detail || e.message || e))
     }
-  }, [items])
+  }, [items, activeVersion, currentTmpl])
 
   const saveAiItems = useCallback(async (toSave) => {
     // 1) 先确定已有步骤 code→id 映射（避免重复创建）
@@ -980,14 +1002,35 @@ export default function FormManage() {
     }
   }, [versions])
 
-  const handlePublish = useCallback(async () => {
+  const handlePublish = useCallback(() => {
     if (!currentTmpl || !activeVersion) { message.warning('请先选择版本'); return }
+    // 版本号不合法会 toast
+    const next = `v${(parseFloat(activeVersion.version.replace(/^v/i, '')) || 0) + 0.1}`.replace('.0', '')
+    setPublishVersion(next)
+    setPublishOpen(true)
+  }, [currentTmpl, activeVersion])
+
+  const doPublish = useCallback(async () => {
+    const newVersion = publishVersion.trim()
+    if (!newVersion) { message.warning('请填写版本名称'); return }
     try {
-      await apiClient.publishTemplate(currentTmpl.id, activeVersion.version)
-      message.success(`版本 ${activeVersion.version} 发布成功`)
+      // 1) 用新 version 名 upsert（拷贝当前 activeVersion 的字段/布局/联动）
+      await apiClient.createTemplateVersion(currentTmpl.id, {
+        version: newVersion,
+        fields: activeVersion.fields || [],
+        layout: activeVersion.layout || {},
+        linkage: activeVersion.linkage || [],
+      })
+      // 2) 翻 is_published=1
+      await apiClient.publishTemplate(currentTmpl.id, newVersion)
+      message.success(`版本 ${newVersion} 发布成功`)
+      setPublishOpen(false)
       loadVersions(currentTmpl.id)
-    } catch (e) { message.error(e.response?.data?.detail || '发布失败') }
-  }, [currentTmpl, activeVersion, loadVersions])
+      loadTmplDetail(currentTmpl.id)
+    } catch (e) {
+      message.error(e.response?.data?.detail || '发布失败：' + (e.message || e))
+    }
+  }, [publishVersion, currentTmpl, activeVersion, loadVersions])
 
   // ── Linkage ───────────────────────────────────────────────────────────────
   const addLinkageRow = () =>
@@ -1001,14 +1044,30 @@ export default function FormManage() {
   const handleLinkageSave = async () => {
     if (!currentTmpl || !activeVersion) return
     try {
+      const layoutObj = typeof activeVersion.layout === 'string'
+        ? JSON.parse(activeVersion.layout || '{}') : (activeVersion.layout || {})
+
+      // 只替换 HTML 中的规则脚本，不改动布局
+      let nextHtml = htmlCode || layoutObj.html || ''
+      if (nextHtml) {
+        try {
+          const r = await apiClient.refreshLayoutRules(nextHtml, linkageRows)
+          nextHtml = r?.data?.html || nextHtml
+          layoutObj.html = nextHtml
+          setHtmlCode(nextHtml)
+          setLayoutHtml(nextHtml)
+        } catch (e) {
+          console.warn('refresh layout rules failed', e)
+        }
+      }
+
       await apiClient.createTemplateVersion(currentTmpl.id, {
         version: activeVersion.version,
         fields: activeVersion.fields || [],
-        layout: typeof activeVersion.layout === 'string'
-          ? JSON.parse(activeVersion.layout || '{}') : (activeVersion.layout || {}),
+        layout: layoutObj,
         linkage: linkageRows,
       })
-      message.success('规则已保存')
+      message.success('规则已保存并同步到表单')
       loadVersions(currentTmpl.id)
     } catch (e) { message.error(e.response?.data?.detail || '保存失败') }
   }
@@ -1604,7 +1663,7 @@ export default function FormManage() {
         }
         open={ruleDrawerOpen}
         onClose={() => setRuleDrawerOpen(false)}
-        width={640}
+        width={960}
         getContainer={false}
         rootStyle={{ position: 'absolute' }}
         extra={
@@ -1627,17 +1686,24 @@ export default function FormManage() {
             pagination={false}
             dataSource={linkageRows}
             rowKey={(_, i) => `lg-${i}`}
+            tableLayout="fixed"
+            scroll={{ x: 900 }}
             columns={[
               {
-                title: '触发字段', key: 'tf', width: 140,
+                title: '触发信息项', key: 'tf', width: 180,
                 render: (_, r, i) => (
-                  <Input size="small" value={r.trigger_field}
-                    onChange={e => updateLinkageRow(i, 'trigger_field', e.target.value)}
-                    placeholder="字段标识" />
+                  <Select size="small" allowClear showSearch style={{ width: '100%' }}
+                    value={r.trigger_field || undefined}
+                    onChange={v => updateLinkageRow(i, 'trigger_field', v || '')}
+                    placeholder="选择触发信息项"
+                    optionFilterProp="label"
+                    options={(items || [])
+                      .filter(it => it.field_type !== 'step')
+                      .map(it => ({ label: `${it.name}（${it.code}）`, value: it.code }))} />
                 )
               },
               {
-                title: '触发值', key: 'tv', width: 120,
+                title: '触发值', key: 'tv', width: 200,
                 render: (_, r, i) => (
                   <Input size="small" value={r.trigger_value}
                     onChange={e => updateLinkageRow(i, 'trigger_value', e.target.value)}
@@ -1645,11 +1711,16 @@ export default function FormManage() {
                 )
               },
               {
-                title: '目标字段', key: 'gf', width: 140,
+                title: '目标信息项', key: 'gf', width: 180,
                 render: (_, r, i) => (
-                  <Input size="small" value={r.target_field}
-                    onChange={e => updateLinkageRow(i, 'target_field', e.target.value)}
-                    placeholder="字段标识" />
+                  <Select size="small" allowClear showSearch style={{ width: '100%' }}
+                    value={r.target_field || undefined}
+                    onChange={v => updateLinkageRow(i, 'target_field', v || '')}
+                    placeholder="选择目标信息项"
+                    optionFilterProp="label"
+                    options={(items || [])
+                      .filter(it => it.field_type !== 'step')
+                      .map(it => ({ label: `${it.name}（${it.code}）`, value: it.code }))} />
                 )
               },
               {
@@ -1665,7 +1736,7 @@ export default function FormManage() {
                 )
               },
               {
-                title: '赋值', key: 'val', width: 120,
+                title: '赋值', key: 'val', width: 200,
                 render: (_, r, i) => (
                   <Input size="small" value={r.value || ''}
                     onChange={e => updateLinkageRow(i, 'value', e.target.value)}
@@ -1692,6 +1763,31 @@ export default function FormManage() {
         html={layoutHtml}
         title={`预览：${currentTmpl?.name || ''}`}
       />
+
+      {/* ── Publish 版本名称 Modal ────────────────────────────────────────── */}
+      <Modal
+        title="发布版本"
+        open={publishOpen}
+        okText="确认发布"
+        cancelText="取消"
+        onOk={doPublish}
+        onCancel={() => setPublishOpen(false)}
+        destroyOnClose
+      >
+        <div style={{ marginBottom: 12, color: '#666', fontSize: 13 }}>
+          将以当前版本（{activeVersion?.version}（{activeVersion?.is_published ? '已发布' : '草稿'}））
+          的内容创建新版本并发布，其它已发布版本将自动停用。
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span>版本名称：</span>
+          <Input
+            value={publishVersion}
+            onChange={e => setPublishVersion(e.target.value)}
+            placeholder="例如 v1.1"
+            style={{ width: 200 }}
+          />
+        </div>
+      </Modal>
     </div>
   )
 }

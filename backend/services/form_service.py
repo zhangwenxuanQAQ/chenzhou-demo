@@ -626,7 +626,169 @@ def generate_layout_html(items: list, layout_pref: str = "") -> str:
     return html
 
 
-def generate_layout_from_items(items: list, title: str = "企业年度数据填报") -> str:
+def build_rules_script(linkage: list = None) -> str:
+    """
+    生成「规则联动」脚本（<script id="form-rules-script">…</script>）。
+    只负责触发逻辑，不含布局，便于在布局不变的情况下单独替换。
+    规则字段: trigger_field / trigger_value / target_field / action(show|hide|set_value) / value
+    """
+    rules_json = json.dumps([{
+        'trigger_field': r.get('trigger_field', ''),
+        'trigger_value': r.get('trigger_value', ''),
+        'target_field': r.get('target_field', ''),
+        'action': r.get('action', ''),
+        'value': r.get('value', ''),
+    } for r in (linkage or [])
+        if r.get('trigger_field') and r.get('target_field') and r.get('action')], ensure_ascii=False)
+
+    return f'''<script id="form-rules-script">
+(function(){{
+  var RULES = {rules_json};
+  function getFieldRow(code) {{
+    return document.querySelector('[data-field-row="' + code + '"]');
+  }}
+  function getFieldValue(code) {{
+    var row = getFieldRow(code);
+    if (!row) return '';
+    var nodes = row.querySelectorAll('[data-field="' + code + '"], [name="' + code + '"]');
+    if (!nodes.length) return '';
+    var first = nodes[0];
+    if (first.type === 'radio') {{
+      var checked = row.querySelector('input[name="' + code + '"]:checked');
+      return checked ? checked.value : '';
+    }}
+    if (first.type === 'checkbox') {{
+      var vals = [];
+      row.querySelectorAll('input[name="' + code + '"]:checked').forEach(function(c) {{ vals.push(c.value); }});
+      return vals.join(',');
+    }}
+    return first.value || '';
+  }}
+  function setFieldValue(code, val) {{
+    var row = getFieldRow(code);
+    if (!row) return;
+    var nodes = row.querySelectorAll('[data-field="' + code + '"], [name="' + code + '"]');
+    if (!nodes.length) return;
+    var first = nodes[0];
+    if (first.type === 'radio') {{
+      row.querySelectorAll('input[name="' + code + '"]').forEach(function(n) {{ n.checked = (n.value === val); }});
+    }} else if (first.type === 'checkbox') {{
+      var arr = String(val || '').split(',');
+      row.querySelectorAll('input[name="' + code + '"]').forEach(function(n) {{ n.checked = arr.indexOf(n.value) >= 0; }});
+    }} else if (first.tagName === 'SELECT') {{
+      first.value = val || '';
+    }} else {{
+      first.value = val || '';
+    }}
+    first.dispatchEvent(new Event('input', {{ bubbles: true }}));
+  }}
+  function applyRules(triggerCode) {{
+    var current = getFieldValue(triggerCode);
+    RULES.forEach(function(r) {{
+      if (r.trigger_field !== triggerCode) return;
+      var row = getFieldRow(r.target_field);
+      if (!row) return;
+      var tv = String(r.trigger_value == null ? '' : r.trigger_value);
+      var hit = tv === '' ? current !== '' : String(current).split(',').indexOf(tv) >= 0;
+      if (r.action === 'show') {{
+        row.style.display = hit ? '' : 'none';
+      }} else if (r.action === 'hide') {{
+        row.style.display = hit ? 'none' : '';
+      }} else if (hit && r.action === 'set_value') {{
+        setFieldValue(r.target_field, r.value || '');
+      }}
+    }});
+  }}
+  function evaluateAll() {{
+    var codes = {{}};
+    RULES.forEach(function(r) {{ codes[r.trigger_field] = 1; }});
+    Object.keys(codes).forEach(function(c) {{ applyRules(c); }});
+  }}
+  document.addEventListener('input', function(e) {{
+    var trg = e.target.getAttribute('data-field') || e.target.getAttribute('name');
+    if (trg) applyRules(trg);
+  }});
+  document.addEventListener('change', function(e) {{
+    var trg = e.target.getAttribute('data-field') || e.target.getAttribute('name');
+    if (trg) applyRules(trg);
+  }});
+  // 初始评估（含默认值命中）+ iframe 重新载入
+  if (document.readyState === 'loading') {{
+    document.addEventListener('DOMContentLoaded', evaluateAll);
+  }} else {{
+    evaluateAll();
+  }}
+}})();
+</script>'''
+
+
+def _build_step_nav_script() -> str:
+    """生成「步骤导航」脚本（点击步骤切换 / 上一步 / 下一步）。"""
+    return '''<script id="form-step-nav-script">
+(function(){
+  function showStep(i){
+    document.querySelectorAll('.step-pane').forEach(function(el){
+      el.style.display = (el.getAttribute('data-step-idx') == String(i)) ? '' : 'none';
+    });
+    document.querySelectorAll('[data-step-tab]').forEach(function(el){
+      const active = el.getAttribute('data-step-tab') == String(i);
+      el.style.color = active ? '#1677ff' : '#595959';
+      el.style.fontWeight = active ? '600' : '500';
+      el.style.borderBottom = '2px solid ' + (active ? '#1677ff' : 'transparent');
+      const dot = el.querySelector('span');
+      if (dot) dot.style.background = active ? '#1677ff' : '#d9d9d9';
+    });
+  }
+  document.addEventListener('click', function(e){
+    const tab = e.target.closest('[data-step-tab]');
+    if (tab) { showStep(parseInt(tab.getAttribute('data-step-tab'),10)); return; }
+    const next = e.target.closest('[data-step-next]');
+    if (next) {
+      const idx = parseInt(next.getAttribute('data-step-next'),10);
+      const last = next.hasAttribute('data-last') && next.getAttribute('data-last') !== 'false';
+      if (last || next.textContent.indexOf('提交') >= 0) {
+        if (typeof window !== 'undefined') window.alert('尚未接入填报提交接口：演示完成');
+        return;
+      }
+      showStep(idx + 1);
+      return;
+    }
+    const prev = e.target.closest('[data-step-prev]');
+    if (prev) {
+      const idx = parseInt(prev.getAttribute('data-step-prev'),10);
+      if (idx > 1) showStep(idx - 1);
+      return;
+    }
+  });
+})();
+</script>'''
+
+
+_RULES_SCRIPT_RE = re.compile(r'<script id="form-rules-script">.*?</script>', re.S)
+_LEGACY_COMBINED_RE = re.compile(r'<script>(?:(?!</script>).)*?\b(?:const|var)\s+RULES\s*=.*?</script>', re.S)
+
+
+def refresh_layout_rules(html: str, linkage: list = None) -> str:
+    """
+    在「不改变布局」的前提下，只更新 HTML 中的规则触发脚本。
+      1. 存在 <script id="form-rules-script"> → 仅替换该脚本
+      2. 存在旧版「步骤导航 + 规则」合并脚本 → 替换为 新步骤脚本 + 新规则脚本
+      3. 都没有 → 追加到 </body> 前
+    """
+    html = html or ''
+    new_rules = build_rules_script(linkage)
+    if _RULES_SCRIPT_RE.search(html):
+        return _RULES_SCRIPT_RE.sub(lambda _m: new_rules, html, count=1)
+    if _LEGACY_COMBINED_RE.search(html):
+        repl = _build_step_nav_script() + '\n' + new_rules
+        return _LEGACY_COMBINED_RE.sub(lambda _m: repl, html, count=1)
+    if '</body>' in html:
+        return html.replace('</body>', new_rules + '\n</body>', 1)
+    return html + '\n' + new_rules
+
+
+def generate_layout_from_items(items: list, title: str = "企业年度数据填报",
+                               linkage: list = None) -> str:
     """
     根据信息项生成 HTML 表单（按身份项顺序逐项渲染，连续 step 合并为步骤条）。
     规则：
@@ -685,102 +847,101 @@ def generate_layout_from_items(items: list, title: str = "企业年度数据填�
         elif ftype in ("number", "amount"):
             input_html = (f'<input type="number" value="{default_val}" data-field="{code}" placeholder="{ph}"'
                           f' style="width:100%;padding:8px 12px;border:1px solid #d9d9d9;border-radius:6px;font-size:14px"/>')
-        else:  # text / textarea
-            if len(ph) > 0 or ftype in ("textarea", "editor"):
-                input_html = (f'<textarea rows="3" value="{default_val}" data-field="{code}" placeholder="{ph}"'
-                              f' style="width:100%;padding:8px 12px;border:1px solid #d9d9d9;border-radius:6px;font-size:14px;resize:vertical">{default_val}</textarea>')
-            else:
-                input_html = (f'<input type="text" value="{default_val}" data-field="{code}" placeholder="{ph}"'
-                              f' style="width:100%;padding:8px 12px;border:1px solid #d9d9d9;border-radius:6px;font-size:14px"/>')
+        else:  # text — 默认用输入框
+            input_html = (f'<input type="text" value="{default_val}" data-field="{code}" placeholder="{ph}"'
+                          f' style="width:100%;padding:8px 12px;border:1px solid #d9d9d9;border-radius:6px;font-size:14px"/>')
         # 行式（一行一个组件）
-        return f'''      <div style="margin-bottom:16px">
+        return f'''      <div data-field-row="{code}" style="margin-bottom:16px">
         {label}
         {input_html}
         {desc_html}
       </div>'''
 
     def _step_card(step_idx: int, step_name: str, body_html: str) -> str:
-        return f'''    <div style="margin-bottom:32px">
-      <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px">
-        <div style="width:28px;height:28px;border-radius:50%;background:#1677ff;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:14px">{step_idx}</div>
-        <div style="font-size:16px;font-weight:600;color:#1a1a2e">{step_name}</div>
-      </div>
-      <div style="margin-left:14px;padding-left:24px;border-left:2px solid #e6f4ff">
-{body_html}
-      </div>
-    </div>\n'''
+        # stepidx 从 1 起；默认第一步显示，其它 hidden。
+        display = '' if step_idx == 1 else ' style="display:none"'
+        next_label = "提交填报" if step_idx == last_idx else "下一步"
+        return (
+            f'<div class="step-pane" data-step-idx="{step_idx}"{display}>'
+            '<div style="margin-bottom:24px;padding:16px;background:#f6f9ff;border-radius:8px">'
+            + body_html +
+            '<div style="display:flex;justify-content:space-between;margin-top:12px;align-items:center">'
+            f'<button type="button" data-step-prev="{step_idx}" style="background:#fff;color:#1a1a2e;border:1px solid #d9d9d9;padding:8px 24px;border-radius:6px;font-size:14px;cursor:pointer">上一步</button>'
+            f'<button type="button" data-step-next="{step_idx}" data-last="{str(last_idx == step_idx).lower()}" style="background:#1677ff;color:#fff;border:none;padding:8px 24px;border-radius:6px;font-size:14px;cursor:pointer">{next_label}</button>'
+            '</div></div></div>\n'
+        )
 
-    # 1) 找到所有 step 项及其子项；构造渲染平面：[ (kind, item[, parent_id]) ]
-    #    kind ∈ {'step','child','normal'}；child 的 parent 必须是某 step 项 id
-    step_ids = {it.get("id") for it in items if it.get("field_type") == "step"}
+    # 1) 按 parent_id 把子项分组到对应 step（保留原顺序）
+    step_children = {}  # step_id -> [item]
     rendered_ids = set()
-    block = []   # 列表元素: (kind, item[, parent_id])
     for it in items:
         if it.get("field_type") == "step":
-            block.append(("step", it))
             rendered_ids.add(it.get("id"))
-        else:
-            parent_id = it.get("parent_id")
-            if parent_id in step_ids:
-                block.append(("child", it, parent_id))
-            else:
-                block.append(("normal", it))
+    for it in items:
+        if it.get("field_type") == "step":
+            continue
+        pid = it.get("parent_id")
+        if pid in rendered_ids:
+            step_children.setdefault(pid, []).append(it)
             rendered_ids.add(it.get("id"))
 
-    sections_html = ""
+    # 收集 steps 列表（按 items 顺序）
+    steps = [it for it in items if it.get("field_type") == "step"]
+    last_idx = len(steps)
+    # 步骤导航标签（横向）
+    nav_tabs = ""
+    if steps:
+        nav_tabs = '<div data-step-tabs style="display:flex;gap:0;margin:16px 0 24px;border-bottom:2px solid #f0f0f0">'
+        for i, s in enumerate(steps, start=1):
+            active = ' data-active="1"' if i == 1 else ''
+            nav_tabs += (
+                f'<div data-step-tab="{i}"{active} style="padding:10px 22px;cursor:pointer;font-size:14px;'
+                f'color:{"#1677ff" if i == 1 else "#595959"};font-weight:{"600" if i == 1 else "500"};'
+                f'border-bottom:2px solid {"#1677ff" if i == 1 else "transparent"};margin-bottom:-2px">'
+                f'<span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:{"#1677ff" if i == 1 else "#d9d9d9"};color:#fff;text-align:center;line-height:20px;font-size:12px;margin-right:6px">{i}</span>'
+                f'{s.get("name", "")}</div>'
+            )
+        nav_tabs += '</div>'
+
+    # 2) 按 items 顺序渲染：step → 一张卡片（含其全部 children）；普通项 → 一行
     out = []
     step_count = 0
-    in_step = False
-    step_title = ""
-    step_subs = []
-
-    def close_step():
-        nonlocal in_step, step_title, step_subs, step_count
-        if in_step:
+    for it in items:
+        if it.get("field_type") == "step":
             step_count += 1
-            body = "".join(step_subs) if step_subs else ''
-            out.append(_step_card(step_count, step_title, body))
-            in_step = False
-            step_title = ""
-            step_subs = []
+            body_items = step_children.get(it.get("id"), [])
+            body = "".join(_field_html(x) for x in body_items) if body_items else ''
+            out.append(_step_card(step_count, it.get("name", ""), body))
+        else:
+            if it.get("id") in rendered_ids:
+                if it.get("parent_id") in rendered_ids:
+                    continue
+            out.append(_field_html(it))
+    sections_html = ''.join(out)
 
-    for element in block:
-        if element[0] == "step":
-            if in_step:
-                # 在 step 内部，另一个 step：原规则是连续 step 合并为一组
-                # 给已有 step 后缀新名
-                step_title = step_title + " / " + element[1]["name"]
-            else:
-                in_step = True
-                step_title = element[1]["name"]
-        elif element[0] == "child":
-            if in_step:
-                # 在 step 中渲染子项
-                step_subs.append(_field_html(element[1]))
-            else:
-                # 不知道为什么子项不在 step 中，当作普通项
-                out.append(_field_html(element[1]))
-        elif element[0] == "normal":
-            close_step()
-            out.append(_field_html(element[1]))
-    close_step()
-    sections_html = "".join(out)
+    boot_js = _build_step_nav_script() + '\n' + build_rules_script(linkage)
 
     html = f'''<!DOCTYPE html>
 <html lang="zh-CN">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  *{{ box-sizing: border-box; }}
+  body{{ background:#f5f7fa; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; margin:0; padding:24px 0; }}
+  .layout-card {{ max-width:800px; margin:0 auto; background:#fff; border-radius:12px; padding:32px; box-shadow:0 2px 12px rgba(0,0,0,0.06); overflow-x:auto; }}
+  .layout-card input, .layout-card select, .layout-card textarea {{ max-width:100%; }}
+  input, select, textarea, button {{ font-family: inherit; }}
+</style>
 <title>{title}</title></head>
-<body style="background:#f5f7fa;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;margin:0;padding:24px 0">
-  <div style="max-width:800px;margin:0 auto;background:#fff;border-radius:12px;padding:32px;box-shadow:0 2px 12px rgba(0,0,0,0.06)">
-    <div style="text-align:center;margin-bottom:32px">
+<body>
+  <div class="layout-card">
+    <div style="text-align:center;margin-bottom:24px">
       <div style="font-size:20px;font-weight:700;color:#1a1a2e;margin-bottom:4px">{title}</div>
       <div style="font-size:13px;color:#999">请如实填写以下信息，带 <span style="color:#ff4d4f">*</span> 为必填项</div>
     </div>
+    {nav_tabs}
 {sections_html}
-    <div style="text-align:center;padding-top:8px">
-      <button type="submit" style="background:#1677ff;color:#fff;border:none;padding:10px 48px;border-radius:6px;font-size:14px;cursor:pointer;letter-spacing:1px">提 交 填 报</button>
-    </div>
   </div>
+  {boot_js}
 </body>
 </html>'''
     return html

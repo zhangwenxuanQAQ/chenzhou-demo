@@ -259,8 +259,15 @@ export const apiClient = {
   // Form AI
   aiRecognizeItems: (data) => api.post('/forms/ai/recognize-items', data),
   aiGenerateLayout: (data) => api.post('/forms/ai/generate-layout', data),
-  generateLayoutFromItems: (items, title = '企业年度数据填报') =>
-    api.post('/forms/ai/generate-layout', { items, title, layout_pref: 'default-from-items' }),
+  generateLayoutFromItems: (items, opts = {}) =>
+    api.post('/forms/ai/generate-layout', {
+      items,
+      title: opts.title || '企业年度数据填报',
+      linkage: opts.linkage || [],
+      layout_pref: 'default-from-items',
+    }),
+  refreshLayoutRules: (html, linkage) =>
+    api.post('/forms/ai/refresh-rules', { html, linkage: linkage || [] }),
   aiRecognizeItemsStream: (data, handlers) =>
     streamMultipartChat(API_BASE, '/forms/ai/recognize-items/stream', data, handlers),
   getAgents: () => api.get('/agents'),

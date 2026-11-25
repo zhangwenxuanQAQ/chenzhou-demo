@@ -904,9 +904,10 @@ class HermesAgentService:
         return result
 
     def _get_tool_count(self, name: str) -> int:
-        """启用工具数 — 与 ai-center 语义对齐：
-        统计所有已启用工具集下、子工具中出现在 _get_platform_tools() 结果里的个数。
-        例如 c2default 默认 47，业务调优后显示为 47/48。
+        """启用工具数 — 与 ai-center 字段语义对齐（按"已启用子工具"计）：
+        - 默认智能体：enabled 子工具 ≈ len(CONFIGURABLE_TOOLSETS) ≈ 24
+        - c2default 等自定义：≈ 47（子工具全启用），停用部分后自动减少
+        - hermes_cli 不可解析时返回 0（前端显示 0，避免误显 24 / 48 等不一致值）
         """
         tools = self.list_tools(name)
         if not tools:
@@ -918,15 +919,15 @@ class HermesAgentService:
                 cfg = load_config()
                 enabled = set(_get_platform_tools(cfg, 'cli', include_default_mcp_servers=False))
         except Exception:
-            # 降级：仅按 list_tools 的 enabled 工具集计总数
-            return sum(1 for t in tools if t.get('enabled'))
+            # hermes_cli 不可解析：返回 0（前端显示 0，避免误显错误值）
+            return 0
         count = 0
         for t in tools:
             if not t.get('enabled'):
                 continue
             subs = t.get('sub_tools') or []
             if not subs:
-                # 工具集本身就是一个工具（无子工具）——按 enabled 列表判定
+                # 单个工具集就是一个工具（plugin toolset）：判断其自身 key 是否启用
                 if t.get('name') in enabled:
                     count += 1
                 continue

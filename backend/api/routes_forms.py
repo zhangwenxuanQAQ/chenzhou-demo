@@ -543,13 +543,15 @@ async def ai_generate_layout(request: Request, user: dict = Depends(_require_adm
     model_id    = body.get('model_id')
     agent_name  = body.get('agent_name', '').strip()
     file_content = body.get('file_content', '').strip()
+    linkage     = body.get('linkage', []) or []
+    title       = (body.get('title') or '企业年度数据填报').strip()
 
     if not items:
         raise HTTPException(400, "请先添加信息项再生成布局")
 
     if not model_id and not agent_name:
-        # 规则模式（默认根据信息项顺序的一项一行布局，连续 step 合并为步骤条）
-        html = form_service.generate_layout_from_items(items)
+        # 规则模式（默认根据信息项顺序的一项一行布局，连续 step 合并为步骤条，支持联动规则）
+        html = form_service.generate_layout_from_items(items, title, linkage)
         return {"code": 0, "data": {"html": html}, "message": "布局已生成（根据信息项顺序）"}
 
     lines = ["可用信息项："]
@@ -591,14 +593,35 @@ async def ai_generate_layout(request: Request, user: dict = Depends(_require_adm
             response = _call_llm(model_id, system_layout_prompt, user_layout_prompt)
         html = form_service._parse_layout_string(response or "")
     except Exception as e:
-        html = form_service.generate_layout_from_items(items)
+        html = form_service.generate_layout_from_items(items, title, linkage)
         return {"code": 0, "data": {"html": html}, "message": f"AI 调用失败，已使用规则模式生成：{str(e)}"}
 
     if not html:
-        html = form_service.generate_layout_from_items(items)
+        html = form_service.generate_layout_from_items(items, title, linkage)
         return {"code": 0, "data": {"html": html}, "message": "AI 未返回有效 HTML，已使用规则模式生成"}
 
+    # AI 生成的 HTML 也注入联动规则脚本（不改动其布局）
+    html = form_service.refresh_layout_rules(html, linkage)
     return {"code": 0, "data": {"html": html}, "message": "AI 布局生成成功"}
+
+
+@router.post("/ai/refresh-rules")
+async def ai_refresh_layout_rules(request: Request, user: dict = Depends(_require_admin)):
+    """
+    只替换表单 HTML 中的规则触发脚本，保持原有布局不变。
+    Body: { html: str, linkage: list }
+    Returns: { html: str }
+    """
+    body = await request.json()
+    html = body.get('html') or ''
+    linkage = body.get('linkage', []) or []
+    if not html:
+        raise HTTPException(400, "HTML 内容不能为空")
+    try:
+        new_html = form_service.refresh_layout_rules(html, linkage)
+    except Exception as e:
+        raise HTTPException(400, f"规则脚本更新失败：{e}")
+    return {"code": 0, "data": {"html": new_html}, "message": "规则脚本已更新"}
 
 
 # ==================== Upload File to Generate Form Template ====================
