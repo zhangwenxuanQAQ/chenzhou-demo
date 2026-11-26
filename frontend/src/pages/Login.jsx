@@ -1,21 +1,27 @@
 import React, { useState } from 'react'
 import {
-  Form, Input, Button, Card, Tabs, message, App, Typography,
-  Radio, Space
+  Form, Input, Button, Tabs, message, Radio, Typography
 } from 'antd'
 import { UserOutlined, LockOutlined, MailOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context'
 import './Login.css'
 
-const { Title, Text } = Typography
+const { Text } = Typography
+
+const userTypeOptions = [
+  { label: '个人用户', value: 'personal' },
+  { label: '企业用户', value: 'enterprise' },
+]
 
 export default function LoginPage() {
   const [mode, setMode] = useState('login')
+  const [userType, setUserType] = useState('enterprise')
   const { login, register } = useAuth()
   const navigate = useNavigate()
   const [loading, setLoading] = useState(false)
   const [form] = Form.useForm()
+  const inputSize = 'small'
 
   const handleLogin = async (values) => {
     setLoading(true)
@@ -38,7 +44,8 @@ export default function LoginPage() {
         password: values.password,
         display_name: values.display_name,
         phone: values.phone,
-        email: values.email
+        email: values.email,
+        user_type: userType,
       })
       message.success('注册成功，已自动登录')
       navigate('/')
@@ -82,11 +89,19 @@ export default function LoginPage() {
             form={form}
             layout="vertical"
             onFinish={mode === 'login' ? handleLogin : handleRegister}
-            className="login-form"
+            className={`login-form ${inputSize === 'small' ? 'login-form-sm' : ''}`}
           >
             {mode === 'register' && (
-              <Form.Item name="display_name" label="姓名">
-                <Input prefix={<UserOutlined />} placeholder="请输入姓名" />
+              <Form.Item label="用户类型" required>
+                <Radio.Group
+                  value={userType}
+                  onChange={(e) => setUserType(e.target.value)}
+                  options={userTypeOptions}
+                  optionType="button"
+                  buttonStyle="solid"
+                  size={inputSize}
+                  style={{ width: '100%' }}
+                />
               </Form.Item>
             )}
 
@@ -95,7 +110,7 @@ export default function LoginPage() {
               label="用户名"
               rules={[{ required: true, message: '请输入用户名' }]}
             >
-              <Input prefix={<UserOutlined />} placeholder="请输入用户名" size="large" />
+              <Input prefix={<UserOutlined />} placeholder="请输入用户名" size={inputSize} />
             </Form.Item>
 
             <Form.Item
@@ -104,16 +119,22 @@ export default function LoginPage() {
               rules={[{ required: true, message: '请输入密码' },
                       { min: 6, message: '密码长度不能少于6位' }]}
             >
-              <Input.Password prefix={<LockOutlined />} placeholder="请输入密码" size="large" />
+              <Input.Password prefix={<LockOutlined />} placeholder="请输入密码" size={inputSize} />
             </Form.Item>
+
+            {mode === 'register' && (
+              <Form.Item name="display_name" label="显示名称">
+                <Input prefix={<UserOutlined />} placeholder="请输入显示名称" size={inputSize} />
+              </Form.Item>
+            )}
 
             {mode === 'register' && (
               <>
                 <Form.Item name="phone" label="手机号">
-                  <Input prefix={<UserOutlined />} placeholder="请输入手机号" />
+                  <Input prefix={<UserOutlined />} placeholder="请输入手机号" size={inputSize} />
                 </Form.Item>
                 <Form.Item name="email" label="邮箱">
-                  <Input prefix={<MailOutlined />} placeholder="请输入邮箱" />
+                  <Input prefix={<MailOutlined />} placeholder="请输入邮箱" size={inputSize} />
                 </Form.Item>
               </>
             )}
@@ -122,7 +143,7 @@ export default function LoginPage() {
               <Button
                 type="primary"
                 htmlType="submit"
-                size="large"
+                size={inputSize}
                 block
                 loading={loading}
                 className="login-btn"

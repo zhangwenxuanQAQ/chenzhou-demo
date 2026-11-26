@@ -13,6 +13,7 @@ from services import form_service
 from services import filing_service
 from services import chat_service
 from services import model_service
+from services import filing_flow_service
 from services.auth import make_apikey_dependency
 
 logger = logging.getLogger(__name__)
@@ -42,23 +43,52 @@ def _build_model(model_id: int):
     )
 
 
-def _save_filling_data(record_id: int, fields: list, data: dict,
-                       progress: int = None):
-    """根据 fields + data 计算（或沿用传入）进度后保存填报数据。"""
-    if progress is None:
-        progress = filing_service.calc_progress(fields or [], data)
-    return form_service.save_record_data(record_id, data, progress)
+def _save_filling_data(record_id: int, data: dict,
+                       progress: int = None, status: str = None):
+    """保存填报数据。
+
+    进度统一由前端计算后传入，后端不再重复计算；未传入时保持库中已有进度。
+    """
+    if status is None and progress is not None and progress >= 100:
+        status = 'pending'
+    return form_service.save_record_data(record_id, data, progress, status)
+
+
+def _filter_fills(field_fills: list, fields: list) -> list:
+    """按表单字段白名单过滤 field_fills，仅保留 code 属于当前表单且 value 非空的项。
+
+    前端展示与回填应以此过滤后的列表为准，避免出现不在表单内的编码（如
+    模型从历史填报数据中误取的其它模板 code）。
+    """
+    valid_codes = {f.get('code') for f in (fields or []) if f.get('code')}
+    out = []
+    seen = set()
+    for f in field_fills or []:
+        if not isinstance(f, dict):
+            continue
+        code = (f.get('code') or '').strip()
+        value = f.get('value')
+        if not code or code not in valid_codes:
+            continue
+        if value is None or value == '':
+            continue
+        if code in seen:
+            continue
+        seen.add(code)
+        out.append({
+            'code': code,
+            'value': value,
+            'field_name': f.get('field_name') or '',
+        })
+    return out
 
 
 def _apply_fills(record: dict, field_fills: list, fields: list) -> dict:
-    """把对话提取的字段值合并进记录数据并保存（含进度重算）。"""
+    """把对话提取的字段值合并进记录数据并保存（进度由前端计算后回写）。"""
     data = filing_service.get_existing_data(record)
-    valid_codes = {f.get('code') for f in (fields or [])}
-    for f in field_fills or []:
-        code = (f.get('code') or '').strip()
-        if code and code in valid_codes and f.get('value') not in (None, ''):
-            data[code] = f['value']
-    return _save_filling_data(record['id'], fields, data)
+    for f in _filter_fills(field_fills, fields):
+        data[f['code']] = f['value']
+    return _save_filling_data(record['id'], data)
 
 
 # ==================== 表单选择 / 记录 ====================
@@ -81,16 +111,17 @@ async def get_record(record_id: int, request: Request, user: dict = Depends(_req
 
 @router.put("/record/{record_id}")
 async def save_record(record_id: int, request: Request, user: dict = Depends(_require_apikey)):
-    """保存填报数据；不传 progress 时按信息项填写数量自动计算。"""
+    """保存填报数据；进度由前端计算后传入。"""
     body = await request.json()
     record = form_service.get_record(record_id)
     if not record:
         raise HTTPException(404, "填报记录不存在")
-    fields, _v, _s, _c = filing_service.build_form_context(record)
     data = body.get('data') or {}
     progress = body.get('progress')
-    rec = _save_filling_data(record_id, fields, data,
-                             progress if isinstance(progress, int) else None)
+    status = body.get('status')
+    rec = _save_filling_data(record_id, data,
+                             progress if isinstance(progress, int) else None,
+                             status or None)
     return {"code": 0, "data": rec, "message": f"填报进度已保存，当前进度 {rec.get('progress', 0)}%"}
 
 
@@ -131,7 +162,7 @@ async def get_filling_models(request: Request, user: dict = Depends(_require_api
 async def filling_chat_stream(request: Request, user: dict = Depends(_require_apikey)):
     """
     智能填报流式对话（SSE，支持模型选择与表单联动）。
-    Body: {record_id, question, model_id, session_id?, file_id?}
+    Body: {record_id, question, model_id, session_id?, file_id?, flow_id?}
     帧：
       data: {"type":"session","session_id":N}
       data: {"type":"delta","content":"增量文本","record_id":N}
@@ -145,11 +176,12 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
     model_id = body.get('model_id')
     file_id = body.get('file_id') or ''
     session_id = body.get('session_id')
+    flow_id = body.get('flow_id') or None
 
     if not question:
-        raise HTTPException(400, "question不能为空")
+        raise HTTPException(400, "question 不能为空")
     if not model_id:
-        raise HTTPException(400, "model_id不能为空")
+        raise HTTPException(400, "model_id 不能为空")
 
     record = form_service.get_record(record_id)
     if not record:
@@ -159,14 +191,33 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
     data = filing_service.get_existing_data(record)
     current_step = steps[current_idx].get('name', '') if 0 <= current_idx < len(steps) else ''
 
-    # 会话：沿用 session_id，否则惰性创建（首个问题后再创建，失败不阻断对话）
-    session = chat_service.get_session(session_id) if session_id else None
+    # 流程关联
+    flow = None
+    if flow_id:
+        flow = filing_flow_service.get_flow(int(flow_id))
+        if flow and flow.get('chat_session_id'):
+            session = chat_service.get_session(flow['chat_session_id'])
+        else:
+            session = None
+    else:
+        session = None
+
+    # 会话：沿用 session_id，否则惰性创建
     if not session:
-        sessions = chat_service.list_sessions(user['id'])
-        session = next((s for s in sessions if s.get('form_record_id') == record['id']), None)
+        if flow and flow.get('chat_session_id'):
+            session = chat_service.get_session(flow['chat_session_id'])
+        if not session:
+            sessions = chat_service.list_sessions(user['id'])
+            session = next((s for s in sessions if s.get('form_record_id') == record['id']), None)
         if not session:
             try:
-                session = chat_service.create_session(user['id'], 1, '填报助手对话', form_record_id=record['id'])
+                # 若流程关联 chat_session 优先用
+                if flow_id:
+                    sid = filing_flow_service.create_flow_chat_session(
+                        int(flow_id), user['id'], flow.get('name') if flow else '智能填报')
+                    session = chat_service.get_session(sid) if sid else None
+                if not session:
+                    session = chat_service.create_session(user['id'], 1, '填报助手对话', form_record_id=record['id'])
             except Exception as e:
                 logger.warning("创建填报会话失败: %s", e)
                 session = None
@@ -189,10 +240,17 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
             f for f in fields
             if (f.get('field_type') or f.get('type') or '') != 'step'
         ]
+        # 组装 tools 数据（用户资料 + 同模板历史填报）供模型引用
+        try:
+            tools_payload = filing_service.build_fill_tools_payload(user, record.get('template_id') or 0)
+        except Exception as e:
+            logger.warning("组装工具数据失败: %s", e)
+            tools_payload = {'user_profile': {}, 'history': []}
         prompt = filing_service.build_filling_user_prompt(
             question, history, file_name, file_text,
             current_step_fields, data,
-            step_name=current_step, steps=steps, current_idx=current_idx)
+            step_name=current_step, steps=steps, current_idx=current_idx,
+            tools_payload=tools_payload)
 
         try:
             model, llm = _build_model(model_id)
@@ -219,14 +277,19 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
         raw = ''.join(raw_parts).strip()
         parsed = filing_service.parse_filling_response(raw)
         final_record = record
+        # 仅保留属于当前表单字段的回填候选，避免下发不在表单中的编码
+        valid_field_fills = _filter_fills(parsed.get('field_fills') or [], fields)
         try:
-            _apply_fills(record, parsed['field_fills'], fields)
+            _apply_fills(record, valid_field_fills, fields)
             final_record = form_service.get_record(record['id'])
             if session:
                 chat_service.add_message(session['id'], 'assistant', parsed['answer'], '', {
-                    'field_fills': parsed['field_fills'],
+                    'field_fills': valid_field_fills,
                     'field_options': parsed.get('field_options', []),
                     'next_step': parsed.get('next_step', ''),
+                    'follow_up_options': parsed.get('follow_up_options', []),
+                    'progress': (final_record or {}).get('progress', 0),
+                    'flow_id': int(flow_id) if flow_id else None,
                 })
         except Exception as e:
             logger.warning("应用填报结果失败: %s", e)
@@ -234,8 +297,8 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
         yield _sse({
             "type": "done",
             "answer": parsed['answer'],
-            "next_action": parsed.get('next_action', ''),
-            "field_fills": parsed['field_fills'],
+            "follow_up_options": parsed.get('follow_up_options', []),
+            "field_fills": valid_field_fills,
             "field_options": parsed.get('field_options', []),
             "next_step": parsed.get('next_step', ''),
             "progress": (final_record or {}).get('progress', 0),
@@ -267,3 +330,198 @@ async def upload_file(request: Request, file: UploadFile = File(...), user: dict
 
     rel_path = os.path.relpath(filepath, database.PROJECT_ROOT)
     return {"code": 0, "data": {"file_id": rel_path, "filename": file.filename}, "message": "文件上传成功"}
+
+
+# ────────────────────────────────────────────────
+# 填报流程 (Filling Flow)
+# ────────────────────────────────────────────────
+
+def _user_id_of(user: dict) -> int:
+    try:
+        return int(user['id'])
+    except Exception:
+        return int(user.get('user_id') or user.get('uid') or 0) or 0
+
+
+def _is_admin(user: dict) -> bool:
+    u = user_service.get_user(_user_id_of(user))
+    return (u or {}).get('role', '') == 'admin'
+
+
+@router.get("/flows")
+async def list_flows(request: Request,
+                     name: str = '',
+                     status: str = '',
+                     user: dict = Depends(_require_apikey)):
+    """填报流程列表（带 表单名/版本号/进度/填写状态/创建人）"""
+    from services import user_service
+    flows = filing_flow_service.list_flows(
+        _user_id_of(user),
+        name=(name or '').strip() or None,
+        status=(status or '').strip() or None,
+    )
+    for f in flows:
+        try:
+            u = user_service.get_user(f['created_by'])
+            f['created_by_name'] = (u or {}).get('display_name') or (u or {}).get('username') or str(f['created_by'])
+        except Exception:
+            f['created_by_name'] = str(f['created_by'])
+        # 进度以前端计算并保存的流程进度为准
+        try:
+            rec = form_service.get_filling_record(f['created_by'], int(f['form_id']))
+            f['form_record_id'] = rec['id']
+        except Exception:
+            pass
+    return {"code": 0, "data": flows}
+
+
+@router.post("/flows")
+async def create_flow(request: Request, user: dict = Depends(_require_apikey)):
+    """创建填报流程 {name, description, form_id, form_version, form_version_id, form_name, model_id?}"""
+    body = await request.json()
+    name = (body.get('name') or '').strip()
+    form_id = body.get('form_id')
+    if not name or not form_id:
+        raise HTTPException(400, "name 和 form_id 不能为空")
+    uid = _user_id_of(user)
+    # 取表单信息快照
+    tpl = form_service.get_template(int(form_id))
+    version = (body.get('form_version') or '').strip()
+    version_id = body.get('form_version_id')
+    if not tpl:
+        raise HTTPException(404, f"表单 {form_id} 不存在")
+    # 用 version_id 反查 versions 表
+    if version_id:
+        try:
+            v = form_service.get_version(int(version_id))
+            if v:
+                version = v.get('version') or version
+                form_name = v.get('form_name') or v.get('template_name') or tpl.get('name') or ''
+            else:
+                form_name = tpl.get('name', '')
+        except Exception:
+            form_name = tpl.get('name', '')
+    else:
+        form_name = tpl.get('name', '')
+    flow = filing_flow_service.create_flow({
+        'name': name,
+        'description': body.get('description', ''),
+        'form_id': int(form_id),
+        'form_version': version,
+        'form_version_id': version_id,
+        'form_name': (body.get('form_name') or '').strip() or form_name,
+        'model_id': body.get('model_id'),
+        'user_id': uid,
+    })
+    # 关联 form_record
+    try:
+        rec = form_service.get_filling_record(uid, int(form_id))
+        flow.update({'form_record_id': rec.get('id'),
+                     'data': filing_service.get_existing_data(rec) or {}})
+    except Exception:
+        pass
+    return {"code": 0, "data": flow}
+
+
+@router.delete("/flows")
+async def delete_flows(request: Request, user: dict = Depends(_require_apikey)):
+    d = await request.json()
+    ids = d.get('ids') or []
+    if not isinstance(ids, list) or not ids:
+        raise HTTPException(400, "ids 不能为空")
+    deleted = filing_flow_service.delete_flows([int(i) for i in ids], _user_id_of(user))
+    return {"code": 0, "data": {"deleted": deleted}}
+
+
+@router.get("/flows/{flow_id}")
+async def get_flow(flow_id: int, request: Request, user: dict = Depends(_require_apikey)):
+    flow = filing_flow_service.get_flow(flow_id)
+    if not flow:
+        raise HTTPException(404, "填报流程不存在")
+    if flow.get('created_by') != _user_id_of(user):
+        raise HTTPException(403, "无权访问")
+    try:
+        rec = form_service.get_filling_record(_user_id_of(user), int(flow['form_id']))
+        flow['form_record_id'] = rec.get('id')
+        flow['form_record'] = rec
+    except Exception:
+        pass
+    return {"code": 0, "data": flow}
+
+
+@router.put("/flows/{flow_id}/save")
+async def save_flow(flow_id: int, request: Request, user: dict = Depends(_require_apikey)):
+    """保存：聊天对话 + 表单进度 + 表单数据
+    请求体: {data: {code:value}, progress?, status?, model_id?,
+            messages?: [{role, content, metadata}]}
+    """
+    body = await request.json()
+    flow = filing_flow_service.get_flow(flow_id)
+    if not flow:
+        raise HTTPException(404, "填报流程不存在")
+    if flow.get('created_by') != _user_id_of(user):
+        raise HTTPException(403, "无权保存")
+    uid = _user_id_of(user)
+    data = body.get('data') or flow.get('data') or {}
+    status = (body.get('status') or flow.get('status') or 'draft').strip()
+    model_id = body.get('model_id', flow.get('model_id'))
+    progress = body.get('progress')
+    # 1) 同步 form_record（进度由前端计算后传入，未传时沿用流程中已有进度）
+    rec = form_service.get_filling_record(uid, int(flow['form_id']))
+    if progress is None:
+        progress = flow.get('progress') or 0
+    progress = int(progress)
+    # progress==100 但状态未显式提交时，自动落到待提交
+    record_status = (status or 'filling')
+    if record_status != 'submitted' and progress >= 100:
+        record_status = 'pending'
+    form_service.save_record_data(rec['id'], data, progress, record_status)
+    # 2) 保存流程
+    filing_flow_service.update_flow_data(flow_id, {
+        'data': data,
+        'progress': int(progress),
+        'status': status,
+        'model_id': model_id,
+    })
+    # 3) 保存会话消息
+    sid = filing_flow_service.create_flow_chat_session(
+        flow_id, uid, flow.get('name') or '智能填报对话')
+    msgs = body.get('messages') or []
+    saved = 0
+    for m in msgs:
+        try:
+            filing_flow_service.save_chat_message(
+                flow_id,
+                (m.get('role') or 'user').strip()[:16],
+                m.get('content') or '',
+                m.get('metadata'),
+            )
+            saved += 1
+        except Exception:
+            pass
+    return {"code": 0, "data": {"flow_id": flow_id, "progress": int(progress),
+                                 "saved_messages": saved},
+            "message": "已保存"}
+
+
+@router.get("/flows/{flow_id}/messages")
+async def flow_messages(flow_id: int, request: Request, user: dict = Depends(_require_apikey)):
+    flow = filing_flow_service.get_flow(flow_id)
+    if not flow:
+        raise HTTPException(404, "填报流程不存在")
+    if flow.get('created_by') != _user_id_of(user):
+        raise HTTPException(403, "无权访问")
+    msgs = filing_flow_service.get_chat_messages(flow_id)
+    out = []
+    for m in msgs:
+        meta = m.get('metadata') or {}
+        out.append({
+            'role': m['role'],
+            'content': m['content'],
+            'filled': meta.get('filled'),
+            'progress': meta.get('progress'),
+            'fieldOptions': meta.get('field_options'),
+            'nextStep': meta.get('next_step'),
+            'nextAction': meta.get('next_action'),
+        })
+    return {"code": 0, "data": out}

@@ -1,0 +1,86 @@
+/* ═ 用户端首页 · 政府门户风格（由 gov.css 提供基础主题） ═ */
+
+.u-home-gov { padding-top: 18px; }
+
+/* 主体信息卡 */
+.u-enterprise-info {
+  background: #fffdf7;
+  border: 1px solid #e6d2a2;
+  border-left: 4px solid #c9a45c;
+  padding: 14px 18px 16px;
+  margin-bottom: 20px;
+}
+.u-enterprise-info-head {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding-bottom: 12px; margin-bottom: 12px;
+  border-bottom: 1px dashed #e6d2a2;
+}
+.u-enterprise-info-head h2 {
+  margin: 0; font-size: 18px; font-weight: 700; color: #7a5a12;
+}
+.u-enterprise-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 18px;
+}
+.u-enterprise-grid > div {
+  display: flex; flex-direction: column; gap: 4px; min-width: 0;
+}
+.u-enterprise-grid i {
+  font-style: normal; font-size: 11px; color: #999;
+}
+.u-enterprise-grid b {
+  font-size: 12px; color: #333; font-weight: 600;
+  word-break: break-all;
+}
+@media (max-width: 900px) { .u-enterprise-grid { grid-template-columns: repeat(2, 1fr); } }
+
+/* 顶部功能：3 个 */
+.u-feature-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px;
+  margin-bottom: 22px;
+}
+.u-feature-card {
+  position: relative; cursor: pointer;
+  background: #fff; border: 1px solid #e6d8b4; border-top: 3px solid #c9a45c;
+  padding: 16px 18px 14px;
+  transition: box-shadow .18s, transform .18s;
+}
+.u-feature-card:hover {
+  box-shadow: 0 8px 22px rgba(122, 90, 18, .13);
+  transform: translateY(-2px);
+}
+.u-feature-card-top {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 10px;
+}
+.u-feature-icon {
+  font-size: 30px; color: #a67c00; line-height: 1;
+  display: inline-flex;
+}
+.u-feature-card h3 {
+  margin: 0 0 6px; font-size: 15px; font-weight: 700; color: #3b2f13;
+}
+.u-feature-card p {
+  margin: 0 0 12px; font-size: 12px; line-height: 1.7; color: #666;
+  min-height: 40px;
+}
+.u-feature-go {
+  font-size: 12px; font-weight: 700; color: #a67c00;
+}
+.u-feature-go .anticon { margin-left: 4px; }
+@media (max-width: 760px) { .u-feature-grid { grid-template-columns: 1fr; } }
+
+.gov-shell .gov-table-wrap + .gov-section-title { margin-top: 22px; }
+
+/* 年度报告管理入口 */
+.u-report-entry {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; flex-wrap: wrap;
+  background: #fffdf7; border: 1px solid #e6d2a2;
+  padding: 14px 18px; color: #6b6252; font-size: 13px;
+}
+.u-report-entry .ant-btn-primary {
+  background: #b8860b; border-color: #b8860b;
+}
+.u-report-entry .ant-btn-primary:hover {
+  background: #c9a45c; border-color: #c9a45c;
+}

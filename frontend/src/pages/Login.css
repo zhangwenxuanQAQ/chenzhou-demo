@@ -76,6 +76,14 @@
 .login-form .ant-input-lg {
   height: 44px;
 }
+.login-form .ant-input-sm {
+  height: 32px;
+  font-size: 13px;
+}
+.login-form .ant-select-sm .ant-select-selector {
+  height: 32px;
+  font-size: 13px;
+}
 .login-btn {
   height: 44px !important;
   font-size: 15px !important;
@@ -83,6 +91,22 @@
   background: linear-gradient(135deg, #1677ff 0%, #0958d9 100%) !important;
   border-radius: 6px !important;
   margin-top: 8px;
+}
+.login-btn.ant-btn-sm {
+  height: 32px !important;
+  font-size: 13px !important;
+  letter-spacing: 4px;
+}
+.login-form-sm .ant-input-affix-wrapper,
+.login-form-sm .ant-input,
+.login-form-sm .ant-input-password,
+.login-form-sm .ant-select,
+.login-form-sm .ant-btn {
+  height: 32px;
+  font-size: 13px;
+}
+.login-form-sm .ant-btn {
+  letter-spacing: 4px;
 }
 
 .login-hint {

@@ -3,22 +3,29 @@ Form service - form items, templates, versions, records
 """
 import json
 import re
+import sqlite3
 from datetime import datetime
-from typing import Optional
+from typing import Optional, List
 
 from database import get_connection, write_lock, init_db
 
 
 # ==================== Form Items ====================
 
-def list_form_items(category: str = None) -> list:
-    """List all form items, optionally filtered by category."""
+def list_form_items(category: str = None, template_id: int = None) -> list:
+    """List form items, optionally filtered by category / template."""
     init_db()
     conn = get_connection()
+    where = []
+    params = []
+    if template_id is not None:
+        where.append("template_id = ?")
+        params.append(template_id)
     if category:
-        rows = conn.execute("SELECT * FROM form_items WHERE category = ? ORDER BY sort_order, id", (category,)).fetchall()
-    else:
-        rows = conn.execute("SELECT * FROM form_items ORDER BY sort_order, id").fetchall()
+        where.append("category = ?")
+        params.append(category)
+    where_sql = (" WHERE " + " AND ".join(where)) if where else ""
+    rows = conn.execute(f"SELECT * FROM form_items{where_sql} ORDER BY sort_order, id", params).fetchall()
     result = []
     for r in rows:
         d = dict(r)
@@ -52,14 +59,16 @@ def create_form_item(data: dict) -> dict:
     with write_lock():
         with conn:
             cur = conn.execute(
-                "INSERT INTO form_items (name, code, field_type, required, placeholder, default_value, options_json, category, verification, description, parent_id, is_active, sort_order, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)",
+                "INSERT INTO form_items (name, code, field_type, required, placeholder, default_value, options_json, category, verification, validation_rule, description, parent_id, template_id, is_active, sort_order, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)",
                 (data['name'], data['code'], data.get('field_type', 'text'),
                  1 if data.get('required') else 0, data.get('placeholder', ''),
                  data.get('default_value', ''),
                  options_json, data.get('category', '基础信息'),
-                 data.get('verification', ''), data.get('description', ''),
+                 data.get('verification', ''), data.get('validation_rule', ''),
+                 data.get('description', ''),
                  data.get('parent_id'),
+                 data.get('template_id'),
                  data.get('sort_order', 0), now, now)
             )
             item_id = cur.lastrowid
@@ -69,7 +78,7 @@ def create_form_item(data: dict) -> dict:
 def update_form_item(item_id: int, data: dict) -> Optional[dict]:
     """Update an existing form item."""
     conn = get_connection()
-    allowed = ['name', 'code', 'field_type', 'required', 'placeholder', 'default_value', 'category', 'verification', 'description', 'parent_id', 'is_active', 'sort_order']
+    allowed = ['name', 'code', 'field_type', 'required', 'placeholder', 'default_value', 'category', 'verification', 'validation_rule', 'description', 'parent_id', 'is_active', 'sort_order']
     if 'options' in data and isinstance(data['options'], list):
         data['options_json'] = json.dumps(data['options'], ensure_ascii=False)
         del data['options']
@@ -97,6 +106,96 @@ def delete_form_item(item_id: int) -> bool:
 
 
 # ==================== Form Templates ====================
+
+
+def _safe_delete_with_fk_cleanup(conn, table: str, where: str, args: list) -> None:
+    """按"先子后父"的拓扑顺序删除，并用 FK 关闭兜底绕开失效 FK。
+
+    根因：SQLite 删除父行时会扫描所有引用该表的 FK 子表。
+    子表的 ``REFERENCES`` 指向已被 DROP 的旧表（如 ``_bots_bak``、
+    ``_chat_sessions_bak``）时，即使 ``PRAGMA foreign_keys=OFF`` 也会
+    抛 ``no such table``。
+    做法：子表节点拓扑序（深→浅） → 逐层删子表 → 最后删父表；任一步失败再关 FK 重试。
+    """
+    # 1) 找出所有"引用本表的子表"
+    child_tables: List[str] = []
+    for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall():
+        name = row[0]
+        if not name or name.startswith('sqlite_'):
+            continue
+        try:
+            fks = conn.execute(f'PRAGMA foreign_key_list("{name}")').fetchall()
+        except sqlite3.OperationalError:
+            continue
+        if any(f[2] == table for f in fks):
+            child_tables.append(name)
+
+    # 2) 拓扑排序（深→浅）
+    order: List[str] = []
+    visited, temp = set(), set()
+
+    def _topo(t: str):
+        if t in visited or t in temp:
+            return
+        temp.add(t)
+        try:
+            fks = conn.execute(f'PRAGMA foreign_key_list("{t}")').fetchall()
+        except sqlite3.OperationalError:
+            fks = []
+        for f in fks:
+            parent = f[2]
+            if parent and not parent.startswith('sqlite_'):
+                _topo(parent)
+        temp.discard(t)
+        visited.add(t)
+        order.append(t)
+
+    for t in child_tables:
+        _topo(t)
+    order.reverse()  # 深→浅，子表先删
+
+    # 3) 逐层删除子表数据（失效 FK 兜底）
+    for t in order:
+        try:
+            cols = [c[1] for c in conn.execute(f'PRAGMA table_info("{t}")').fetchall()]
+            fks = conn.execute(f'PRAGMA foreign_key_list("{t}")').fetchall()
+        except sqlite3.OperationalError:
+            continue
+        ref_cols = [f[3] for f in fks if f[2] == table and f[3] in cols]
+        if not ref_cols:
+            continue
+        for col in ref_cols:
+            try:
+                conn.execute(
+                    f'DELETE FROM "{t}" WHERE "{col}" IN (SELECT id FROM "{table}" WHERE {where})',
+                    args
+                )
+            except sqlite3.OperationalError:
+                # 子表自身被其它失效 FK 污染（如 chat_sessions 自引用）→ 关 FK 重跑
+                try:
+                    conn.execute("PRAGMA foreign_keys=OFF")
+                    try:
+                        conn.execute(
+                            f'DELETE FROM "{t}" WHERE "{col}" IN (SELECT id FROM "{table}" WHERE {where})',
+                            args
+                        )
+                    finally:
+                        conn.execute("PRAGMA foreign_keys=ON")
+                except sqlite3.OperationalError:
+                    continue
+
+    # 4) 删父表自身（同样带 FK 关闭兜底）
+    try:
+        conn.execute(f'DELETE FROM "{table}" WHERE {where}', args)
+    except sqlite3.OperationalError:
+        try:
+            conn.execute("PRAGMA foreign_keys=OFF")
+            try:
+                conn.execute(f'DELETE FROM "{table}" WHERE {where}', args)
+            finally:
+                conn.execute("PRAGMA foreign_keys=ON")
+        except sqlite3.OperationalError:
+            pass
 
 def list_templates(entity_type: str = None) -> list:
     """List all form templates（含 current_version 字符串版本号）。"""
@@ -156,16 +255,24 @@ def get_template_versions(template_id: int) -> list:
     return result
 
 
-def get_version_by_template(template_id: int):
-    """Get the current (latest published) version of a template."""
-    conn = get_connection()
-    row = conn.execute(
-        "SELECT * FROM form_template_versions WHERE template_id = ? ORDER BY is_published DESC, id DESC LIMIT 1",
-        (template_id,)
-    ).fetchone()
-    if not row:
-        return None
-    v = dict(row)
+def _version_overlap_ratio(v: dict) -> float:
+    """fields 的 code 集合与 layout html 中 data-field 码的重合度（0~1）。"""
+    fields = v.get('fields') or []
+    html = ''
+    layout = v.get('layout')
+    if isinstance(layout, dict):
+        html = layout.get('html', '') or ''
+    if not html:
+        return 0.0
+    codes = {f.get('code') for f in fields if f.get('code')}
+    html_codes = set(re.findall(r'data-field="([^"]+)"', html))
+    if not codes or not html_codes:
+        return 0.0
+    return len(codes & html_codes) / max(len(codes), len(html_codes))
+
+
+def _load_version_fields(v: dict):
+    """解析 fields / layout / linkage（原地修改 dict 并返回）。"""
     try:
         v['fields'] = json.loads(v.get('fields_json', '[]') or '[]')
     except Exception:
@@ -179,6 +286,43 @@ def get_version_by_template(template_id: int):
     except Exception:
         v['linkage'] = []
     return v
+
+
+def get_version_by_template(template_id: int):
+    """Get the current (latest published) version of a template.
+
+    若同一模板存在多个 ``is_published=1`` 的残量版本（历史上发布逻辑未做互斥
+    清发），按 "fields 码与 layout html 中 data-field 码重合度" 排序取最优；
+    一枚重合度 >= 0.5 才会采用，否则退化为最新的已发布 version。
+    """
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT * FROM form_template_versions WHERE template_id = ? "
+        "ORDER BY is_published DESC, id DESC",
+        (template_id,)
+    ).fetchall()
+    if not rows:
+        return None
+
+    parsed = [_load_version_fields(dict(r)) for r in rows]
+    published = [v for v in parsed if v.get('is_published')]
+    if not published:
+        published = parsed  # 无 published 则取最新一条
+
+    if len(published) == 1:
+        return published[0]
+
+    # 多个 published：选 fields 与 html 重叠度最高的（重合 >= 0.5 才用），
+    # 否则退回最新 id（保持向后兼容）。
+    best, best_ratio = published[-1], -1.0
+    for v in published:
+        r = _version_overlap_ratio(v)
+        if r > best_ratio:
+            best, best_ratio = v, r
+    if best_ratio >= 0.5:
+        return best
+    # 重合度都不达标，保留最新已发布 version（id 最大）
+    return max(published, key=lambda x: x['id'])
 
 
 def create_template(data: dict) -> dict:
@@ -215,11 +359,45 @@ def update_template(template_id: int, data: dict) -> Optional[dict]:
 
 
 def delete_template(template_id: int) -> bool:
-    """Delete a form template."""
+    """Delete a form template and all its related data.
+
+    删除链路（按外键依赖顺序）：
+      chat_messages → chat_sessions → form_records → form_template_versions → form_templates
+    临时关闭 FK 约束绕过历史遗留的失效外键引用（如 _chat_sessions_bak）。
+    """
     conn = get_connection()
     with write_lock():
-        with conn:
-            conn.execute("DELETE FROM form_templates WHERE id = ?", (template_id,))
+        conn.execute("PRAGMA foreign_keys=OFF")
+        try:
+            with conn:
+                # 1) 查出本模板的所有填报记录 id
+                record_ids = [r[0] for r in conn.execute(
+                    "SELECT id FROM form_records WHERE template_id = ?", (template_id,)
+                ).fetchall()]
+
+                # 2) 删除引用这些记录的聊天数据（chat_messages → chat_sessions）
+                if record_ids:
+                    ph = ','.join('?' * len(record_ids))
+                    conn.execute(
+                        f"DELETE FROM chat_messages WHERE session_id IN "
+                        f"(SELECT id FROM chat_sessions WHERE form_record_id IN ({ph}))",
+                        record_ids
+                    )
+                    conn.execute(
+                        f"DELETE FROM chat_sessions WHERE form_record_id IN ({ph})",
+                        record_ids
+                    )
+
+                # 3) 删除填报记录
+                conn.execute("DELETE FROM form_records WHERE template_id = ?", (template_id,))
+
+                # 4) 删除模板版本
+                conn.execute("DELETE FROM form_template_versions WHERE template_id = ?", (template_id,))
+
+                # 5) 删除模板本身
+                conn.execute("DELETE FROM form_templates WHERE id = ?", (template_id,))
+        finally:
+            conn.execute("PRAGMA foreign_keys=ON")
     return True
 
 
@@ -622,7 +800,7 @@ def generate_layout_html(items: list, layout_pref: str = "") -> str:
 <html lang="zh-CN">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>企业年报填报</title></head>
-<body style="background:#f5f7fa;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;margin:0;padding:24px 0">
+<body style="background:#fff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;margin:0;padding:24px 0">
   <div style="max-width:800px;margin:0 auto;background:#fff;border-radius:12px;padding:32px;box-shadow:0 2px 12px rgba(0,0,0,0.06)">
     <div style="text-align:center;margin-bottom:32px">
       <div style="font-size:20px;font-weight:700;color:#1a1a2e;margin-bottom:4px">企业年度数据填报</div>
@@ -656,6 +834,23 @@ def build_rules_script(linkage: list = None) -> str:
     return f'''<script id="form-rules-script">
 (function(){{
   var RULES = {rules_json};
+  // 登录用户信息：由父页面注入 window.__FORM_USER__，子 iframe 通过 parent 读取。
+  // 支持以 USER. 开头的触发字段，例如 USER.companyTypeKey / USER.unified_credit_code。
+  function currentUser() {{
+    var u = {{}};
+    try {{ u = window.__FORM_USER__ || (window.parent && window.parent.__FORM_USER__) || {{}}; }} catch (e) {{}}
+    return u;
+  }}
+  function getUserValue(path) {{
+    var u = currentUser();
+    if (u.custom_fields && typeof u.custom_fields === 'string') {{
+      try {{ u = Object.assign({{}}, JSON.parse(u.custom_fields), u); }} catch (e) {{}}
+    }}
+    var parts = String(path || '').replace(/^USER\\./, '').split('.');
+    var v = u;
+    for (var i = 0; i < parts.length && v != null; i++) v = v[parts[i]];
+    return v == null ? '' : String(v);
+  }}
   function getFieldRow(code) {{
     return document.querySelector('[data-field-row="' + code + '"]');
   }}
@@ -695,19 +890,34 @@ def build_rules_script(linkage: list = None) -> str:
     first.dispatchEvent(new Event('input', {{ bubbles: true }}));
   }}
   function applyRules(triggerCode) {{
-    var current = getFieldValue(triggerCode);
+    // USER.* 触发项从登录用户信息取值，其余从表单字段取值
+    var current = triggerCode.indexOf('USER.') === 0
+      ? getUserValue(triggerCode) : getFieldValue(triggerCode);
     RULES.forEach(function(r) {{
       if (r.trigger_field !== triggerCode) return;
+      var tv = String(r.trigger_value == null ? '' : r.trigger_value);
+      var allowed = tv.split(',').map(function(s) {{ return s.trim(); }}).filter(Boolean);
+      // 多个触发值：任一命中即触发（用于企业类型分组适配）
+      var hit = allowed.length
+        ? allowed.indexOf(String(current)) >= 0
+        : String(current) !== '';
+      if (r.action === 'set_value') {{
+        if (!hit) return;
+        var val = String(r.value || '').replace(/\\$\\{{USER\\.([^}}]+)\\}}/g,
+          function(_, key) {{ return getUserValue('USER.' + key); }});
+        setFieldValue(r.target_field, val);
+        return;
+      }}
       var row = getFieldRow(r.target_field);
       if (!row) return;
-      var tv = String(r.trigger_value == null ? '' : r.trigger_value);
-      var hit = tv === '' ? current !== '' : String(current).split(',').indexOf(tv) >= 0;
-      if (r.action === 'show') {{
-        row.style.display = hit ? '' : 'none';
-      }} else if (r.action === 'hide') {{
-        row.style.display = hit ? 'none' : '';
-      }} else if (hit && r.action === 'set_value') {{
-        setFieldValue(r.target_field, r.value || '');
+      var hide = r.action === 'show' ? !hit : hit;
+      if (hide) {{
+        row.style.display = 'none';
+        row.setAttribute('data-hidden', '1');
+      }} else {{
+        row.removeAttribute('data-hidden');
+        // step-pane 的显示由步骤导航控制，规则只负责隐藏不适用的分组
+        if (!row.classList || !row.classList.contains('step-pane')) row.style.display = '';
       }}
     }});
   }}
@@ -867,11 +1077,7 @@ def _build_step_nav_script() -> str:
       var idx = parseInt(next.getAttribute('data-step-next'),10);
       var last = next.hasAttribute('data-last') && next.getAttribute('data-last') !== 'false';
       if (last) { submit(); return; }
-      var missing = validateVisible();
-      if (missing.length > 0) {
-        missing.forEach(function(m){ buildMessage(m.name, m.row); });
-        return;
-      }
+      // 下一步不校验必填，仅切换步骤
       showStep(idx + 1);
       return;
     }
@@ -885,23 +1091,18 @@ def _build_step_nav_script() -> str:
     if (tab) {
       var ti = parseInt(tab.getAttribute('data-step-tab'),10);
       if (ti > 1) {
-        var missed = validateVisible();
-        if (missed.length > 0) {
-          // 跳步前先校验当前步骤
-          var currentPane = document.querySelector('.step-pane:not([style*="display: none"])');
-          if (currentPane) {
-            var curIdx = parseInt(currentPane.getAttribute('data-step-idx')||'1', 10);
-            var curMissed = validateInPane(curIdx);
-            if (curMissed.length > 0) {
-              curMissed.forEach(function(m){ buildMessage(m.name, m.row); });
-              return;
-            }
-          }
-        }
+        // 跳步点击 Tab 不校验，直接显示
       }
       showStep(ti);
     }
   });
+
+  // ── 不自动跳步：必填校验只在「提交填报」时执行 ──
+  function maybeAutoNext(){
+  }
+
+  document.addEventListener('input', function(e){ maybeAutoNext(); });
+  document.addEventListener('change', function(e){ maybeAutoNext(); });
 
   function validateInPane(idx){
     var res = [];
@@ -983,10 +1184,22 @@ FORM_BRIDGE_SCRIPT = '''<script>
   setTimeout(function(){
     var DATA = {};
     try{ DATA = window.parent.__FORM_DATA__ || {}; }catch(e){}
+    var HIGHLIGHT = [];
+    try{ HIGHLIGHT = window.parent.__BACKFILL_CODES__ || []; }catch(e){}
     Object.keys(DATA).forEach(function(code){
       var el = document.querySelector('[data-field="'+code+'"]');
       if(el && DATA[code] !== '' && DATA[code] != null){ el.value = DATA[code]; }
     });
+    // 高亮：历史回填的字段集合
+    if (HIGHLIGHT && HIGHLIGHT.length) {
+      HIGHLIGHT.forEach(function(code){
+        var el = document.querySelector('[data-field="'+code+'"]');
+        if (el && el.classList) el.classList.add('form-fill-highlight');
+      });
+      var s = document.createElement('style');
+      s.textContent = '.form-fill-highlight{background:#fffbe6 !important; border-color:#faad14 !important; box-shadow:0 0 0 2px rgba(250,173,20,.25) !important;}';
+      (document.head || document.documentElement).appendChild(s);
+    }
   }, 0);
   // 外部联动填充（AI 自动填报）
   window.addEventListener('message', function(e){
@@ -1026,6 +1239,22 @@ FORM_BRIDGE_SCRIPT = '''<script>
       Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, targetValue);
       el.dispatchEvent(new Event('input', {bubbles:true}));
       el.dispatchEvent(new Event('change', {bubbles:true}));
+    }
+    if (d && d.type === 'form-highlight' && Array.isArray(d.codes)) {
+      // 高亮/取消高亮：clear 模式全清，否则只对 codes 中处理
+      if (d.clear) {
+        document.querySelectorAll('.form-fill-highlight').forEach(function(el){
+          if (el.classList) el.classList.remove('form-fill-highlight');
+        });
+      } else {
+        d.codes.forEach(function(code){
+          var el = document.querySelector('[data-field="'+code+'"]');
+          if (el && el.classList) el.classList.add('form-fill-highlight');
+        });
+        var s = document.createElement('style');
+        s.textContent = '.form-fill-highlight{background:#fffbe6 !important; border-color:#faad14 !important; box-shadow:0 0 0 2px rgba(250,173,20,.25) !important;}';
+        (document.head || document.documentElement).appendChild(s);
+      }
     }
   });
 })();
@@ -1123,14 +1352,16 @@ def generate_layout_from_items(items: list, title: str = "企业年度数据填�
         {desc_html}
       </div>'''
 
-    def _step_card(step_idx: int, step_name: str, body_html: str) -> str:
+    def _step_card(step_idx: int, step_name: str, body_html: str, step_code: str = '') -> str:
         # stepidx 从 1 起；默认第一步显示，其它 hidden。
         display = '' if step_idx == 1 else ' style="display:none"'
         is_last = step_idx == last_idx
         next_label = "提交填报" if is_last else "下一步"
         submit_attr = ' data-submit="true"' if is_last else ''
+        # 暴露 step 编码供 USER.* 规则按企业类型显示/隐藏整个分组
+        row_attr = f' data-field-row="{step_code}"' if step_code else ''
         return (
-            f'<div class="step-pane" data-step-idx="{step_idx}"{display}>'
+            f'<div class="step-pane" data-step-idx="{step_idx}"{row_attr}{display}>'
             '<div style="margin-bottom:24px;padding:16px;background:#f6f9ff;border-radius:8px">'
             + body_html +
             '<div style="display:flex;justify-content:space-between;margin-top:12px;align-items:center">'
@@ -1179,7 +1410,8 @@ def generate_layout_from_items(items: list, title: str = "企业年度数据填�
             step_count += 1
             body_items = step_children.get(it.get("id"), [])
             body = "".join(_field_html(x) for x in body_items) if body_items else ''
-            out.append(_step_card(step_count, it.get("name", ""), body))
+            out.append(_step_card(step_count, it.get("name", ""), body,
+                                  it.get("code", "")))
         else:
             if it.get("id") in rendered_ids:
                 if it.get("parent_id") in rendered_ids:
@@ -1204,7 +1436,7 @@ def generate_layout_from_items(items: list, title: str = "企业年度数据填�
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
   *{{ box-sizing: border-box; }}
-  body{{ background:#f5f7fa; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; margin:0; padding:24px 0; }}
+  body{{ background:#fff; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; margin:0; padding:24px 0; }}
   .layout-card {{ max-width:800px; margin:0 auto; background:#fff; border-radius:12px; padding:32px; box-shadow:0 2px 12px rgba(0,0,0,0.06); overflow-x:auto; }}
   .layout-card input, .layout-card select, .layout-card textarea {{ max-width:100%; }}
   input, select, textarea, button {{ font-family: inherit; }}
@@ -1266,19 +1498,24 @@ def get_record(record_id: int) -> Optional[dict]:
     return d
 
 
-def save_record_data(record_id: int, data: dict, progress: int = None) -> dict:
+def save_record_data(record_id: int, data: dict, progress: int = None,
+                     status: str = None) -> dict:
     """Save form form record data."""
     conn = get_connection()
     now = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     data_json = json.dumps(data, ensure_ascii=False)
+    updates = ["data_json = ?", "updated_at = ?"]
+    values = [data_json, now]
+    if progress is not None:
+        updates.append("progress = ?")
+        values.append(progress)
+    if status:
+        updates.append("status = ?")
+        values.append(status)
+    values.append(record_id)
     with write_lock():
         with conn:
-            if progress is not None:
-                conn.execute("UPDATE form_records SET data_json = ?, progress = ?, updated_at = ? WHERE id = ?",
-                             (data_json, progress, now, record_id))
-            else:
-                conn.execute("UPDATE form_records SET data_json = ?, updated_at = ? WHERE id = ?",
-                             (data_json, now, record_id))
+            conn.execute(f"UPDATE form_records SET {', '.join(updates)} WHERE id = ?", values)
     return get_record(record_id)
 
 

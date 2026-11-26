@@ -7,7 +7,11 @@ from typing import Optional
 
 from database import get_connection
 from file_parsers import read_file_text
-from constants import FILLING_AUTO_FILL_SYSTEM_PROMPT
+from constants import (
+    FILLING_AUTO_FILL_SYSTEM_PROMPT,
+    FILLING_TOOL_SYSTEM_PROMPT,
+    QA_REPORTS_SYSTEM_PROMPT,
+)
 from services.form_service import get_version_by_template
 
 
@@ -57,14 +61,6 @@ def collect_field_codes(fields: list, data: dict) -> set:
     return codes
 
 
-def calc_progress(fields: list, data: dict) -> int:
-    """按已填信息项数量计算填写进度百分比（step 占位行不计入）。"""
-    items = [f for f in (fields or [])
-             if (f.get('field_type') or f.get('type') or '') != 'step']
-    total = len(items) or 1
-    return min(100, int(len(collect_field_codes(items, data)) / total * 100))
-
-
 def get_existing_data(record: dict) -> dict:
     """返回记录中已填写的字段值（dict）。"""
     data = record.get('data', {}) if record else {}
@@ -77,7 +73,8 @@ def build_filling_user_prompt(question: str, history: list,
                               file_name: str = '', file_text: str = '',
                               fields: list = None, data: dict = None,
                               step_name: str = '', steps: list = None,
-                              current_idx: int = 0) -> str:
+                              current_idx: int = 0,
+                              tools_payload: dict = None) -> str:
     """组装自动填报的用户提示词（含表单字段、已有值、步骤与对话历史）。"""
     codes = collect_field_codes(fields or [], data or {})
     fields_desc = []
@@ -119,6 +116,24 @@ def build_filling_user_prompt(question: str, history: list,
     )
 
     parts = [system]
+    # 严格服务范围：只围绕当前报告填报提供帮助，拒绝无关问题
+    parts.append(
+        "【严格服务范围】你是当前这份年度报告的填报助手，只能回答与当前报告的信息项、"
+        "填报值、填报规则、进度和下一步操作相关的问题。"
+        "对于生活常识、闲聊、娱乐、其他无关业务或无法从当前表单信息项和已填数据判断的问题，"
+        "必须礼貌拒绝并引导用户回到当前报告填报，禁止编造表单中没有的信息项或数值。"
+        "推荐填写值时，只能引用本提示词提供的表单字段、用户信息、历史数据和上传文件内容，"
+        "并明确写出对应的信息项名称与建议值。"
+    )
+
+    # tools 提示词 + 服务端已组装的数据（供大模型直接引用）
+    if tools_payload:
+        from constants import FILLING_TOOL_SYSTEM_PROMPT
+        parts.append(FILLING_TOOL_SYSTEM_PROMPT)
+        parts.append(
+            "## 工具返回数据\n"
+            + json.dumps(tools_payload, ensure_ascii=False, separators=(',', ':'))
+        )
 
     if history:
         turns = []
@@ -156,14 +171,185 @@ def file_to_text(file_id: str) -> tuple:
         return os.path.basename(file_id), ''
 
 
+# ==================== 填报 tools 数据（user_profile / history_submissions）============
+def build_fill_tools_payload(user: dict, template_id: int, limit: int = 5) -> dict:
+    """组装「闲聊触发 tools」数据，返回：
+    ``{
+      user_profile:   {username, display_name, company_name, phone, ...},
+      history:        [{id, user, template_id, template_name, data, progress, status, updated_at}],
+    }``
+    历史填报取同模板 (template_id) 下 status != 'draft' 且 progress >= 1 的记录，
+    按 updated_at 倒序，最多 limit 条。
+    """
+    user_profile = {}
+    if isinstance(user, dict):
+        for k in ('username', 'display_name', 'company_name', 'phone', 'email',
+                  'unified_credit_code', 'registered_capital', 'established_date',
+                  'company_type', 'business_scope', 'business_address',
+                  'business_phone', 'legal_person'):
+            v = user.get(k)
+            if v not in (None, ''):
+                user_profile[k] = v
+
+    history: list = []
+    try:
+        is_admin = (user.get('role') or '').strip().lower() == 'admin' if isinstance(user, dict) else False
+        conn = get_connection()
+        if is_admin:
+            sql = ("SELECT fr.id, fr.user_id, fr.template_id, ft.name AS template_name, "
+                   "fr.data_json, fr.status, fr.progress, fr.updated_at, "
+                   "u.display_name, u.username "
+                   "FROM form_records fr "
+                   "LEFT JOIN form_templates ft ON ft.id = fr.template_id "
+                   "LEFT JOIN users u ON u.id = fr.user_id "
+                   "WHERE fr.template_id = ? AND COALESCE(fr.progress, 0) >= 1 "
+                   "ORDER BY fr.updated_at DESC LIMIT ?")
+            args = [int(template_id), int(limit)]
+        else:
+            sql = ("SELECT fr.id, fr.user_id, fr.template_id, ft.name AS template_name, "
+                   "fr.data_json, fr.status, fr.progress, fr.updated_at, "
+                   "u.display_name, u.username "
+                   "FROM form_records fr "
+                   "LEFT JOIN form_templates ft ON ft.id = fr.template_id "
+                   "LEFT JOIN users u ON u.id = fr.user_id "
+                   "WHERE fr.user_id = ? AND fr.template_id = ? AND COALESCE(fr.progress, 0) >= 1 "
+                   "ORDER BY fr.updated_at DESC LIMIT ?")
+            args = [int(user.get('id') or 0), int(template_id), int(limit)]
+        rows = conn.execute(sql, args).fetchall()
+        for r in rows:
+            d = dict(r)
+            try:
+                data = json.loads(d.pop('data_json') or '{}')
+            except Exception:
+                data = {}
+            d['data'] = data
+            dn = (d.get('display_name') or '').strip()
+            un = (d.get('username') or '').strip()
+            d['user'] = dn or un
+            d.pop('display_name', None)
+            d.pop('username', None)
+            history.append(d)
+    except Exception:
+        pass
+    return {'user_profile': user_profile, 'history': history}
+
+
+# ==================== 智能问答：全部报告上下文注入 ====================
+def build_qa_reports_system_prompt(user_id: int, user: dict = None,
+                                   focus_report_id: int = None) -> str:
+    """组装 hermes 的 system message：当前用户全部年报 + 表单信息项 + 已填值。
+
+    智能问答页可以询问任意一份报告；system message 中把所有报告按年度倒序
+    注入，并标记 focus_report_id（若前端选择了具体报告）。模型在用户给出
+    明确字段值时，按 QA_REPORTS_SYSTEM_PROMPT 约定输出 FIELD_FILLS_JSON。
+    """
+    from services import form_service as _form_service
+
+    reports = []
+    try:
+        conn = get_connection()
+        rows = conn.execute(
+            "SELECT id, name, year, status, progress, template_id, template_name, "
+            "template_version, record_id, created_at, updated_at "
+            "FROM annual_reports WHERE user_id = ? ORDER BY year DESC, id DESC",
+            (int(user_id),),
+        ).fetchall()
+    except Exception:
+        rows = []
+
+    for row in rows or []:
+        rep = dict(row)
+        record = None
+        if rep.get('record_id'):
+            try:
+                record = _form_service.get_record(int(rep['record_id']))
+            except Exception:
+                record = None
+        version = None
+        if record:
+            try:
+                version = get_version_by_template(record.get('template_id') or rep.get('template_id'))
+            except Exception:
+                version = None
+        fields = (version or {}).get('fields', []) or []
+        data = get_existing_data(record or {})
+
+        compact_fields = []
+        unfilled_required = []
+        for f in fields:
+            code = f.get('code')
+            if not code or (f.get('field_type') or f.get('type')) == 'step':
+                continue
+            value = data.get(code, '')
+            item = {
+                'code': code,
+                'name': f.get('name') or code,
+                'type': f.get('field_type') or f.get('type') or 'text',
+                'required': bool(f.get('required')),
+                'value': value,
+            }
+            opts = f.get('options') or []
+            if opts:
+                item['options'] = opts[:12]
+            compact_fields.append(item)
+            if item['required'] and (value is None or value == ''):
+                unfilled_required.append(item['name'])
+
+        reports.append({
+            'report_id': rep.get('id'),
+            'report_name': rep.get('name'),
+            'year': rep.get('year'),
+            'status': rep.get('status'),
+            'progress': rep.get('progress'),
+            'template_name': rep.get('template_name'),
+            'template_version': rep.get('template_version'),
+            'record_id': rep.get('record_id'),
+            'fields_count': len(compact_fields),
+            'unfilled_required': unfilled_required[:30],
+            'fields': compact_fields,
+        })
+
+    if focus_report_id:
+        try:
+            fid = int(focus_report_id)
+            reports.sort(key=lambda x: 0 if x.get('report_id') == fid else 1)
+        except Exception:
+            pass
+
+    profile = {}
+    if isinstance(user, dict):
+        for k in ('username', 'display_name', 'company_name', 'phone', 'email',
+                  'unified_credit_code', 'company_type', 'legal_person',
+                  'registered_capital', 'business_scope', 'business_address'):
+            v = user.get(k)
+            if v not in (None, ''):
+                profile[k] = v
+        custom = user.get('custom_fields')
+        if isinstance(custom, str):
+            try:
+                custom = json.loads(custom or '{}')
+            except Exception:
+                custom = {}
+        if isinstance(custom, dict):
+            profile.update({k: v for k, v in custom.items() if v not in (None, '')})
+
+    payload = {
+        'focus_report_id': int(focus_report_id) if focus_report_id else None,
+        'user_profile': profile,
+        'report_count': len(reports),
+        'reports': reports,
+    }
+    return QA_REPORTS_SYSTEM_PROMPT + json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
+
+
 # ==================== LLM 响应解析 ====================
 
 def parse_filling_response(raw: str) -> dict:
-    """解析 LLM 输出为 {answer, next_action, field_fills, field_options, next_step}。"""
+    """解析 LLM 输出为 {answer, follow_up_options, field_fills, field_options, next_step}。"""
     raw = (raw or '').strip()
     if not raw:
         return {'answer': '抱歉，这次没有生成有效回答，请再试一次。',
-                'next_action': '', 'field_fills': [], 'field_options': [], 'next_step': ''}
+                'follow_up_options': [], 'field_fills': [], 'field_options': [], 'next_step': ''}
 
     text = raw
     # 去掉 markdown 代码围栏
@@ -223,10 +409,22 @@ def parse_filling_response(raw: str) -> dict:
                         'options': out,
                     })
                 next_step = str(obj.get('next_step') or '').strip()
-                next_action = str(obj.get('next_action') or '').strip()
+                follow_ups = []
+                for item in (obj.get('follow_up_options') or []):
+                    if isinstance(item, str) and item.strip():
+                        follow_ups.append(item.strip())
+                    elif isinstance(item, dict):
+                        label = str(item.get('label') or item.get('text') or '').strip()
+                        if label:
+                            follow_ups.append(label)
+                # 兼容旧模型输出：仅有 next_action 时作为唯一候选项
+                if not follow_ups:
+                    legacy = str(obj.get('next_action') or '').strip()
+                    if legacy:
+                        follow_ups = [legacy]
                 return {
                     'answer': str(obj.get('answer') or '').strip(),
-                    'next_action': next_action,
+                    'follow_up_options': follow_ups[:4],
                     'field_fills': fills,
                     'field_options': options,
                     'next_step': next_step,
@@ -235,5 +433,5 @@ def parse_filling_response(raw: str) -> dict:
             pass
 
     # 解析失败降级：原文作为回答
-    return {'answer': raw, 'next_action': '',
+    return {'answer': raw, 'follow_up_options': [],
             'field_fills': [], 'field_options': [], 'next_step': ''}

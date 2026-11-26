@@ -1,48 +1,74 @@
-import React, { useState, useRef } from 'react'
+import React, { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { Menu, Dropdown, Avatar, Space, Badge } from 'antd'
+import { Menu, Dropdown, Avatar, Space } from 'antd'
 import {
   DashboardOutlined, FormOutlined, MessageOutlined,
   TableOutlined,
   RobotOutlined, SettingOutlined, UserOutlined,
-  LogoutOutlined, MenuOutlined
+  LogoutOutlined, MenuOutlined, SafetyOutlined
 } from '@ant-design/icons'
-import { useAuth, useTabContext, TAB_ITEMS } from '../context'
+import { useAuth, useTabContext } from '../context'
+import { apiClient } from '../services/api'
 import './Layout.css'
 
-const menuItems = [
-  {
-    key: '场景体验',
-    icon: <DashboardOutlined />,
-    type: 'group',
-    label: '场景体验',
-    children: [
-      { key: '/', icon: <DashboardOutlined />, label: '工作台' },
-      { key: '/filling', icon: <FormOutlined />, label: '智能填报' },
-      { key: '/qa', icon: <MessageOutlined />, label: '智能问答' },
-    ]
-  },
-  {
-    key: '管理配置',
-    icon: <MenuOutlined />,
-    type: 'group',
-    label: '管理配置',
-    children: [
-      { key: '/forms', icon: <TableOutlined />, label: '填报表单' },
-      { key: '/bots', icon: <RobotOutlined />, label: '机器人' },
-      { key: '/agents', icon: <RobotOutlined />, label: '智能体' },
-      { key: '/models', icon: <SettingOutlined />, label: '模型库' },
-      { key: '/users', icon: <UserOutlined />, label: '用户' },
-    ]
-  }
-]
+// 渲染图标表（按 key 取）
+const KEY_ICONS = {
+  '/': <DashboardOutlined />,
+  '/filling': <FormOutlined />,
+  '/qa': <MessageOutlined />,
+  '/forms': <TableOutlined />,
+  '/bots': <RobotOutlined />,
+  '/agents': <RobotOutlined />,
+  '/models': <SettingOutlined />,
+  '/users': <UserOutlined />,
+  '/roles': <SafetyOutlined />,
+  '/users/mine': <UserOutlined />,
+  '/users/records': <TableOutlined />,
+}
+
+const GROUP_ICONS = {
+  '场景体验': <DashboardOutlined />,
+  '系统配置': <MenuOutlined />,
+  '用户画像': <UserOutlined />,
+}
 
 export default function Layout({ children }) {
-  const { user, logout } = useAuth()
+  const { user, logout, menus } = useAuth()
   const { openTabs, activeKey, refreshKey, openTab, closeTab, closeAllTabs, closeOtherTabs, refreshTab } = useTabContext()
   const navigate = useNavigate()
   const location = useLocation()
   const [collapsed, setCollapsed] = useState(false)
+
+  // 首次挂载拉取远端菜单树（已按角色授权过滤）
+  const [remoteTree, setRemoteTree] = useState(null)
+  useEffect(() => {
+    let alive = true
+    apiClient.getMenuTree()
+      .then(res => { if (alive) setRemoteTree(res.data || []) })
+      .catch(() => { /* 静默降级：先用本地兜底 */ })
+    return () => { alive = false }
+  }, [user?.role])
+
+  let visibleMenuItems
+  if (Array.isArray(remoteTree) && remoteTree.length > 0) {
+    visibleMenuItems = remoteTree
+      .map((g) => ({
+        key: g.group,
+        icon: GROUP_ICONS[g.group] || <MenuOutlined />,
+        type: 'group',
+        label: g.label,
+        children: (g.children || []).map((c) => ({
+          key: c.key,
+          icon: KEY_ICONS[c.key] || <MenuOutlined />,
+          label: c.label,
+        })),
+      }))
+      .filter(g => g.children.length > 0)
+  } else {
+    // 兜底：admin 全量；user 精简菜单（与 context KEY_ROUTE_SET 一致）
+    visibleMenuItems = []
+  }
+
   const [ctxMenu, setCtxMenu] = useState(null)
 
   const handleMenuClick = ({ key }) => {
@@ -52,7 +78,7 @@ export default function Layout({ children }) {
 
   const handleLogout = () => {
     logout()
-    navigate('/login')
+    navigate('/system/login')
   }
 
   // Context menu for tabs
@@ -101,7 +127,7 @@ export default function Layout({ children }) {
             theme="dark"
             mode="inline"
             selectedKeys={[location.pathname]}
-            items={menuItems}
+            items={visibleMenuItems}
             onClick={handleMenuClick}
             style={{ background: 'transparent', borderRight: 0 }}
           />

@@ -59,8 +59,8 @@ def _call_llm(model_id: int, system_prompt: str, user_prompt: str) -> str:
 # ==================== Form Items ====================
 
 @router.get("/items")
-async def list_form_items(request: Request, category: str = None, user: dict = Depends(_require_user)):
-    items = form_service.list_form_items(category)
+async def list_form_items(request: Request, category: str = None, template_id: int = None, user: dict = Depends(_require_user)):
+    items = form_service.list_form_items(category, template_id)
     return {"code": 0, "data": items}
 
 
@@ -110,15 +110,17 @@ async def create_form_items_batch(request: Request, user: dict = Depends(_requir
     """
     body = await request.json()
     items = body.get('items', []) if isinstance(body, dict) else body
+    template_id = body.get('template_id') if isinstance(body, dict) else None
     if not isinstance(items, list):
         raise HTTPException(400, "请求体必须是 {'items': [...]} 或数组")
 
-    # 已存在的步骤条 code → id 映射（用于关联已有 step）
-    existing = form_service.list_form_items()
+    # 已存在的步骤条 / 信息项 code → id 映射（用于关联已有 step / 判断重复）
+    existing = form_service.list_form_items(None, template_id)
     code_to_id = {}
     for it in existing:
         if it.get('field_type') == 'step' and it.get('code'):
             code_to_id[it['code']] = it['id']
+    existing_codes = {it.get('code') for it in existing if it.get('code')}
 
     # 1) 建父：步骤条先创建
     created_steps = {}  # code → created dict
@@ -135,6 +137,7 @@ async def create_form_items_batch(request: Request, user: dict = Depends(_requir
                 it = dict(it)
                 it.pop('id', None)
                 it.pop('_precreated_id', None)
+                it['template_id'] = template_id
                 created_steps[code] = form_service.create_form_item(it)
     # 2) 建子：普通信息项，按 step_parent_code 挂到对应 step 下
     created_children = []
@@ -145,9 +148,13 @@ async def create_form_items_batch(request: Request, user: dict = Depends(_requir
             continue
         if it.get('field_type') == 'step':
             continue
+        # 已存在的非步骤信息项视为重复，跳过
+        if it.get('code') in existing_codes:
+            continue
         it = dict(it)
         it.pop('id', None)
         it.pop('_precreated_id', None)
+        it['template_id'] = template_id
         parent_code = it.pop('step_parent_code', None)
         node = created_steps.get(parent_code) if parent_code else None
         if node and node.get('id'):

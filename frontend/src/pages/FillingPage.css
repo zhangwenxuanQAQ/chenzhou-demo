@@ -44,6 +44,14 @@
   display: block;
 }
 
+/* 历史填报高亮（在 iframe 内动态注入的 <style> 已包含，这里作为兜底，父窗口无法跨沙箱） */
+.form-fill-highlight,
+iframe :global(.form-fill-highlight) {
+  background: #fffbe6 !important;
+  border-color: #faad14 !important;
+  box-shadow: 0 0 0 2px rgba(250, 173, 20, .25) !important;
+}
+
 .filling-header {
   display: flex;
   justify-content: space-between;
@@ -324,6 +332,146 @@
   font-size: 12px;
   color: #888;
   flex-shrink: 0;
+}
+
+/* 聊天功能按钮栏（使用已有数据 / 查看历史填报） */
+.chat-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #f0f0f0;
+  background: #fafafa;
+}
+.chat-toolbar .ant-btn {
+  background: #fff;
+  border: 1px solid #d9d9d9;
+  border-radius: 14px;
+  font-size: 12px;
+  height: 26px;
+  padding: 0 10px;
+  line-height: 24px;
+}
+.chat-toolbar .ant-btn:not(:disabled):hover {
+  border-color: #1677ff;
+  color: #1677ff;
+}
+
+/* 用户资料卡片（四象限） */
+.chat-user-card {
+  margin-top: 8px;
+  border: 1px solid #e6f4ff;
+  background: linear-gradient(180deg, #f0f8ff 0%, #ffffff 100%);
+  border-radius: 8px;
+  padding: 10px;
+}
+.chat-user-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.chat-card-cell {
+  border: 1px solid #e6f4ff;
+  background: #fff;
+  border-radius: 6px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.chat-card-cell-label {
+  font-size: 11px;
+  color: #8c8c8c;
+}
+.chat-card-cell-value {
+  font-size: 12px;
+  color: #262626;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 历史填报紧凑卡片列表 */
+.chat-history-list {
+  margin-top: 8px;
+  border: 1px solid #f0f0f0;
+  border-radius: 6px;
+  background: #fafafa;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.chat-history-row {
+  border: 1px solid #f0f0f0;
+  background: #fff;
+  border-radius: 6px;
+  padding: 8px;
+}
+.chat-history-row-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.chat-history-user {
+  color: #1677ff;
+  font-weight: 500;
+}
+.chat-history-tpl {
+  color: #595959;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-history-meta {
+  color: #8c8c8c;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.chat-history-meta em {
+  font-style: normal;
+}
+.chat-history-fields {
+  margin-top: 6px;
+  border-top: 1px dashed #f0f0f0;
+  padding-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.chat-history-field {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  min-width: 0;
+}
+.chat-history-field-key {
+  flex: 0 0 180px;
+  color: #8c8c8c;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-history-field-val {
+  flex: 1;
+  color: #262626;
+  word-break: break-all;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+}
+.chat-history-field-more {
+  font-size: 11px;
+  color: #bfbfbf;
 }
 
 /* 待发送文件 */

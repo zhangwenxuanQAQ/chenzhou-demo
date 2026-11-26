@@ -37,12 +37,14 @@ async def register(request: Request):
     display_name = body.get('display_name', '')
     phone = body.get('phone', '')
     email = body.get('email', '')
+    user_type = body.get('user_type', 'enterprise')
     if not username or not password:
         raise HTTPException(400, "用户名和密码不能为空")
     if len(password) < 6:
         raise HTTPException(400, "密码长度不能少于6位")
     try:
-        user = auth_service.register(username, password, display_name, phone, email)
+        user = auth_service.register(username, password, display_name, phone, email,
+                                     user_type=user_type)
         return {"code": 0, "data": user, "message": "注册成功"}
     except ValueError as e:
         raise HTTPException(400, str(e))
@@ -85,6 +87,11 @@ async def get_me(request: Request):
         raise HTTPException(401, "API Key无效或已过期")
     if user.get('password_hash'):
         del user['password_hash']
+    from services import role_service
+    try:
+        user['menu_keys'] = role_service.get_user_menu_keys(user.get('role'))
+    except Exception:
+        user['menu_keys'] = []
     return {"code": 0, "data": user}
 
 

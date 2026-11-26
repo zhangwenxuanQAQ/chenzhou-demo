@@ -26,9 +26,11 @@ def get_connection() -> sqlite3.Connection:
     """Get a thread-local SQLite connection."""
     conn = getattr(_thread_local, 'conn', None)
     if conn is None:
-        conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+        conn = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=30)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA busy_timeout=30000")
+        conn.execute("PRAGMA synchronous=NORMAL")
         conn.execute("PRAGMA foreign_keys=ON")
         _thread_local.conn = conn
     return conn
@@ -54,8 +56,50 @@ def init_db():
     _db_initialized = True
 
 
+# 内置角色（值即 roles.name，也是 users.role 合法值）-- 只保留这两个内置角色
+SYSTEM_ROLE_ADMIN = ('admin', '超级管理员')
+SYSTEM_ROLE_USER = ('user', '普通用户')
+DEFAULT_USER_MENU_KEYS = frozenset({'/', '/qa', '/users/mine', '/users/records'})
+
+
+def _seed_default_roles(conn: sqlite3.Connection):
+    """幂等地初始化 roles / role_menus，并把旧角色收敛成 'user'。"""
+    existing = conn.execute("SELECT name FROM roles").fetchall()
+    existing_names = {r['name'] for r in existing}
+    rows_to_insert = []
+    for name, label in (SYSTEM_ROLE_ADMIN, SYSTEM_ROLE_USER):
+        if name not in existing_names:
+            rows_to_insert.append((name, label))
+    if rows_to_insert:
+        conn.executemany(
+            "INSERT INTO roles (name, description, is_system) VALUES (?, ?, 1)",
+            rows_to_insert
+        )
+    # 用户角色默认菜单：admin 隐式全部，不写 role_menus
+    cur_user_role = conn.execute(
+        "SELECT id FROM roles WHERE name = ?", (SYSTEM_ROLE_USER[0],)
+    ).fetchone()
+    if cur_user_role:
+        user_role_id = cur_user_role['id']
+        already = conn.execute(
+            "SELECT COUNT(*) AS c FROM role_menus WHERE role_id = ?", (user_role_id,)
+        ).fetchone()['c']
+        if already == 0:
+            conn.executemany(
+                "INSERT OR IGNORE INTO role_menus (role_id, menu_key) VALUES (?, ?)",
+                [(user_role_id, key) for key in DEFAULT_USER_MENU_KEYS]
+            )
+    # 收敛旧角色：除 admin / user 外全部置 user
+    conn.execute(
+        "UPDATE users SET role = 'user' WHERE role NOT IN ('admin', 'user')"
+    )
+
+
 def _migrate(conn: sqlite3.Connection):
     """轻量级 schema 迁移：补全缺失的表/列"""
+    # 提前工作区 schemas defined inside _ensure_extra_tables
+    _ensure_extra_tables(conn)
+    _seed_default_roles(conn)
     cols = {r[1] for r in conn.execute("PRAGMA table_info(agents)").fetchall()}
     if 'agent_name' not in cols:
         conn.execute("ALTER TABLE agents ADD COLUMN agent_name TEXT")
@@ -105,13 +149,27 @@ def _migrate(conn: sqlite3.Connection):
             ON agent_config_history (agent_name, id DESC)
     """)
 
-    # form_items 扩展：默认值 + 父项（步骤条包含的信息项）
+    # form_items 扩展：默认值 + 父项（步骤条包含的信息项）+ 模板归属
     ficols = {r[1] for r in conn.execute("PRAGMA table_info(form_items)").fetchall()}
     if ficols:
         if 'default_value' not in ficols:
             conn.execute("ALTER TABLE form_items ADD COLUMN default_value TEXT DEFAULT ''")
         if 'parent_id' not in ficols:
             conn.execute("ALTER TABLE form_items ADD COLUMN parent_id INTEGER DEFAULT NULL")
+        if 'template_id' not in ficols:
+            conn.execute("ALTER TABLE form_items ADD COLUMN template_id INTEGER DEFAULT NULL")
+            # 存量信息项全部挂到第一个表单
+            first_tmpl = conn.execute("SELECT MIN(id) FROM form_templates").fetchone()
+            if first_tmpl and first_tmpl[0]:
+                conn.execute("UPDATE form_items SET template_id = ? WHERE template_id IS NULL",
+                             (first_tmpl[0],))
+        if 'validation_rule' not in ficols:
+            conn.execute("ALTER TABLE form_items ADD COLUMN validation_rule TEXT DEFAULT ''")
+
+    # annual_reports 扩展：关联智能填报表记录（供报告助手聊天使用）
+    arcols = {r[1] for r in conn.execute("PRAGMA table_info(annual_reports)").fetchall()}
+    if arcols and 'record_id' not in arcols:
+        conn.execute("ALTER TABLE annual_reports ADD COLUMN record_id INTEGER DEFAULT NULL")
 
     # bots 扩展：补充描述和欢迎语
     bcols = {r[1] for r in conn.execute("PRAGMA table_info(bots)").fetchall()}
@@ -163,11 +221,93 @@ def _migrate(conn: sqlite3.Connection):
             conn.execute("DROP TABLE _bots_bak")
 
     _fix_chat_sessions_fk_to_bots(conn)
+    _fix_chat_messages_fk(conn)
 
     # chat_sessions 旧库补列：metadata_json（chat_service 会读写该字段，缺列会导致 save_session_bindings 抛错被吞）
     cscols = {r[1] for r in conn.execute("PRAGMA table_info(chat_sessions)").fetchall()}
     if cscols and 'metadata_json' not in cscols:
         conn.execute("ALTER TABLE chat_sessions ADD COLUMN metadata_json TEXT DEFAULT '{}'")
+
+    # users 表补列：user_type / 个人扩展 / 企业扩展
+    ucols = {r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+    if ucols:
+        if 'user_type' not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN user_type TEXT NOT NULL DEFAULT 'enterprise'")
+        user_extra_cols = [
+            'gender', 'company_name', 'address', 'id_card_no', 'occupation',
+            'unified_credit_code', 'legal_person', 'registered_capital',
+            'company_type', 'business_scope', 'established_date',
+            'business_phone', 'business_address',
+        ]
+        for col in user_extra_cols:
+            if col not in ucols:
+                conn.execute(f"ALTER TABLE users ADD COLUMN {col} TEXT DEFAULT ''")
+        # 自定义字段（JSON 文本，前端动态读写）
+        if 'custom_fields' not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN custom_fields TEXT DEFAULT '{}'")
+
+    # 一次性迁移：清理历史 form_items 重复项（PRAGMA user_version=1 标记完成）
+    _transition_clean_form_items(conn)
+
+
+def _ensure_extra_tables(conn: sqlite3.Connection):
+    """幂等地建周边表（避免依赖 SCHEMA 重写）+ 旧角色一次性收敛。"""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS roles (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            name          TEXT NOT NULL UNIQUE,
+            description   TEXT DEFAULT '',
+            is_system     INTEGER DEFAULT 0,
+            created_at    TEXT DEFAULT (datetime('now','localtime'))
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS role_menus (
+            role_id       INTEGER NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+            menu_key      TEXT NOT NULL,
+            PRIMARY KEY (role_id, menu_key)
+        )
+    """)
+
+
+def _transition_clean_form_items(conn: sqlite3.Connection):
+    """老版本代码在「空库」判断里漏掉了 5 部门表单，导致 _make_legacy_form_items 按
+    部门表单 category 生成 153 条 name 形如「年度报告-{部门}-1..N」的重复假信息项。
+    另有 7 组 unique code 之外的重名项。本迁移：
+      1. 删除 category='年度报告' AND name LIKE '年度报告-%' 的记录
+      2. 按 (name, field_type, code) 归一化去重，每个组合保留 sort_order 最小的一条
+    通过 PRAGMA user_version=1 标记，幂等只跑一次。"""
+    ver = conn.execute("PRAGMA user_version").fetchone()[0]
+    if ver >= 1:
+        return
+    # 1. 删除假生成的 153 条
+    r = conn.execute(
+        "DELETE FROM form_items WHERE category = '年度报告' AND (name LIKE '年度报告-%') AND code NOT IN ("
+        "SELECT DISTINCT code FROM form_items WHERE category != '年度报告' OR name NOT LIKE '年度报告-%'"
+        ")"
+    )
+    removed_legacy = r.rowcount
+    # 2. 重名 (name, field_type, category) 保留 sort_order 最小
+    rows = conn.execute(
+        "SELECT id, name, field_type, category, code, sort_order FROM form_items ORDER BY id, sort_order"
+    ).fetchall()
+    seen = {}
+    dupes = 0
+    for r in rows:
+        key = (r['name'].strip(), r['field_type'], r['category'])
+        if key not in seen:
+            seen[key] = r
+        elif r['code'] != seen[key]['code']:
+            # 同 (name,field_type,category) 不同 code 是合法重复项（如 资产总额/本年 vs 上年），保留
+            seen[key] = None  # 标记该 key 不要再去重
+        else:
+            conn.execute("DELETE FROM form_items WHERE id = ?", (r['id'],))
+            dupes += 1
+    conn.commit()
+    if removed_legacy or dupes:
+        print(f"[migrate] 清理 form_items 重复: 假生成 {removed_legacy} 条, 重名 {dupes} 条")
+    conn.execute("PRAGMA user_version = 1")
+    conn.commit()
 
 
 def _fix_chat_sessions_fk_to_bots(conn: sqlite3.Connection):
@@ -206,6 +346,36 @@ def _fix_chat_sessions_fk_to_bots(conn: sqlite3.Connection):
     conn.execute("DROP TABLE _chat_sessions_bak")
 
 
+def _fix_chat_messages_fk(conn: sqlite3.Connection):
+    """chat_messages.session_id 的 FK 在 chat_sessions 重建后被持久化为
+    REFERENCES "_chat_sessions_bak"(id)，该表已 drop，导致 FK 校验报错。
+    幂等地重建 chat_messages 表，把外键指回 chat_sessions。"""
+    sql_row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='chat_messages'"
+    ).fetchone()
+    if not sql_row:
+        return
+    ddl = (sql_row[0] or '').lower()
+    if '_chat_sessions_bak' not in ddl:
+        return
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(chat_messages)").fetchall()]
+    col_list = ', '.join(cols)
+    conn.execute("ALTER TABLE chat_messages RENAME TO _chat_messages_bak")
+    conn.execute("""
+        CREATE TABLE chat_messages (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_id      INTEGER NOT NULL REFERENCES chat_sessions(id) ON DELETE CASCADE,
+            role            TEXT NOT NULL,
+            content         TEXT DEFAULT '',
+            file_id         TEXT DEFAULT '',
+            metadata_json   TEXT DEFAULT '{}',
+            created_at      TEXT DEFAULT (datetime('now','localtime'))
+        )
+    """)
+    conn.execute(f"INSERT INTO chat_messages ({col_list}) SELECT {col_list} FROM _chat_messages_bak")
+    conn.execute("DROP TABLE _chat_messages_bak")
+
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -217,6 +387,23 @@ CREATE TABLE IF NOT EXISTS users (
     phone           TEXT DEFAULT '',
     email           TEXT DEFAULT '',
     status          TEXT DEFAULT 'active',
+    user_type       TEXT NOT NULL DEFAULT 'enterprise',  -- enterprise | personal
+    -- 个人账号扩展
+    gender          TEXT DEFAULT '',            -- 男 / 女 / 保密
+    company_name    TEXT DEFAULT '',            -- 所属企业 / 工作单位
+    address         TEXT DEFAULT '',            -- 联系地址
+    id_card_no      TEXT DEFAULT '',            -- 身份证号（个人）
+    occupation      TEXT DEFAULT '',            -- 职业
+    -- 企业账号扩展
+    unified_credit_code TEXT DEFAULT '',        -- 统一社会信用代码
+    legal_person    TEXT DEFAULT '',            -- 法定代表人
+    registered_capital TEXT DEFAULT '',         -- 注册资本
+    company_type    TEXT DEFAULT '',            -- 企业类型
+    business_scope  TEXT DEFAULT '',            -- 经营范围
+    established_date TEXT DEFAULT '',           -- 成立日期
+    business_phone  TEXT DEFAULT '',            -- 企业联系电话
+    business_address TEXT DEFAULT '',           -- 企业注册地址
+    custom_fields   TEXT DEFAULT '{}',           -- 自定义字段（JSON 对象）
     created_at      TEXT DEFAULT (datetime('now','localtime')),
     updated_at      TEXT DEFAULT (datetime('now','localtime')),
     last_login      TEXT
@@ -284,7 +471,7 @@ CREATE TABLE IF NOT EXISTS bots (
 CREATE TABLE IF NOT EXISTS form_items (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     name            TEXT NOT NULL,
-    code            TEXT NOT NULL UNIQUE,
+    code            TEXT NOT NULL,
     field_type      TEXT DEFAULT 'text',
     required        INTEGER DEFAULT 0,
     placeholder     TEXT DEFAULT '',
@@ -292,8 +479,10 @@ CREATE TABLE IF NOT EXISTS form_items (
     options_json    TEXT DEFAULT '[]',
     category        TEXT DEFAULT '基础信息',
     verification    TEXT DEFAULT '',
+    validation_rule TEXT DEFAULT '',
     description     TEXT DEFAULT '',
     parent_id       INTEGER DEFAULT NULL,
+    template_id     INTEGER DEFAULT NULL,
     is_active       INTEGER DEFAULT 1,
     sort_order      INTEGER DEFAULT 0,
     created_at      TEXT DEFAULT (datetime('now','localtime')),
@@ -385,4 +574,47 @@ CREATE TABLE IF NOT EXISTS agent_config_history (
 
 CREATE INDEX IF NOT EXISTS idx_agent_config_history_agent
     ON agent_config_history (agent_name, id DESC);
+
+CREATE TABLE IF NOT EXISTS filling_flows (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    name            TEXT NOT NULL,
+    description     TEXT DEFAULT '',
+    form_id         INTEGER NOT NULL,           -- form_templates.id
+    form_version    TEXT DEFAULT '',             -- 快照: 版本字符串（如 v1.0）
+    form_name       TEXT DEFAULT '',             -- 快照: 表单名称（避免删表失效）
+    form_version_id INTEGER DEFAULT NULL,         -- form_template_versions.id
+    status          TEXT DEFAULT 'draft',        -- draft/submit/archive
+    progress        INTEGER DEFAULT 0,           -- 0-100
+    data_json       TEXT DEFAULT '{}',           -- 表单填写数据 {code: value}
+    model_id        INTEGER DEFAULT NULL,          -- 当前关联模型
+    chat_session_id INTEGER DEFAULT NULL,         -- 关联 chat_sessions.id
+    created_by      INTEGER NOT NULL,
+    created_at      TEXT DEFAULT (datetime('now','localtime')),
+    updated_at      TEXT DEFAULT (datetime('now','localtime'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_filling_flows_user
+    ON filling_flows (created_by, updated_at DESC);
+
+-- 对外演示门户：用户创建的年度报告（同一表单 + 年度只能创建一次）
+CREATE TABLE IF NOT EXISTS annual_reports (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER NOT NULL,
+    username        TEXT DEFAULT '',
+    template_id     INTEGER NOT NULL,
+    template_name   TEXT NOT NULL,
+    template_version TEXT DEFAULT '',
+    year            INTEGER NOT NULL,
+    name            TEXT NOT NULL,
+    status          TEXT DEFAULT 'draft',        -- draft/filling/pending/published
+    progress        INTEGER DEFAULT 0,
+    created_by      TEXT DEFAULT '',
+    record_id       INTEGER DEFAULT NULL,
+    created_at      TEXT DEFAULT (datetime('now','localtime')),
+    updated_at      TEXT DEFAULT (datetime('now','localtime')),
+    UNIQUE(user_id, template_id, year)
+);
+
+CREATE INDEX IF NOT EXISTS idx_annual_reports_user
+    ON annual_reports (user_id, updated_at DESC);
 """

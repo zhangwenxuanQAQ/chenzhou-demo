@@ -1,0 +1,85 @@
+/* 年度报告主页（政府门户风格） */
+.annual-report-list { padding-top: 14px; }
+
+.ar-back {
+  margin-bottom: 12px;
+  border-color: #d8c391;
+  color: #7a5a12;
+}
+.ar-back:hover {
+  border-color: #b8860b;
+  color: #b8860b;
+}
+
+.ar-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 20px; flex-wrap: wrap;
+  padding: 6px 0 16px;
+  border-bottom: 1px dashed #e6d2a2;
+  margin-bottom: 16px;
+}
+.ar-head h2 {
+  margin: 0 0 6px; font-size: 20px; font-weight: 700;
+  color: #6b4b12; letter-spacing: 1px;
+}
+.ar-head p {
+  margin: 0; font-size: 12px; color: #8a7d64;
+}
+.ar-create-btn {
+  background: #b8860b !important;
+  border-color: #b8860b !important;
+  border-radius: 2px !important;
+}
+.ar-create-btn:hover {
+  background: #c9a45c !important;
+  border-color: #c9a45c !important;
+}
+
+.ar-filter-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 12px 0 14px;
+}
+.ar-filter-bar .ant-btn {
+  border-color: #d8c391; color: #7a5a12;
+}
+.ar-filter-bar .ant-select-selector {
+  border-color: #d8c391 !important;
+}
+
+.ar-empty { padding: 48px 0 !important; color: #9a8a68; }
+
+.annual-report-list .ant-table-thead > tr > th {
+  background: #f3e6c6 !important;
+  color: #5c4310 !important;
+  font-weight: 700;
+  border-bottom: 1px solid #d9c288 !important;
+}
+.annual-report-list .ant-table-tbody > tr:hover > td {
+  background: #fdf9ef !important;
+}
+.annual-report-list .ant-pagination-item-active {
+  border-color: #b8860b;
+}
+.annual-report-list .ant-pagination-item-active a {
+  color: #b8860b;
+}
+
+.ar-create-modal .ant-modal-title {
+  font-size: 17px; font-weight: 700; color: #6b4b12;
+}
+.ar-create-modal .ant-modal-header {
+  border-top: 3px solid #c9a45c;
+}
+.ar-create-modal .ant-btn-primary {
+  background: #b8860b; border-color: #b8860b;
+}
+.ar-create-modal .ant-btn-primary:hover {
+  background: #c9a45c; border-color: #c9a45c;
+}
+.ar-create-modal .ant-form-item-label label {
+  font-weight: 600; color: #4a4030;
+}
+.ar-create-tip {
+  background: #fbf6e9; border-left: 3px solid #c9a45c;
+  padding: 8px 12px; font-size: 12px; color: #8a7d64; line-height: 1.7;
+}

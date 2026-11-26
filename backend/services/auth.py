@@ -71,21 +71,29 @@ def generate_api_key() -> str:
 
 def get_user_by_api_key(api_key: str):
     """Look up a user by their API key."""
-    conn = get_connection()
-    row = conn.execute(
-        "SELECT * FROM users WHERE api_key = ? AND status = 'active'", (api_key,)
-    ).fetchone()
-    if row:
-        result = dict(row)
-        # Update last_used_at
-        with write_lock():
-            conn.execute(
-                "UPDATE api_keys SET last_used_at = ? WHERE api_key = ?",
-                (datetime.now().strftime('%Y-%m-%d %H:%M:%S'), api_key)
-            )
-            conn.commit()
-        return result
-    return None
+    try:
+        conn = get_connection()
+        row = conn.execute(
+            "SELECT * FROM users WHERE api_key = ? AND status = 'active'", (api_key,)
+        ).fetchone()
+        if row:
+            result = dict(row)
+            # Update last_used_at (best-effort: do not fail if api_keys row missing)
+            try:
+                with write_lock():
+                    conn.execute(
+                        "UPDATE api_keys SET last_used_at = ? WHERE api_key = ?",
+                        (datetime.now().strftime('%Y-%m-%d %H:%M:%S'), api_key)
+                    )
+                    conn.commit()
+            except Exception:
+                pass
+            return result
+        return None
+    except Exception as e:
+        import logging
+        logging.warning(f"get_user_by_api_key failed: {e}")
+        return None
 
 
 def require_apikey(request, roles: tuple = None) -> dict:
@@ -138,20 +146,30 @@ def login(username: str, password: str):
     user = dict(row)
     if not verify_password(password, user['password_hash']):
         return None
-    # Update last_login
-    with write_lock():
-        conn.execute(
-            "UPDATE users SET last_login = ? WHERE id = ?",
-            (datetime.now().strftime('%Y-%m-%d %H:%M:%S'), user['id'])
-        )
-        conn.commit()
+    # Update last_login (best-effort)
+    try:
+        with write_lock():
+            conn.execute(
+                "UPDATE users SET last_login = ? WHERE id = ?",
+                (datetime.now().strftime('%Y-%m-%d %H:%M:%S'), user['id'])
+            )
+            conn.commit()
+    except Exception:
+        pass
     # Return without password hash
-    del user['password_hash']
+    if 'password_hash' in user:
+        del user['password_hash']
+    # 菜单可见性 key 一并返回，前端无需额外请求
+    from services import role_service
+    try:
+        user['menu_keys'] = role_service.get_user_menu_keys(user.get('role'))
+    except Exception:
+        user['menu_keys'] = []
     return user
 
 
 def register(username: str, password: str, display_name: str = '',
-             phone: str = '', email: str = '') -> dict:
+             phone: str = '', email: str = '', user_type: str = 'enterprise') -> dict:
     """Register a new user."""
     init_db()
     conn = get_connection()
@@ -163,13 +181,14 @@ def register(username: str, password: str, display_name: str = '',
     api_key = generate_api_key()
     password_hash = hash_password(password)
     now = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    user_type = user_type if user_type in ('enterprise', 'personal') else 'enterprise'
 
     with write_lock():
         with conn:
             cur = conn.execute(
-                "INSERT INTO users (username, password_hash, display_name, role, api_key, phone, email, status, created_at, updated_at) "
-                "VALUES (?, ?, ?, 'user', ?, ?, ?, 'active', ?, ?)",
-                (username, password_hash, display_name, api_key, phone, email, now, now)
+                "INSERT INTO users (username, password_hash, display_name, role, api_key, phone, email, status, user_type, created_at, updated_at) "
+                "VALUES (?, ?, ?, 'user', ?, ?, ?, 'active', ?, ?, ?)",
+                (username, password_hash, display_name, api_key, phone, email, user_type, now, now)
             )
             user_id = cur.lastrowid
             conn.execute(
@@ -184,8 +203,14 @@ def register(username: str, password: str, display_name: str = '',
         'role': 'user',
         'api_key': api_key,
         'phone': phone,
-        'email': email
+        'email': email,
+        'user_type': user_type
     }
+    from services import role_service
+    try:
+        user['menu_keys'] = role_service.get_user_menu_keys('user')
+    except Exception:
+        user['menu_keys'] = []
     return user
 
 

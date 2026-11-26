@@ -14,7 +14,6 @@ def _row_to_session(r) -> dict:
         d['metadata'] = json.loads(d.get('metadata_json', '{}') or '{}')
     except Exception:
         d['metadata'] = {}
-    # 兼容前端 bindings 字段
     d['bindings'] = d['metadata'].get('bindings', {}) if isinstance(d['metadata'], dict) else {}
     return d
 
@@ -25,23 +24,56 @@ def list_sessions(user_id: int, bot_id: int = None) -> list:
     conn = get_connection()
     if bot_id:
         rows = conn.execute(
-            "SELECT cs.*, b.name as bot_name FROM chat_sessions cs JOIN bots b ON cs.bot_id = b.id WHERE cs.user_id = ? AND cs.bot_id = ? ORDER BY cs.last_message_at DESC",
+            "SELECT cs.*, b.name as bot_name FROM chat_sessions cs "
+            "LEFT JOIN bots b ON cs.bot_id = b.id "
+            "WHERE cs.user_id = ? AND cs.bot_id = ? ORDER BY cs.last_message_at DESC",
             (user_id, bot_id)
         ).fetchall()
     else:
         rows = conn.execute(
-            "SELECT cs.*, b.name as bot_name FROM chat_sessions cs JOIN bots b ON cs.bot_id = b.id WHERE cs.user_id = ? ORDER BY cs.last_message_at DESC",
+            "SELECT cs.*, b.name as bot_name FROM chat_sessions cs "
+            "LEFT JOIN bots b ON cs.bot_id = b.id "
+            "WHERE cs.user_id = ? ORDER BY cs.last_message_at DESC",
             (user_id,)
         ).fetchall()
     return [_row_to_session(r) for r in rows]
+
+
+def _row_to_session_light(r) -> dict:
+    """解析 session 行，不 JOIN bots（bot_id 可为 None）"""
+    d = dict(r)
+    try:
+        d['metadata'] = json.loads(d.get('metadata_json', '{}') or '{}')
+    except Exception:
+        d['metadata'] = {}
+    d['bindings'] = d['metadata'].get('bindings', {}) if isinstance(d['metadata'], dict) else {}
+    return d
+
+
+def get_session_light(session_id: int) -> Optional[dict]:
+    """轻量版 get_session：不 JOIN bots，bot_id 为 None 也能返回。"""
+    conn = get_connection()
+    row = conn.execute("SELECT * FROM chat_sessions WHERE id = ?", (session_id,)).fetchone()
+    return _row_to_session_light(row) if row else None
+
+
+def list_sessions_by_flow(user_id: int, form_record_id: int) -> list:
+    """按填报记录列出会话（流程会话列表）。"""
+    init_db()
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT * FROM chat_sessions WHERE user_id = ? AND form_record_id = ? "
+        "ORDER BY last_message_at DESC", (user_id, form_record_id)
+    ).fetchall()
+    return [_row_to_session_light(r) for r in rows]
 
 
 def get_session(session_id: int) -> Optional[dict]:
     """Get a single chat session."""
     conn = get_connection()
     row = conn.execute(
-        "SELECT cs.*, b.name as bot_name FROM chat_sessions cs JOIN bots b ON cs.bot_id = b.id WHERE cs.id = ?",
-        (session_id,)
+        "SELECT cs.*, b.name as bot_name FROM chat_sessions cs "
+        "LEFT JOIN bots b ON cs.bot_id = b.id WHERE cs.id = ?", (session_id,)
     ).fetchone()
     return _row_to_session(row) if row else None
 

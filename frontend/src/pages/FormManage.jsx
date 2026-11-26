@@ -17,9 +17,26 @@ import {
 } from '@ant-design/icons'
 import apiClient from '../services/api'
 import SearchBar from '../components/SearchBar'
+import { VALIDATION_RULES, ruleLabelOf } from '../data/validationRules'
 
 const { Text } = Typography
 const { TextArea } = Input
+
+// 联动规则可使用的登录用户信息字段（触发项以 USER. 开头）
+const USER_INFO_RULE_FIELDS = [
+  { code: 'USER.companyTypeKey', label: '企业类型标识' },
+  { code: 'USER.companyType', label: '企业类型' },
+  { code: 'USER.operatingStatus', label: '经营状态' },
+  { code: 'USER.holdingType', label: '控股情况' },
+  { code: 'USER.empNum', label: '从业人数' },
+  { code: 'USER.unified_credit_code', label: '统一社会信用代码' },
+  { code: 'USER.business_address', label: '企业通讯地址' },
+  { code: 'USER.display_name', label: '企业名称' },
+  { code: 'USER.legal_person', label: '法定代表人' },
+  { code: 'USER.registered_capital', label: '注册资本' },
+  { code: 'USER.phone', label: '联系电话' },
+  { code: 'USER.extraFlags', label: '附加事项标识' },
+]
 
 // ── Constants ──────────────────────────────────────────────────────────────
 const ITEM_CATEGORIES = [
@@ -89,7 +106,7 @@ function ResizableSplit({ children: [left, right], initialLeftPercent = 55 }) {
 
   return (
     <div ref={containerRef}
-      style={{ display: 'flex', height: '100%', minHeight: 520 }}>
+      style={{ display: 'flex', height: '100%', minHeight: 520, flex: 1 }}>
       <div style={{ width: `${leftPercent}%`, overflow: 'auto', padding: '0 6px 0 0' }}>
         {left}
       </div>
@@ -693,11 +710,12 @@ export default function FormManage() {
   const loadItems = useCallback(async (category) => {
     setItemsLoading(true)
     try {
-      const res = await apiClient.getFormItems(category)
+      const tid = currentTmpl ? currentTmpl.id : null
+      const res = await apiClient.getFormItems(category, tid)
       setItems(res.data || [])
     } catch (e) { console.error(e) }
     finally { setItemsLoading(false) }
-  }, [])
+  }, [currentTmpl])
 
   const loadVersions = useCallback(async (templateId) => {
     setVersionsLoading(true)
@@ -928,7 +946,7 @@ export default function FormManage() {
       return
     }
     // 3) 一次批量保存（步骤先、子项后，后端按 parent_id 直接写库）
-    const res = await apiClient.createFormItemsBatch(prepared)
+    const res = await apiClient.createFormItemsBatch(prepared, currentTmpl?.id)
     const created = res?.data || []
     // 后端返回顺序与 prepared 一致，按顺序建立 step_code → 新 id
     let idx = 0
@@ -955,7 +973,7 @@ export default function FormManage() {
         .then(r => { if (r?.code !== 0) console.warn('update parent_id failed', r) })
         .catch(() => {})))
     loadItems(itemFilter)
-  }, [existingCodes, loadItems, itemFilter, items])
+  }, [existingCodes, loadItems, itemFilter, items, currentTmpl])
 
   // ── Items operations ──────────────────────────────────────────────────────
   const openItemCreate = () => { setEditingItem(null); itemForm.resetFields(); setOptionsRows([]); setItemModal(true) }
@@ -995,7 +1013,7 @@ export default function FormManage() {
       // 未选择"所属步骤"时置空
       if (values.parent_id === undefined) values.parent_id = null
       if (editingItem) { await apiClient.updateFormItem(editingItem.id, values); message.success('已更新') }
-      else { await apiClient.createFormItem(values); message.success('创建成功') }
+      else { await apiClient.createFormItem({ ...values, template_id: currentTmpl?.id }); message.success('创建成功') }
       const targetId = editingItem ? editingItem.id : undefined
 
       // 编辑 step 时，同步 step_children：调一次 update 对每个子项设 parent_id
@@ -1025,11 +1043,29 @@ export default function FormManage() {
   }
   const handleBatchDeleteItems = async () => {
     if (!selectedItems.length) return
+    // 只删"子节点"（非 step）；父节点所有子节点都被选中时，也删父
+    const allCodes = new Set((items || []).map(i => i.code))
+    const steps = (items || []).filter(i => i.field_type === 'step' && i.id && selectedItems.includes(i.id))
+    const childrenToDelete = selectedItems.filter(id => {
+      const item = (items || []).find(i => i.id === id)
+      return item && item.field_type !== 'step'
+    })
+    const allToDelete = [...childrenToDelete]
+    for (const step of steps) {
+      const siblings = (items || []).filter(i => i.parent_id === step.id)
+      if (siblings.length === 0 || siblings.every(s => selectedItems.includes(s.id))) {
+        allToDelete.push(step.id)
+      }
+    }
+    if (allToDelete.length === 0) {
+      message.warning('没有可删除的子信息项')
+      return
+    }
     try {
-      for (const id of selectedItems) {
+      for (const id of allToDelete) {
         await apiClient.deleteFormItem(id)
       }
-      message.success(`已删除 ${selectedItems.length} 项`)
+      message.success(`已删除 ${allToDelete.length} 项`)
       setSelectedItems([])
       loadItems(itemFilter)
     } catch (e) { message.error(`删除失败：${e.message || e}`) }
@@ -1071,6 +1107,7 @@ export default function FormManage() {
   const openDetail = async (record) => {
     setDetailTab('items')
     setLinkageRows([])
+    setSelectedItems([]) // 切换表单时清空勾选残留
     setLayoutHtml(''); setHtmlCode('')
     const tmpl = await apiClient.getTemplate(record.id).then(r => r.data.data || r.data).catch(() => record)
     setCurrentTmpl(tmpl)
@@ -1250,14 +1287,14 @@ export default function FormManage() {
       render: t => <Tag color={t === 'step' ? 'purple' : undefined}>{TYPE_LABEL[t] || t}</Tag>
     },
     {
-      title: '分类', dataIndex: 'category', key: 'cat', width: 100,
-      filters: ITEM_CATEGORIES.map(c => ({ text: c.label, value: c.value })),
-      onFilter: (v, r) => r.category === v,
-      render: c => <Tag color="blue">{CAT_LABEL[c] || c}</Tag>
-    },
-    {
       title: '必填', dataIndex: 'required', key: 'req', width: 70, align: 'center',
       render: v => v ? <Tag color="red">必填</Tag> : <Tag>选填</Tag>
+    },
+    {
+      title: '校验规则', dataIndex: 'validation_rule', key: 'validation', width: 150,
+      filters: VALIDATION_RULES.filter(r => r.value).map(r => ({ text: r.label, value: r.value })),
+      onFilter: (v, r) => r.validation_rule === v,
+      render: v => v ? <Tag color="blue">{ruleLabelOf(v)}</Tag> : <Text type="secondary">—</Text>
     },
     {
       title: '说明', dataIndex: 'description', key: 'desc', ellipsis: true,
@@ -1342,7 +1379,15 @@ export default function FormManage() {
   }
 
   return (
-    <div className="admin-panel" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+    <div className="admin-panel" style={{
+      display: 'flex', flexDirection: 'column',
+      height: 'calc(100vh - 120px)', overflow: 'auto'
+    }}>
+      <style>{`
+        .detail-tabs .ant-tabs-content-holder { flex: 1; min-height: 0; overflow: auto; }
+        .detail-tabs .ant-tabs-content, .detail-tabs .ant-tabs-tabpane { height: 100%; min-height: 0; }
+        .detail-tabs .ant-tabs-nav { flex-shrink: 0; }
+      `}</style>
       {/* Header bar */}
       <div style={{
         display: 'flex', alignItems: 'center', marginBottom: 16,
@@ -1350,7 +1395,7 @@ export default function FormManage() {
       }}>
         <Tooltip title="返回列表">
           <Button type="text" size="large" icon={<ArrowLeftOutlined />}
-            onClick={() => setCurrentTmpl(null)} />
+            onClick={() => { setSelectedItems([]); setCurrentTmpl(null) }} />
         </Tooltip>
         <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>{currentTmpl.name}</h2>
 
@@ -1395,6 +1440,9 @@ export default function FormManage() {
         activeKey={detailTab}
         onChange={setDetailTab}
         size="small"
+        style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
+        tabBarStyle={{ marginBottom: 12 }}
+        className="detail-tabs"
         items={[
           // ── 信息项管理 ──────────────────────────────────────────────────────
           {
@@ -1473,10 +1521,29 @@ export default function FormManage() {
                   size="small"
                   scroll={{ x: 860, y: 480 }}
                   indentSize={24}
-                  expandable={{ childrenColumnName: 'children', defaultExpandAllRows: true }}
+                  expandable={{ childrenColumnName: 'children' }}
                   rowSelection={{
                     selectedRowKeys: selectedItems,
-                    onChange: (keys) => setSelectedItems(keys),
+                    onChange: (keys) => {
+                      const prev = new Set(selectedItems)
+                      const next = new Set(keys)
+                      const stepItems = (items || []).filter(i => i.field_type === 'step')
+                      const hasStep = itemsTree.some(n => (n.children || []).length > 0)
+                      if (hasStep) {
+                        stepItems.forEach(step => {
+                          const siblings = (items || []).filter(c => c.parent_id === step.id)
+                          if (siblings.length === 0) return
+                          if (next.has(step.id) && !prev.has(step.id)) {
+                            // 勾选父 → 自动选中所有子
+                            siblings.forEach(c => next.add(c.id))
+                          } else if (!next.has(step.id) && prev.has(step.id)) {
+                            // 取消父 → 自动取消所有子
+                            siblings.forEach(c => next.delete(c.id))
+                          }
+                        })
+                      }
+                      setSelectedItems([...next])
+                    },
                   }}
                 />
               </>
@@ -1488,7 +1555,7 @@ export default function FormManage() {
             key: 'layout',
             label: '表单布局',
             children: (
-              <div style={{ height: 520 }}>
+              <div style={{ height: '100%', minHeight: 400, display: 'flex', flexDirection: 'column' }}>
                 <div style={{ marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <Space>
                     <Button
@@ -1517,17 +1584,19 @@ export default function FormManage() {
                 </div>
                 <ResizableSplit initialLeftPercent={55}>
                   {/* Left: Live preview */}
+                  <div style={{ height: '100%', position: 'relative', display: 'flex', flexDirection: 'column' }}>
                   <Card size="small" title={<span><EyeOutlined style={{ marginRight: 6 }} />实时预览</span>}
-                    bodyStyle={{ padding: 0, height: '100%', background: '#f5f7fa' }}>
+                    bodyStyle={{ padding: 0, flex: 1, overflow: 'auto', background: '#fff' }}
+                    style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
                     {isFullDoc(layoutHtml) ? (
                       <iframe
                         title="live-preview"
                         srcDoc={layoutHtml}
-                        style={{ width: '100%', height: '100%', minHeight: 480, border: 'none', background: '#f5f7fa' }}
+                        style={{ width: '100%', height: '100%', border: 'none', background: '#fff', display: 'block' }}
                       />
                     ) : (
                       <div
-                        style={{ padding: 16, height: '100%', minHeight: 480, overflow: 'auto', background: '#f5f7fa' }}
+                        style={{ padding: 16, height: '100%', overflow: 'auto', background: '#fff' }}
                         dangerouslySetInnerHTML={{
                           __html: layoutHtml ||
                             '<p style="text-align:center;color:#ccc;padding:40px">编辑右侧 HTML 或智能生成后，此处将实时更新预览</p>'
@@ -1535,19 +1604,22 @@ export default function FormManage() {
                       />
                     )}
                   </Card>
+                  </div>
 
                   {/* Right: HTML code editor */}
-                  <Card size="small" title="HTML 代码" bodyStyle={{ padding: 0 }}>
+                  <div style={{ height: '100%', position: 'relative', display: 'flex', flexDirection: 'column' }}>
+                  <Card size="small" title="HTML 代码" bodyStyle={{ padding: 0, flex: 1, overflow: 'auto' }}
+                    style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
                     <CodeMirror
                       value={htmlCode}
                       onChange={(v) => { setHtmlCode(v); setLayoutHtml(v) }}
                       extensions={[html()]}
                       height="100%"
-                      minHeight={480}
                       theme="light"
                       basicSetup={{ lineNumbers: true, foldGutter: true, highlightActiveLine: true }}
                     />
                   </Card>
+                  </div>
                 </ResizableSplit>
               </div>
             ),
@@ -1612,6 +1684,9 @@ export default function FormManage() {
               </Form.Item>
             </Col>
           </Row>
+          <Form.Item label="校验规则" name="validation_rule" extra="内置规则会随表单模板保存，填报时自动校验">
+            <Select options={VALIDATION_RULES} allowClear placeholder="请选择内置校验规则" />
+          </Form.Item>
           <Form.Item label="提示说明" name="placeholder">
             <Input placeholder="输入框提示" />
           </Form.Item>
@@ -1771,6 +1846,12 @@ export default function FormManage() {
           </Space>
         }
       >
+        <div style={{ marginBottom: 12 }}>
+          <Text type="secondary">
+            触发信息项选择以 <Text code>USER.</Text> 开头的项即可依据登录用户信息触发（企业类型、经营状态、统一社会信用代码等）；
+            目标信息项可选择分组步骤，实现按企业类型显示不同信息项。
+          </Text>
+        </div>
         {linkageRows.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '40px 0', color: '#999' }}>
             暂无联动规则，点击「添加规则」开始配置
@@ -1790,11 +1871,16 @@ export default function FormManage() {
                   <Select size="small" allowClear showSearch style={{ width: '100%' }}
                     value={r.trigger_field || undefined}
                     onChange={v => updateLinkageRow(i, 'trigger_field', v || '')}
-                    placeholder="选择触发信息项"
+                    placeholder="选择触发信息项 / 用户信息"
                     optionFilterProp="label"
-                    options={(items || [])
-                      .filter(it => it.field_type !== 'step')
-                      .map(it => ({ label: `${it.name}（${it.code}）`, value: it.code }))} />
+                    options={[
+                      ...USER_INFO_RULE_FIELDS.map(f => ({
+                        label: `【用户信息】${f.label}（${f.code}）`, value: f.code,
+                      })),
+                      ...(items || [])
+                        .filter(it => it.field_type !== 'step')
+                        .map(it => ({ label: `${it.name}（${it.code}）`, value: it.code })),
+                    ]} />
                 )
               },
               {
@@ -1811,11 +1897,14 @@ export default function FormManage() {
                   <Select size="small" allowClear showSearch style={{ width: '100%' }}
                     value={r.target_field || undefined}
                     onChange={v => updateLinkageRow(i, 'target_field', v || '')}
-                    placeholder="选择目标信息项"
+                    placeholder="选择目标信息项 / 分组"
                     optionFilterProp="label"
-                    options={(items || [])
-                      .filter(it => it.field_type !== 'step')
-                      .map(it => ({ label: `${it.name}（${it.code}）`, value: it.code }))} />
+                    options={(items || []).map(it => ({
+                      label: it.field_type === 'step'
+                        ? `【分组】${it.name}（${it.code}）`
+                        : `${it.name}（${it.code}）`,
+                      value: it.code,
+                    }))} />
                 )
               },
               {

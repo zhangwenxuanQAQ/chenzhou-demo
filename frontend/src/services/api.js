@@ -190,7 +190,12 @@ api.interceptors.response.use(
     if (error.response?.status === 401) {
       localStorage.removeItem('apiKey')
       localStorage.removeItem('user')
-      window.location.href = '/login'
+      const target = (window.location.hash && window.location.hash !== '#')
+        ? window.location.hash
+        : '#/login'
+      if (window.location.hash !== target) {
+        window.location.hash = target
+      }
     }
     return Promise.reject(error)
   }
@@ -295,10 +300,10 @@ export const apiClient = {
   unpublishBot: (id) => api.post(`/bots/${id}/unpublish`),
 
   // Form Items
-  getFormItems: (category) => api.get('/forms/items', { params: { category } }),
+  getFormItems: (category, templateId) => api.get('/forms/items', { params: { category, template_id: templateId } }),
   getFormItem: (id) => api.get(`/forms/items/${id}`),
   createFormItem: (data) => api.post('/forms/items', data),
-  createFormItemsBatch: (items) => api.post('/forms/items/batch', { items }),
+  createFormItemsBatch: (items, templateId) => api.post('/forms/items/batch', { items, template_id: templateId }),
   updateFormItem: (id, data) => api.put(`/forms/items/${id}`, data),
   deleteFormItem: (id) => api.delete(`/forms/items/${id}`),
 
@@ -332,6 +337,12 @@ export const apiClient = {
     streamJsonChat(API_BASE, '/forms/ai/edit-layout/stream', body, handlers),
   getAgents: () => api.get('/agents'),
 
+  // 年度报告（对外演示门户）
+  listAnnualReports: () => api.get('/annual-reports/'),
+  createAnnualReport: (data) => api.post('/annual-reports/', data),
+  updateAnnualReport: (id, data) => api.put(`/annual-reports/${id}`, data),
+  deleteAnnualReport: (id) => api.delete(`/annual-reports/${id}`),
+
   // Filling
   selectForm: (templateId) => api.post(`/filling/select-form/${templateId}`),
   getRecord: (id) => api.get(`/filling/record/${id}`),
@@ -350,6 +361,16 @@ export const apiClient = {
     return api.post('/filling/upload', formData, { headers: { 'Content-Type': 'multipart/form-data' } })
   },
 
+  // 填报流程 (Filling Flow)
+  listFillingFlows: (params = {}) => api.get('/filling/flows', { params }),
+  createFillingFlow: (data) => api.post('/filling/flows', data),
+  deleteFillingFlows: (ids) => api.delete('/filling/flows', { data: { ids } }),
+  getFillingFlow: (id) => api.get(`/filling/flows/${id}`),
+  saveFillingFlow: (id, data) => api.put(`/filling/flows/${id}/save`, data),
+  getFillingFlowMessages: (id) => api.get(`/filling/flows/${id}/messages`),
+  // 模板版本列表（供流程新建时选择版本）
+  listTemplateVersions: (templateId) => api.get(`/forms/templates/${templateId}/versions`),
+
   // QA
   getSessions: (botId) => api.get('/qa/sessions', { params: { bot_id: botId } }),
   getSession: (id) => api.get(`/qa/sessions/${id}`),
@@ -357,6 +378,21 @@ export const apiClient = {
   deleteQaSession: (id) => api.delete(`/qa/sessions/${id}`),
   getMessages: (sessionId) => api.get(`/qa/sessions/${sessionId}/messages`),
   qaChat: (data) => api.post('/qa/chat', data),
+  /**
+   * 智能问答流式对话（Hermes）：thinking / tool_start / tool_result / delta / done
+   */
+  qaChatStream: (data, handlers) => streamChat(API_BASE, '/qa/chat/stream', data, handlers),
+  uploadQaFile: (file) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return api.post('/qa/upload', formData, { headers: { 'Content-Type': 'multipart/form-data' } })
+  },
+
+  // QA 流程会话（每个流程存储自己的会话列表）
+  listQaFlowSessions: (formRecordId) => api.get('/qa/flow/sessions', { params: { form_record_id: formRecordId } }),
+  createQaFlowSession: (data) => api.post('/qa/flow/sessions', data),
+  getQaFlowSessionMessages: (id) => api.get(`/qa/flow/sessions/${id}/messages`),
+  deleteQaFlowSession: (id) => api.delete(`/qa/flow/sessions/${id}`),
 
   // Knowledge Base
   getKbDocuments: (category) => api.get('/kb', { params: { category } }),
@@ -371,6 +407,24 @@ export const apiClient = {
   getConfigHistory: (name) => api.get(`/agents/${name}/config/history`),
   getConfigVersion: (name, versionId) => api.get(`/agents/${name}/config/history/${versionId}`),
   rollbackConfig: (name, versionId) => api.post(`/agents/${name}/config/history/${versionId}/rollback`),
+
+  // 菜单树（受角色授权过滤后返回；Layout 用）
+  getMenuTree: () => api.get('/menu-tree'),
+
+  // ── 用户中心（我的信息 / 修改密码 / 历史填报） ───────────────────
+  getMe: () => api.get('/users/me'),
+  updateMe: (data) => api.patch('/users/me', data),
+  changeMyPassword: (data) => api.post('/users/me/password', data),
+  getMyRecords: () => api.get('/users/me/records'),
+  deleteMyRecord: (id) => api.delete(`/users/me/records/${encodeURIComponent(id)}`),
+  batchDeleteMyRecords: (ids) => api.delete('/users/me/records', { data: { ids } }),
+
+  // ── 角色管理 ─────────────────────────────
+  getRoles: () => api.get('/roles'),
+  createRole: (data) => api.post('/roles', data),
+  updateRole: (name, data) => api.put(`/roles/${encodeURIComponent(name)}`, data),
+  deleteRole: (name) => api.delete(`/roles/${encodeURIComponent(name)}`),
+  getRoleMenusTree: () => api.get('/roles/menus'),
 }
 
 export default apiClient

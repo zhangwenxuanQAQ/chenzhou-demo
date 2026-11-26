@@ -1341,9 +1341,11 @@ class HermesAgentService:
 
     def chat_stream_gen(self, name: str, session_id: str, message: str,
                         user_id: str = '', user_role: str = '',
-                        user_name: str = ''):
+                        user_name: str = '', system_message: str = ''):
         """流式对话 — yields (type, payload)
 
+        type 包括 thinking / text / tool_start / tool_result / clarify。
+        system_message 会作为 Hermes run_conversation 的 system prompt 注入。
         """
         self._check_agent_exists(name)
         if not message or not message.strip():
@@ -1377,9 +1379,55 @@ class HermesAgentService:
             resolved = db.resolve_session_id(session_id) or session_id
             history = db.get_messages_as_conversation(resolved, repair_alternation=True)
 
+            # Hermes 把思考过程写在 <think>...</think> 中；这里拆成独立的
+            # thinking 事件，前端可以流式打印「思考过程」。
+            think_state = {'inside': False, 'buf': ''}
+
+            def _flush_delta(kind: str, content: str):
+                if content:
+                    chunk_queue.put((kind, content))
+
             def _on_delta(text):
-                if text:
-                    chunk_queue.put(('text', text))
+                if not text:
+                    return
+                buf = think_state['buf'] + text
+                out_think = ''
+                out_text = ''
+                while buf:
+                    if think_state['inside']:
+                        idx = buf.find('</think>')
+                        if idx >= 0:
+                            out_think += buf[:idx]
+                            buf = buf[idx + len('</think>'):]
+                            think_state['inside'] = False
+                        else:
+                            # 保留尾部若干字符，防止标签被拆到两个 chunk
+                            keep = len('</think>') - 1
+                            if len(buf) > keep:
+                                out_think += buf[:-keep]
+                                buf = buf[-keep:]
+                            break
+                    else:
+                        idx = buf.find('<think>')
+                        if idx >= 0:
+                            out_text += buf[:idx]
+                            buf = buf[idx + len('<think>'):]
+                            think_state['inside'] = True
+                        else:
+                            keep = len('<think>') - 1
+                            if len(buf) > keep:
+                                out_text += buf[:-keep]
+                                buf = buf[-keep:]
+                            break
+                think_state['buf'] = buf
+                _flush_delta('thinking', out_think)
+                _flush_delta('text', out_text)
+
+            def _on_delta_flush():
+                rest = think_state.get('buf', '')
+                think_state['buf'] = ''
+                if rest:
+                    _flush_delta('thinking' if think_state['inside'] else 'text', rest)
 
             def _on_clarify(question, choices=None):
                 options = [str(c) for c in (choices or []) if c is not None]
@@ -1434,6 +1482,7 @@ class HermesAgentService:
                 try:
                     result = agent.run_conversation(
                         user_message=message,
+                        system_message=system_message or None,
                         conversation_history=history or None,
                         stream_callback=_on_delta,
                     )
@@ -1446,6 +1495,10 @@ class HermesAgentService:
                 except Exception as exc:  # noqa: BLE001
                     error_box.append(exc)
                 finally:
+                    try:
+                        _on_delta_flush()
+                    except Exception:
+                        pass
                     chunk_queue.put(done_marker)
 
             worker = threading.Thread(target=_worker, daemon=True)
@@ -1482,7 +1535,8 @@ class HermesAgentService:
                          persist_history: bool = True,
                          save_source: str = 'open_http',
                          hermes_source: str = 'app',
-                         user_role: str = '', user_name: str = '') -> tuple:
+                         user_role: str = '', user_name: str = '',
+                         system_message: str = '') -> tuple:
         """整轮对话：聚合 chat_stream_gen 的全部增量输出，返回纯文本 + metadata"""
         self._check_agent_exists(name)
         if not message or not message.strip():
@@ -1492,6 +1546,7 @@ class HermesAgentService:
             for kind, payload in self.chat_stream_gen(
                 name, session_id, message,
                 user_id=user_id, user_role=user_role, user_name=user_name,
+                system_message=system_message,
             ):
                 if kind == 'text':
                     acc.append(payload)

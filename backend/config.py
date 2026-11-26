@@ -12,7 +12,7 @@ CONFIG_FILE = os.path.join(PROJECT_ROOT, 'config.yaml')
 DEFAULTS = {
     'backend': {
         'host': '0.0.0.0',
-        'port': 8301,
+        'port': 8300,
     },
     'frontend': {
         'port': 8300,
@@ -147,7 +147,7 @@ def load_config() -> dict:
 # ── Convenience accessors ─────────────────────────────
 
 def backend_port() -> int:
-    return int(load_config().get('backend', {}).get('port', 8301))
+    return int(load_config().get('backend', {}).get('port', 8300))
 
 def backend_host() -> str:
     return str(load_config().get('backend', {}).get('host', '0.0.0.0'))

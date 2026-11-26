@@ -1,0 +1,179 @@
+/* 年报填写页 · 米白金政府演示风格（表单 + 报告助手联动） */
+
+.af-loading { padding: 60px 0; text-align: center; color: #8c6d2a; }
+
+.af-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8px var(--chat-width, 500px);
+  gap: 10px;
+  align-items: start;
+}
+.af-main { min-width: 0; padding: 20px 22px 26px; }
+.af-resizer {
+  align-self: stretch;
+  min-height: 420px;
+  cursor: col-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+}
+.af-resizer span {
+  display: block;
+  width: 4px;
+  height: 56px;
+  border-radius: 3px;
+  background: #d9c391;
+  transition: background .15s ease, height .15s ease;
+}
+.af-resizer:hover span { background: #b8860b; height: 92px; }
+.af-chat {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  height: min(760px, calc(100vh - 24px));
+  min-height: 420px;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* ── 顶部 ── */
+.af-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 16px; flex-wrap: wrap;
+  padding-bottom: 12px; margin-bottom: 12px;
+  border-bottom: 2px solid #c9a45c;
+}
+.af-head h2 { margin: 0 0 5px; font-size: 20px; font-weight: 700; color: #8c5a00; }
+.af-head p { margin: 0; font-size: 12px; color: #777; }
+.af-head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.af-head-actions .ant-btn-primary {
+  background: linear-gradient(180deg, #d9b769, #c39a4c) !important;
+  border-color: #b8893a !important;
+}
+
+.af-progress-bar {
+  background: #fdf9ee; border: 1px solid #e9d9b2;
+  padding: 10px 14px 12px; margin-bottom: 16px;
+}
+.af-progress-meta {
+  display: flex; gap: 20px; flex-wrap: wrap;
+  font-size: 12px; color: #6b551e; margin-bottom: 8px;
+}
+.af-progress-meta b { color: #a67c00; font-size: 14px; }
+.af-save-state { margin-left: auto; color: #9a8250; }
+
+/* ── 分组与信息项 ── */
+.af-group { margin-bottom: 22px; }
+.af-group-head {
+  display: flex; align-items: center; gap: 9px;
+  padding: 8px 10px; margin-bottom: 12px;
+  background: linear-gradient(90deg, #f6ecd2, #fdf9ee);
+  border-left: 4px solid #c9a45c;
+}
+.af-group-no {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: #c9a45c; color: #fff; font-size: 12px; font-weight: 700;
+}
+.af-group-head h3 { margin: 0; font-size: 15px; color: #6d4d05; font-weight: 700; }
+.af-group-count { margin-left: auto; color: #9a8250; font-size: 12px; }
+
+.af-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; }
+.af-fields-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.af-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.af-field label { font-size: 12px; color: #4a3a16; font-weight: 600; }
+.af-field label em { font-style: normal; font-weight: 400; color: #999; }
+.af-required { color: #d4380d; margin-right: 3px; font-weight: 700; }
+.af-field .ant-input, .af-field .ant-input-number, .af-field .ant-select-selector,
+.af-field .ant-picker { border-color: #e2d5b4 !important; }
+.af-field .ant-input:focus, .af-field .ant-select-focused .ant-select-selector {
+  border-color: #c9a45c !important; box-shadow: 0 0 0 2px rgba(201, 164, 92, .15) !important;
+}
+.af-field-locked { opacity: .72; }
+.af-auto-tag {
+  margin-left: 6px; padding: 0 5px; font-size: 10px; font-weight: 400;
+  color: #8c6d2a; background: #f5ecd6; border: 1px solid #e3cf9f;
+}
+.af-auto-tag.af-auto-edit { color: #5d801f; background: #f2f7e9; border-color: #d5e4b8; }
+.af-field-error { color: #cf3c1b; font-size: 11px; }
+
+/* ── 报告助手 ── */
+.af-chat-head {
+  flex: 0 0 auto;
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  padding: 12px 14px; border-bottom: 2px solid #c9a45c;
+}
+.af-chat-head div { font-size: 15px; font-weight: 700; color: #8c5a00; }
+.af-chat-head .anticon { margin-right: 5px; }
+.af-chat-head span { font-size: 11px; color: #a08a5b; }
+
+.af-quick {
+  flex: 0 0 auto;
+  display: flex; flex-wrap: wrap; gap: 6px;
+  padding: 10px 12px; border-bottom: 1px solid #eee4c9; background: #fffdf7;
+}
+.af-quick-card {
+  border: 1px solid #dcc48b; background: #fff; color: #8c5a00;
+  border-radius: 2px; padding: 4px 8px; font-size: 11px; cursor: pointer;
+}
+.af-quick-card:hover:not(:disabled) { background: #f7ecd2; border-color: #c9a45c; }
+.af-quick-card:disabled { opacity: .55; cursor: default; }
+
+.af-chat-messages { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px; background: #fdfbf5; }
+.af-chat-empty { text-align: center; color: #9a8250; font-size: 12px; padding: 26px 10px; }
+.af-chat-empty > .anticon { font-size: 30px; color: #c9a45c; }
+.af-chat-empty ul { text-align: left; display: inline-block; line-height: 1.9; padding-left: 18px; margin: 4px 0 0; }
+.af-msg { margin-bottom: 12px; display: flex; }
+.af-msg.user { justify-content: flex-end; }
+.af-msg-bubble {
+  max-width: 90%; padding: 9px 11px; border-radius: 4px; font-size: 12px;
+  line-height: 1.7; white-space: pre-wrap; word-break: break-word;
+}
+.af-msg.assistant .af-msg-bubble { background: #fff; border: 1px solid #e6d8b4; color: #3b2f13; }
+.af-msg.user .af-msg-bubble { background: #c9a45c; border: 1px solid #b8893a; color: #fff; }
+.af-cursor { animation: af-blink 1s steps(2, start) infinite; }
+@keyframes af-blink { to { visibility: hidden; } }
+.af-msg-file { margin-top: 6px; font-size: 11px; opacity: .8; }
+.af-fills {
+  margin-top: 8px; padding: 7px 9px; background: #f6f0dd;
+  border-left: 3px solid #c9a45c; font-size: 11px;
+}
+.af-fills-title { color: #8c5a00; font-weight: 700; margin-bottom: 4px; }
+.af-fills > div:not(.af-fills-title) { display: flex; justify-content: space-between; gap: 8px; }
+.af-fills b { color: #a67c00; max-width: 55%; text-align: right; word-break: break-all; }
+.af-followups {
+  margin-top: 9px; padding-top: 8px; border-top: 1px dashed #e3cf9f;
+  display: flex; flex-wrap: wrap; gap: 6px;
+}
+.af-followups-title { width: 100%; font-size: 10px; color: #9a8250; }
+.af-followup-btn {
+  border: 1px solid #dcc48b; background: #fffdf7; color: #8c5a00;
+  padding: 3px 8px; font-size: 11px; cursor: pointer;
+}
+.af-followup-btn:hover:not(:disabled) { background: #f7ecd2; border-color: #c9a45c; }
+.af-followup-btn:disabled { opacity: .55; cursor: default; }
+
+.af-chat-input { flex: 0 0 auto; border-top: 1px solid #e9d9b2; padding: 10px; background: #fff; }
+.af-file-chip {
+  display: inline-flex; align-items: center; gap: 6px; margin-bottom: 6px;
+  padding: 3px 8px; font-size: 11px; background: #f7efd9; color: #8c5a00;
+}
+.af-file-chip .anticon:last-child { cursor: pointer; }
+.af-input-row { display: flex; gap: 6px; align-items: flex-end; }
+.af-input-row .ant-input { border-color: #e2d5b4; resize: none; }
+.af-input-row .ant-btn-primary {
+  background: #c9a45c !important; border-color: #b8893a !important;
+}
+.af-chat-tip { margin-top: 5px; font-size: 10px; color: #a08a5b; }
+
+@media (max-width: 1200px) {
+  .af-layout { grid-template-columns: minmax(0, 1fr); }
+  .af-resizer { display: none; }
+  .af-chat { position: static; }
+  .af-fields-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .af-fields, .af-fields-3 { grid-template-columns: 1fr; }
+}
