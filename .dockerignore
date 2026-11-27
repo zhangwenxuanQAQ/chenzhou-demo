@@ -1,0 +1,61 @@
+# ==========================================================
+# Docker 构建上下文忽略清单
+# 目的：不把本地数据库、日志、node_modules 等运行时数据打进镜像
+# 保留：config.yaml、backend/requirements.txt、
+#       backend/seed_data_files/*.json、frontend/package*.json
+# ==========================================================
+
+# 版本控制 / IDE / 工具目录
+.git
+.gitignore
+.trae/
+.workbuddy/
+.vscode/
+.idea/
+
+# 前端本地依赖与本地构建产物（镜像内重新 npm install / npm run build）
+frontend/node_modules/
+frontend/dist/
+frontend/dev/
+frontend/.vite-*
+
+# Python 缓存
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/*.pyd
+
+# 本地日志
+*.log
+backend/logs/
+backend/app.log
+backend/app_err.log
+backend/__be_err.log
+backend/__be_out.log
+_be.err.log
+_be.out.log
+_fe.out.log
+
+# 本地数据库与运行时数据（运行时通过 -v 挂载，禁止进镜像）
+data/
+deploy/data/
+backend/data/
+backend/app.db
+backend/cwai_platform.db
+*.db
+*.db-shm
+*.db-wal
+
+# 测试素材 / 临时脚本 / 文档（减小构建上下文）
+backend/test_images/
+*.docx
+*.md
+demo_data_exploration.txt
+.test_api_key.txt
+_check.py
+_check2.py
+_check3.py
+_fix2.py
+_verify_toolcount.py
+_start_detached.py
+start_all.bat

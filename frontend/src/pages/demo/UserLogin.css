@@ -1,0 +1,317 @@
+/* ═ 用户端登录页 · 政府门户金色风格（国家企业信用信息公示系统） ═ */
+
+/* 卡片 */
+.u-login-card-gov {
+  margin-top: 0;
+  padding: 20px 24px 26px;
+  min-height: 440px;
+}
+
+/* ── 统一社会信用代码 / 注册号登录（融合在联络员登录面板内） ── */
+.u-credit-login {
+  width: 100%;
+  padding: 4px 4px 0;
+}
+.u-credit-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #fdf8e9;
+  border: 1px solid #e6d2a2;
+  border-left: 4px solid #c9a45c;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+}
+.u-credit-head-icon { font-size: 22px; color: #a67c00; }
+.u-credit-head b { display: block; font-size: 14px; color: #7a5a12; }
+.u-credit-head span { display: block; font-size: 12px; color: #8c7a4d; margin-top: 3px; }
+.u-credit-login .ant-input-affix-wrapper { height: 38px; }
+.u-credit-actions {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%; margin-top: 4px; padding-left: 212px;
+}
+.u-credit-tip { font-size: 12px; color: #999; }
+.u-credit-submit {
+  min-width: 180px; height: 42px; letter-spacing: 6px; font-weight: 700;
+  background: linear-gradient(180deg, #d9b769, #c39a4c) !important;
+  border-color: #b8893a !important;
+}
+
+/* 联络员登录面板内的分隔提示 */
+.u-liaison-divider {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; margin: 20px 0 12px;
+  font-size: 12px; color: #a67c00; letter-spacing: 1px;
+}
+.u-liaison-divider::before,
+.u-liaison-divider::after {
+  content: ''; flex: 1; height: 1px; background: #e6d8b4;
+}
+.u-liaison-divider::before { margin-right: 12px; }
+.u-liaison-divider::after  { margin-left: 12px; }
+
+/* ── 演示账号清单（8 类经营主体） ── */
+.u-demo-accounts {
+  width: 100%;
+  margin-top: 18px;
+  border: 1px solid #e6d8b4;
+  background: #fff;
+}
+.u-demo-accounts-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 9px 12px; background: #fdf8e9; border-bottom: 1px solid #e6d8b4;
+  cursor: pointer; user-select: none; font-size: 13px; color: #7a5a12;
+}
+.u-demo-accounts-head b { font-weight: 700; }
+.u-demo-accounts-head .anticon { margin-right: 6px; }
+.u-demo-accounts-head span { font-size: 12px; color: #a67c00; }
+.u-account-type-legend {
+  display: flex; flex-wrap: wrap; gap: 6px 14px;
+  padding: 8px 12px; font-size: 12px; color: #8c7a4d;
+  border-bottom: 1px dashed #e6d8b4; background: #fffdf7;
+}
+.u-account-table-wrap { max-height: 270px; overflow-y: auto; }
+.u-account-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.u-account-table th {
+  background: #e8d6a8; color: #4a3b17; font-weight: 700; text-align: left;
+  padding: 6px 10px; border: 1px solid #dcc899; white-space: nowrap;
+}
+.u-account-table td { padding: 6px 10px; border: 1px solid #eae3d2; color: #444; }
+.u-account-table tbody tr:nth-child(even) td { background: #faf9f5; }
+.u-account-table tbody tr:hover td { background: #fdf8e9; }
+.u-code-cell { font-family: Consolas, Menlo, monospace; letter-spacing: .3px; }
+.u-account-table .gov-tag { font-size: 11px; }
+
+/* ── 顶部横排 tab：金色高亮，与示意图一致 ── */
+.u-tabs-top {
+  width: 100%;
+  display: flex;
+  gap: 6px;
+  margin-bottom: 18px;
+  border-bottom: 2px solid #c9a45c;
+}
+.u-tab-top {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 0 10px;
+  font-size: 13px;
+  color: #666;
+  background: #f8f6f0;
+  border: 1px solid #e8e2d3;
+  border-bottom: none;
+  cursor: pointer;
+  transition: all .18s;
+  white-space: nowrap;
+  border-radius: 3px 3px 0 0;
+}
+.u-tab-top:hover { color: #a67c00; background: #fdf8e9; }
+.u-tab-top i { font-style: normal; display: inline-flex; font-size: 15px; opacity: .85; }
+.u-tab-top.on {
+  color: #fff;
+  font-weight: 700;
+  background: linear-gradient(180deg, #d9b769 0%, #c39a4c 100%);
+  border-color: #b8893a;
+  box-shadow: 0 -3px 10px rgba(185, 137, 58, .18) inset;
+}
+.u-tab-top.on i { color: #fff; opacity: 1; }
+
+/* ── 面板：白底表单 ── */
+.u-panel {
+  width: 100%;
+  padding: 4px 8px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: stretch;
+  min-height: 340px;
+  color: #333;
+}
+.u-ico { color: #a67c00; }
+
+/* antd 输入框：白底灰边，聚焦金色 */
+.u-panel .ant-input-affix-wrapper,
+.u-panel .ant-input {
+  background: #fff !important;
+  border: 1px solid #d9d0b8 !important;
+  color: #333;
+  border-radius: 2px;
+}
+.u-panel .ant-input-affix-wrapper .ant-input { border: none !important; background: transparent !important; }
+.u-panel .ant-input::placeholder { color: #b5b5b5; }
+.u-panel .ant-input-affix-wrapper.ant-input-affix-wrapper-focused {
+  border-color: #c9a45c !important;
+  box-shadow: 0 0 0 2px rgba(201, 164, 92, .18) !important;
+}
+.u-panel .anticon { color: #a67c00; }
+
+/* 表单行 */
+.u-form-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.u-lab {
+  width: 200px;
+  flex: 0 0 200px;
+  text-align: right;
+  font-size: 13px;
+  color: #444;
+  line-height: 1.45;
+}
+.u-lab b { color: #c0392b; margin-right: 2px; font-weight: 700; }
+.u-ctrl { flex: 1; min-width: 0; }
+.u-actions-2col {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  margin-top: 6px;
+  padding-left: 212px;
+}
+.u-actions-2col > :first-child { width: 200px; flex: 0 0 200px; }
+.u-actions-2col > :last-child { flex: 1; }
+.u-actions-2col .u-sec {
+  background: #fff;
+  border: 1px solid #c9a45c;
+  color: #a67c00;
+}
+.u-actions-2col .u-sec:hover { background: #fdf8e9; }
+.u-form-tip {
+  width: 100%;
+  font-size: 12px;
+  line-height: 1.8;
+  color: #888;
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  background: #faf8f2;
+  border-left: 3px solid #e6d2a2;
+}
+
+/* 短信验证码 */
+.u-sms-row { display: flex; gap: 10px; width: 100%; }
+.u-sms-row .ant-input { flex: 1; min-width: 0; }
+.u-sms-btn {
+  flex: 0 0 120px;
+  background: #fff;
+  border: 1px solid #c9a45c;
+  color: #a67c00;
+  height: 32px;
+  font-size: 12px;
+}
+.u-sms-btn:hover:not(.ant-btn-disabled) { background: #fdf8e9; }
+.u-sms-btn.ant-btn-disabled {
+  color: #bbb;
+  border-color: #e0d8c6;
+  background: #f7f5f0;
+}
+
+/* 二维码 */
+.u-qr-wrap {
+  display: flex; flex-direction: column; align-items: center;
+  width: 100%; gap: 14px;
+}
+.u-qr {
+  position: relative;
+  width: 196px; height: 196px;
+  border-radius: 2px;
+  background: #fff;
+  overflow: hidden;
+  padding: 8px;
+  border: 1px solid #e6d8b4;
+  box-shadow: 0 0 0 4px rgba(201, 164, 92, .14);
+}
+.u-qr img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.u-qr-mask {
+  position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%);
+  background: rgba(64, 48, 16, .82);
+  text-align: center;
+  padding: 9px 8px;
+  color: #fff;
+}
+.u-qr-mask b { font-size: 12px; font-weight: 700; display: block; line-height: 1.5; }
+.u-qr-mask i { font-size: 10px; font-style: normal; opacity: .78; display: block; margin-top: 3px; }
+.u-sim {
+  width: 100%; max-width: 300px; height: 40px; border-radius: 2px;
+  background: #fff; border: 1px solid #c9a45c; color: #a67c00; font-size: 13px;
+}
+.u-sim:hover { background: #fdf8e9; }
+.u-sim.ant-btn-primary {
+  background: linear-gradient(180deg, #d9b769, #c39a4c) !important;
+  border: 1px solid #b8893a !important;
+  color: #fff !important;
+  box-shadow: none !important;
+}
+.u-sim-btn { max-width: 300px; }
+
+.u-qr-steps {
+  list-style: none; counter-reset: li; width: 100%; max-width: 620px;
+  margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px;
+}
+.u-qr-steps li {
+  font-size: 12px; line-height: 1.7; color: #666; counter-increment: li;
+}
+.u-qr-steps li::before { content: counter(li) ". "; color: #a67c00; font-weight: 700; }
+
+/* 登录按钮 */
+.u-submit {
+  height: 44px !important;
+  margin-top: 6px;
+  border-radius: 2px !important;
+  font-size: 16px !important;
+  letter-spacing: 8px;
+  font-weight: 700;
+  background: linear-gradient(180deg, #d9b769, #c39a4c) !important;
+  border: 1px solid #b8893a !important;
+  color: #fff !important;
+  box-shadow: none !important;
+}
+.u-submit:hover, .u-submit:focus { filter: brightness(1.07); }
+.u-submit-center { max-width: 280px; margin: 6px auto 0; }
+.u-submit-center:not(.ant-btn-block) { width: 240px; }
+
+/* 经营者登录：数字字母图形验证码 */
+.u-captcha-row { display: flex; align-items: center; gap: 10px; width: 100%; }
+.u-captcha-row .ant-input { flex: 1; min-width: 0; }
+.u-captcha-img {
+  width: 116px; height: 38px; flex-shrink: 0;
+  border: 1px solid #d8c391; background: repeating-linear-gradient(
+    -45deg, #faf5e9 0 6px, #f4ead3 6px 12px
+  );
+  display: flex; align-items: center; justify-content: space-around;
+  cursor: pointer; padding: 0 4px;
+}
+.u-captcha-img span {
+  font-family: Georgia, serif; font-size: 22px; font-weight: 700;
+  font-style: italic; color: #8a5f10; display: inline-block;
+  text-shadow: 1px 1px 0 rgba(255,255,255,.9);
+}
+.u-captcha-refresh { color: var(--gov-link); font-size: 13px; white-space: nowrap; cursor: pointer; }
+.u-captcha-tip { display: block; font-size: 12px; color: #999; margin-top: 5px; }
+
+/* CA 证书登录 */
+.u-ca-wrap {
+  display: flex; flex-direction: column; align-items: center;
+  gap: 14px; width: 100%; padding: 12px 0 6px;
+}
+.u-ca-link {
+  color: var(--gov-link); font-size: 13px; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.u-ca-link:hover { color: #123c78; }
+.u-ca-link i { font-style: normal; }
+.u-sep { color: #bbb; margin: 0 3px; }
+.u-ca-contact { font-size: 12px; color: #888; }
+
+@media (max-width: 760px) {
+  .u-login-card-gov { padding: 14px 12px 20px; }
+  .u-tabs-top { flex-wrap: wrap; border-bottom: none; }
+  .u-tab-top { flex: 1 1 45%; min-width: 0; border-bottom: 1px solid #e8e2d3; }
+  .u-tab-top.on { border-bottom-color: #b8893a; }
+  .u-form-row { flex-direction: column; align-items: stretch; gap: 4px; }
+  .u-lab { width: auto; flex: 0 0 auto; text-align: left; }
+  .u-actions-2col { padding-left: 0; }
+}

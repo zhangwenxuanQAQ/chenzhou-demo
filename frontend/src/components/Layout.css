@@ -1,0 +1,220 @@
+.layout {
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* Sidebar */
+.sidebar {
+  width: 240px;
+  min-width: 240px;
+  background: #001529;
+  display: flex;
+  flex-direction: column;
+  transition: width 0.2s;
+}
+.sidebar.collapsed {
+  width: 64px;
+  min-width: 64px;
+}
+.sidebar-logo {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  gap: 10px;
+  border-bottom: 1px solid rgba(255,255,255,0.1);
+}
+.logo-icon svg {
+  display: block;
+}
+.logo-text {
+  font-size: 15px;
+  font-weight: 600;
+  color: #fff;
+  white-space: nowrap;
+}
+.sidebar-menu {
+  flex: 1;
+  overflow-y: auto;
+}
+.sidebar-footer {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  gap: 8px;
+  border-top: 1px solid rgba(255,255,255,0.1);
+  color: rgba(255,255,255,0.65);
+}
+.user-name {
+  font-size: 13px;
+  color: rgba(255,255,255,0.8);
+}
+
+/* Main Area */
+.main-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.top-bar {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  background: #fff;
+  border-bottom: 1px solid #e8e8e8;
+}
+.app-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #001529;
+}
+
+/* Tab Bar */
+.tab-bar {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  background: #fafafa;
+  border-bottom: 1px solid #e8e8e8;
+  overflow-x: auto;
+  gap: 4px;
+}
+.tab-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+  color: #666;
+  background: #fff;
+  border: 1px solid #e8e8e8;
+  transition: all 0.2s;
+  white-space: nowrap;
+  user-select: none;
+}
+.tab-item:hover {
+  color: #1677ff;
+  border-color: #1677ff;
+}
+.tab-item.active {
+  background: #1677ff;
+  color: #fff;
+  border-color: #1677ff;
+}
+.tab-item.active .tab-close {
+  color: rgba(255,255,255,0.8);
+}
+.tab-close {
+  font-size: 14px;
+  line-height: 1;
+  padding: 2px;
+  border-radius: 2px;
+  color: #999;
+}
+.tab-close:hover {
+  background: rgba(0,0,0,0.1);
+  color: #333;
+}
+.tab-item.active .tab-close:hover {
+  color: #fff;
+  background: rgba(255,255,255,0.2);
+}
+
+/* Content */
+.content {
+  flex: 1;
+  overflow: auto;
+  padding: 20px;
+  background: #f5f5f5;
+}
+
+/* Admin Panel — 管理配置页的内容区域，使用背景色 + 浅色边框和主区域做区分 */
+.admin-panel {
+  display: flex;
+  flex-direction: column;
+  background: #fbfcfc;
+  border: 1px solid #eef1f4;
+  border-radius: 8px;
+  padding: 20px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+  /* 撑满内容页高度，让 Table 区可以 flex 居中并把分页推到面板底部 */
+  min-height: calc(100vh - 56px - 40px - 20px * 2);
+  height: calc(100vh - 56px - 40px - 20px * 2);
+  overflow: auto;
+  /* 作为 antd 受控类组件（Modal / Drawer / Popover 等）的定位上下文。
+     antd 默认把传送根挂到 document.body，会盖在内容页之上、光标的层级出现层级冲突。
+     这里把 admin-panel 提升为 position:relative + 较大 z-index，配合
+     Modal/Drawer 上 rootStyle={{ position: 'absolute' }} 让弹层挂在内容区内、而不是 body 上。 */
+  position: relative;
+  z-index: 5;
+}
+
+/* 让表格区占满剩余高度，分页用 margin-top:auto 推到面板底部（与表格之间有留白，更靠近页面底部） */
+.admin-panel .ant-table-wrapper {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.admin-panel .ant-table-wrapper > .ant-spin-nested-loading {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.admin-panel .ant-table-wrapper .ant-spin-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.admin-panel .ant-table-wrapper .ant-table {
+  flex: 0 0 auto;
+}
+/* 给分页加间距，使其不与表格贴死 */
+.admin-panel .ant-table-wrapper .ant-pagination {
+  margin-top: auto !important;
+  margin-bottom: 4px !important;
+  padding: 12px 0;
+  z-index: 5;
+  --offset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+/* 智能体详情：tabs 区域内单独纵向滚动（数据超高度时出现纵向滚动条，而不是被外层裁掉） */
+.admin-panel .agent-detail-tabs {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.admin-panel .agent-detail-tabs .ant-tabs-nav {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0 4px;
+}
+.admin-panel .agent-detail-tabs .ant-tabs-content-holder {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.admin-panel .agent-detail-tabs .ant-tabs-content,
+.admin-panel .agent-detail-tabs .ant-tabs-tabpane {
+  height: 100%;
+  min-height: 0;
+}
+.admin-panel .agent-detail-tabs .ant-tabs-tabpane-active {
+  overflow-y: auto;
+  overflow-x: hidden;
+  height: 100%;
+}

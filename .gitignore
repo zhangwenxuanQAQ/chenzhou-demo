@@ -1,18 +1,13 @@
-# Build and Release Folders
-bin-debug/
-bin-release/
-[Oo]bj/
-[Bb]in/
+frontend/node_modules/
+企业数据填报一件事/省税务局/35张表（定）/061007286《资产负债表（适用已执行新金融准则、新收入准则和新租赁准则的一般企业）》.docx
+企业数据填报一件事/
 
-# Other files and folders
-.settings/
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
 
-# Executables
-*.swf
-*.air
-*.ipa
-*.apk
-
-# Project files, i.e. `.project`, `.actionScriptProperties` and `.flexProperties`
-# should NOT be excluded as they contain compiler settings and other important
-# information for Eclipse / Flash Builder.
+# Swift
+.build/
+.DS_Store

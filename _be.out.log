@@ -1,0 +1,8 @@
+[INIT] Demo data seeded successfully.
+INFO:     127.0.0.1:55216 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     Started server process [45556]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8301 (Press CTRL+C to quit)
+[INIT] Demo data seeded successfully.
+INFO:     127.0.0.1:51459 - "GET / HTTP/1.1" 404 Not Found

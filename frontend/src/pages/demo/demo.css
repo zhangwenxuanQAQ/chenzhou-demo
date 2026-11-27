@@ -1,0 +1,240 @@
+/* ═══════════════════════════════════════════════════════════════
+   Demo 演示页公共样式 —— 政府门户金色主题
+   （智能填报演示 / 智能问答演示，位于 GovShell 白卡片内）
+   ═══════════════════════════════════════════════════════════════ */
+
+.demo-page {
+  font-family: "Microsoft YaHei", "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+  color: #333;
+  font-size: 13px;
+}
+
+/* 页头 */
+.demo-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 2px solid #c9a45c;
+  flex-wrap: wrap;
+}
+.demo-header-title {
+  font-size: 19px;
+  font-weight: 700;
+  color: #8c5a00;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.demo-header-hint {
+  font-size: 12px;
+  color: #999;
+  text-align: right;
+  line-height: 1.6;
+}
+
+/* 金色提示条（替代原蓝/绿/紫 banner） */
+.demo-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 14px;
+  margin-bottom: 14px;
+  background: #fdf8e9;
+  border: 1px solid #e6d2a2;
+  border-left: 4px solid #c9a45c;
+}
+.demo-banner-qa,
+.demo-banner-reg,
+.demo-banner-report {
+  background: #fdf8e9;
+  border-color: #e6d2a2;
+  border-left-color: #c9a45c;
+}
+.demo-banner .anticon { color: #a67c00 !important; font-size: 19px !important; margin-top: 2px; }
+.demo-banner-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #7a5a12;
+}
+.demo-banner-desc {
+  font-size: 12px;
+  color: #7a6a45;
+  margin-top: 4px;
+  line-height: 1.7;
+}
+
+/* 步骤条：金色节点 */
+.demo-stepbar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 12px;
+  background: #fffdf7;
+  border: 1px solid #e6d8b4;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.demo-stepbar .step-chip {
+  padding: 4px 11px;
+  border-radius: 2px;
+  font-size: 12px;
+  background: #f7f4eb;
+  color: #999;
+  border: 1px solid #e8e2d3;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all .18s;
+}
+.demo-stepbar .step-chip:hover { color: #a67c00; border-color: #d9c08a; }
+.demo-stepbar .step-chip.active {
+  background: #c9a45c;
+  color: #fff;
+  font-weight: 700;
+  border-color: #b8893a;
+}
+.demo-stepbar .step-chip.done {
+  background: #f8f1df;
+  color: #8c6a1b;
+  border-color: #e6d2a2;
+}
+.demo-stepbar .step-sep { font-size: 12px; color: #c9b887; }
+.demo-stepbar .step-current {
+  margin-left: auto;
+  font-size: 12px;
+  color: #888;
+}
+.demo-stepbar .step-current strong { color: #a67c00; font-weight: 700; margin-left: 3px; }
+
+/* 列表通用 */
+.demo-list { display: flex; flex-direction: column; gap: 8px; }
+.demo-list-item {
+  padding: 8px 12px;
+  border-radius: 2px;
+  background: #faf9f5;
+  border: 1px solid #eae3d2;
+  cursor: pointer;
+  transition: all .2s;
+  font-size: 13px;
+}
+.demo-list-item:hover { background: #fdf8e9; border-color: #d9c08a; }
+.demo-list-item.active {
+  background: #f8f1df;
+  border-color: #c9a45c;
+  font-weight: 700;
+}
+
+/* 标签 chip：统一金色 */
+.demo-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 2px;
+  font-size: 11px;
+  margin-right: 4px;
+  border: 1px solid #e6d2a2;
+  background: #fdf8e9;
+  color: #8c6a1b;
+}
+.demo-chip.green { background: #f4f8e9; color: #5d801f; border-color: #d3e3ae; }
+.demo-chip.blue  { background: #eef3fa; color: #2a5d9e; border-color: #c9d9ee; }
+.demo-chip.orange{ background: #fdf3e5; color: #a86a12; border-color: #ecd0a0; }
+.demo-chip.red   { background: #fdf0ee; color: #b0493a; border-color: #edc8c0; }
+
+/* 自动填充字段（图中表单值用浅金底） */
+.demo-auto-field {
+  padding: 6px 10px;
+  background: #f8f1df;
+  border: 1px solid #e6d2a2;
+  border-radius: 2px;
+  font-size: 13px;
+  color: #7a5a12;
+}
+.demo-auto-label { font-size: 12px; color: #888; }
+.demo-auto-label em { font-style: normal; color: #a67c00; margin-left: 5px; }
+
+/* Token 统计 */
+.demo-token-stat {
+  font-size: 11px;
+  color: #a08d60;
+  margin-top: 8px;
+  padding: 4px 8px;
+  background: #faf7ee;
+  border: 1px dashed #e6d8b4;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+/* 报告卡片 */
+.demo-report-card {
+  border-radius: 2px;
+  border: 1px solid #eae3d2;
+  background: #fff;
+  padding: 12px;
+}
+.demo-report-meta {
+  font-size: 12px;
+  color: #999;
+  margin-top: 8px;
+  display: flex;
+  gap: 12px;
+}
+
+/* 时间线节点：金色 */
+.demo-timeline-node {
+  position: relative;
+  padding: 8px 12px 8px 24px;
+  border-left: 2px solid #e6d8b4;
+}
+.demo-timeline-node::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: 12px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #d9c08a;
+}
+.demo-timeline-node.done::before { background: #8aa64b; }
+.demo-timeline-node.current::before {
+  background: #c9a45c;
+  box-shadow: 0 0 0 4px rgba(201, 164, 92, .2);
+}
+
+/* 双栏 / 三栏布局 */
+.demo-grid { display: grid; grid-template-columns: 280px 1fr; gap: 14px; }
+.demo-grid-3 { display: grid; grid-template-columns: 280px 1fr 300px; gap: 14px; }
+@media (max-width: 1200px) { .demo-grid-3 { grid-template-columns: 240px 1fr 260px; } }
+@media (max-width: 1000px) { .demo-grid, .demo-grid-3 { grid-template-columns: 1fr; } }
+
+/* 滚动区 */
+.demo-scroll { overflow-y: auto; max-height: calc(100vh - 320px); padding-right: 4px; }
+.demo-scroll::-webkit-scrollbar { width: 6px; }
+.demo-scroll::-webkit-scrollbar-thumb { background: #d9c08a; border-radius: 3px; }
+
+/* antd 卡片统一为政府风方角白底 */
+.demo-page .ant-card {
+  border: 1px solid #eae3d2;
+  border-radius: 0;
+  box-shadow: none;
+}
+.demo-page .ant-card-head {
+  background: #fdf8e9;
+  border-bottom: 1px solid #e6d2a2;
+  color: #7a5a12;
+}
+.demo-page .ant-card-head-title { font-weight: 700; }
+.demo-page .ant-card:hover { box-shadow: 0 3px 10px rgba(122, 90, 18, .1); }
+.demo-page .ant-card-body { color: #444; }
+.demo-page .ant-btn-link { color: var(--gov-link); }
+.demo-page .ant-input:focus,
+.demo-page .ant-input-affix-wrapper-focused {
+  border-color: #c9a45c !important;
+  box-shadow: 0 0 0 2px rgba(201, 164, 92, .18) !important;
+}

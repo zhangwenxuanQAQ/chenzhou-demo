@@ -1,0 +1,47 @@
+/* 填报须知页 · 政府门户风格 */
+
+.notice-page { padding-top: 18px; }
+.notice-page-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap;
+  padding-bottom: 14px; margin-bottom: 18px;
+  border-bottom: 2px solid #c9a45c;
+}
+.notice-page-head h2 {
+  margin: 0; font-size: 19px; font-weight: 700; color: #8c5a00;
+  display: flex; align-items: center; gap: 8px;
+}
+
+.notice-list {
+  border: 1px solid #e6d8b4; background: #fffdf7;
+  padding: 12px 18px; margin-bottom: 20px;
+}
+.notice-item {
+  display: flex; gap: 4px; font-size: 13px; line-height: 1.9; color: #444;
+  padding: 3px 0;
+}
+.notice-item b { color: #a67c00; flex: 0 0 auto; }
+
+.notice-agreement {
+  background: #fdf8e9; border-left: 4px solid #c9a45c;
+  padding: 12px 16px; font-size: 13px; line-height: 1.8; color: #6b551e;
+  margin-bottom: 20px;
+}
+
+.advice-flow-grid {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px;
+  margin-bottom: 22px;
+}
+.advice-flow-card {
+  border: 1px solid #e6d8b4; border-left: 4px solid #c9a45c;
+  background: #fff; padding: 12px 14px;
+}
+.advice-flow-card h4 {
+  margin: 0 0 6px; font-size: 13px; font-weight: 700; color: #7a5a12;
+}
+.advice-flow-card p {
+  margin: 0; font-size: 12px; line-height: 1.7; color: #666;
+}
+@media (max-width: 760px) { .advice-flow-grid { grid-template-columns: 1fr; } }
+
+.notice-my-row td { background: #fdf8e9 !important; font-weight: 600; color: #7a5a12; }

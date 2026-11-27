@@ -1,0 +1,427 @@
+/* ═══════════════════════════════════════════════════════════════
+   政府门户风格主题 —— 参照「国家企业信用信息公示系统（湖南）」
+   米白底 / 金色主题 / 白卡片 / 金色线性图标 / 金色表头表格
+   仅作用于 demo 页面作用域，不影响管理控制台
+   ═══════════════════════════════════════════════════════════════ */
+
+:root {
+  --gov-gold:        #c9a45c;
+  --gov-gold-deep:   #a67c00;
+  --gov-gold-dark:   #7a5a12;
+  --gov-gold-line:   #e6d2a2;
+  --gov-gold-soft:   #f8f1df;
+  --gov-gold-pale:   #fdf8e9;
+  --gov-bg:          #faf5e9;
+  --gov-card:        #ffffff;
+  --gov-text:        #333333;
+  --gov-text-2:      #666666;
+  --gov-text-3:      #999999;
+  --gov-link:        #1a55a8;
+  --gov-border:      #e6d8b4;
+  --gov-font:        "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif;
+}
+
+.gov-shell {
+  min-height: 100vh;
+  background: var(--gov-bg);
+  color: var(--gov-text);
+  font-family: var(--gov-font);
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 顶部金色细线 */
+.gov-top-line {
+  height: 6px;
+  background: linear-gradient(90deg, #b8893a 0%, #d9b769 32%, #e6ca8d 50%, #d9b769 68%, #b8893a 100%);
+  flex: 0 0 6px;
+}
+
+/* ── 品牌横幅 ── */
+.gov-banner {
+  position: relative;
+  background: #fff;
+  overflow: hidden;
+  border-bottom: 1px solid #e9dcc0;
+  flex: 0 0 auto;
+}
+.gov-banner-texture {
+  position: absolute;
+  right: 0;
+  top: 0;
+  height: 100%;
+  width: 58%;
+  pointer-events: none;
+  opacity: .9;
+}
+.gov-banner-inner {
+  position: relative;
+  z-index: 1;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 14px 24px 13px;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+.gov-banner-text h1 {
+  margin: 0;
+  font-size: 25px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: .5px;
+  color: #a67c00;
+  font-family: "Microsoft YaHei", "SimHei", sans-serif;
+}
+.gov-banner-text h1 span { font-weight: 700; }
+.gov-banner-text p {
+  margin: 5px 0 0;
+  font-size: 11px;
+  letter-spacing: .2px;
+  color: #b09255;
+  font-family: Georgia, "Times New Roman", serif;
+}
+.gov-banner-slogan {
+  margin-left: auto;
+  font-size: 12px;
+  color: #9b7c3d;
+  padding-left: 16px;
+  border-left: 1px solid #e6d8b4;
+  line-height: 1.6;
+  max-width: 220px;
+}
+
+/* ── 金色信息条 ── */
+.gov-infobar {
+  background: linear-gradient(180deg, #d5b46d 0%, #c9a45c 100%);
+  color: #fff;
+  flex: 0 0 auto;
+}
+.gov-infobar-inner {
+  max-width: 1100px;
+  margin: 0 auto;
+  height: 34px;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+.gov-info-left, .gov-info-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gov-clock { font-size: 14px; opacity: .95; }
+.gov-info-sep {
+  display: inline-block;
+  width: 1px;
+  height: 13px;
+  background: rgba(255, 255, 255, .5);
+  margin: 0 6px;
+}
+.gov-info-user { opacity: .98; }
+.gov-logout {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: none;
+  color: #fff;
+  font-family: var(--gov-font);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 4px 6px;
+}
+.gov-logout:hover { text-decoration: underline; }
+.gov-logout-icon { font-size: 14px; }
+
+/* ── 主体容器 ── */
+.gov-main {
+  width: 100%;
+  max-width: 1440px;
+  margin: 18px auto 24px;
+  padding: 0 20px;
+  flex: 1 0 auto;
+}
+.gov-main-wide { max-width: 1680px; }
+
+/* 白卡片（对应截图主体白底内容区） */
+.gov-card {
+  background: var(--gov-card);
+  border: 1px solid var(--gov-border);
+  padding: 22px 24px 24px;
+  box-shadow: 0 2px 10px rgba(122, 90, 18, .05);
+}
+
+/* 区块标题：左侧金色竖条 */
+.gov-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gov-text);
+  margin: 4px 0 12px;
+  line-height: 1.5;
+}
+.gov-section-title > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.gov-section-title > span:first-child::before {
+  content: '';
+  display: inline-block;
+  width: 4px;
+  height: 14px;
+  background: var(--gov-gold);
+  flex: 0 0 4px;
+}
+.gov-section-extra {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--gov-text-2);
+}
+
+/* ── 功能图标网格（金色线性图标 + 灰色小字） ── */
+.gov-icon-grid {
+  display: grid;
+  gap: 18px 6px;
+  padding: 10px 0 24px;
+  border-bottom: 1px solid #eee8d8;
+  margin-bottom: 18px;
+}
+.gov-icon-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  padding: 6px 2px;
+  border-radius: 4px;
+  transition: background .18s, transform .18s;
+}
+.gov-icon-item:hover {
+  background: var(--gov-gold-pale);
+  transform: translateY(-2px);
+}
+.gov-icon-item.active { background: var(--gov-gold-soft); }
+.gov-icon-item.disabled { opacity: .45; cursor: default; }
+.gov-icon-item.disabled:hover { background: transparent; transform: none; }
+.gov-icon-svg {
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--gov-gold-deep);
+  font-size: 34px;
+}
+.gov-icon-svg svg { width: 100%; height: 100%; stroke-width: 1.4; }
+.gov-icon-item .anticon { font-size: 34px; color: var(--gov-gold-deep); }
+.gov-icon-label {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--gov-text-2);
+  text-align: center;
+}
+.gov-icon-item.active .gov-icon-label { color: var(--gov-gold-deep); font-weight: 700; }
+
+/* ── 金色表头表格 ── */
+.gov-table-wrap { overflow-x: auto; }
+.gov-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.gov-table th {
+  background: #e8d6a8;
+  color: #4a3b17;
+  font-weight: 700;
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid #dcc899;
+  white-space: nowrap;
+}
+.gov-table td {
+  padding: 8px 10px;
+  border: 1px solid #eae3d2;
+  color: #444;
+  background: #fff;
+}
+.gov-table tr:nth-child(even) td { background: #faf9f5; }
+.gov-table tbody tr:hover td { background: var(--gov-gold-pale); }
+.gov-table a,
+.gov-table .gov-link {
+  color: var(--gov-link);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.gov-table a:hover { color: #123c78; }
+.gov-table .gov-center { text-align: center; }
+
+/* ── 通用按钮 / 链接 / 标签 ── */
+.gov-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: linear-gradient(180deg, #d9b769 0%, #c39a4c 100%);
+  border: 1px solid #b8893a;
+  color: #fff;
+  font-family: var(--gov-font);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 18px;
+  border-radius: 2px;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(185, 137, 58, .2);
+}
+.gov-btn:hover { filter: brightness(1.07); }
+.gov-btn-plain {
+  background: #fff;
+  color: var(--gov-gold-deep);
+  border: 1px solid var(--gov-gold-line);
+  box-shadow: none;
+}
+.gov-btn-plain:hover { background: var(--gov-gold-pale); }
+.gov-link { color: var(--gov-link); cursor: pointer; }
+.gov-link:hover { text-decoration: underline; }
+
+.gov-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  line-height: 18px;
+  padding: 0 7px;
+  border: 1px solid var(--gov-gold-line);
+  background: var(--gov-gold-pale);
+  color: var(--gov-gold-deep);
+  border-radius: 2px;
+}
+.gov-tag.gold { background: #c9a45c; border-color: #b8893a; color: #fff; }
+.gov-tag.ok { background: #f1f7e8; border-color: #c8dfa8; color: #4b7a1c; }
+
+/* 演示场景卡（政府风：金色左边框 + 白底） */
+.gov-scene-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+}
+.gov-scene-card {
+  position: relative;
+  background: #fff;
+  border: 1px solid var(--gov-border);
+  border-left: 4px solid var(--gov-gold);
+  padding: 16px 18px;
+  cursor: pointer;
+  transition: box-shadow .18s, transform .18s;
+}
+.gov-scene-card:hover {
+  box-shadow: 0 6px 18px rgba(122, 90, 18, .13);
+  transform: translateY(-2px);
+}
+.gov-scene-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 8px;
+}
+.gov-scene-icon {
+  font-size: 22px;
+  color: var(--gov-gold-deep);
+}
+.gov-scene-card h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #3b2f13;
+}
+.gov-scene-card p {
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.75;
+  color: var(--gov-text-2);
+}
+.gov-scene-go {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gov-gold-deep);
+}
+.gov-scene-go .anticon { margin-left: 4px; }
+
+@media (max-width: 760px) {
+  .gov-scene-grid { grid-template-columns: 1fr; }
+}
+
+/* 提示条（金色浅底，替代原蓝色 banner） */
+.gov-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: var(--gov-gold-pale);
+  border: 1px solid var(--gov-gold-line);
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: #6b551e;
+}
+.gov-notice .gov-notice-icon { color: var(--gov-gold-deep); font-size: 17px; line-height: 1.2; }
+.gov-notice b { color: var(--gov-gold-dark); }
+.gov-notice-title { font-size: 13px; font-weight: 700; color: var(--gov-gold-dark); }
+
+/* 页脚 */
+.gov-footer {
+  flex: 0 0 auto;
+  text-align: center;
+  padding: 18px 16px 22px;
+  color: var(--gov-text-3);
+  font-size: 12px;
+  line-height: 1.9;
+  border-top: 1px solid #e9dcc0;
+  background: #fff;
+}
+.gov-footer p { margin: 0; }
+
+/* ── Ant Design 组件在政府风格下的对齐 ── */
+.gov-shell .ant-btn-primary {
+  background: linear-gradient(180deg, #d9b769, #c39a4c) !important;
+  border-color: #b8893a !important;
+  color: #fff !important;
+  box-shadow: none !important;
+}
+.gov-shell .ant-btn-primary:hover { filter: brightness(1.07); }
+.gov-shell a { color: var(--gov-link); }
+.gov-shell .ant-card {
+  background: #fff;
+  border: 1px solid var(--gov-border);
+  border-radius: 0;
+  box-shadow: none;
+}
+.gov-shell .ant-card-head {
+  background: var(--gov-gold-pale);
+  border-bottom: 1px solid var(--gov-gold-line);
+  color: var(--gov-gold-dark);
+}
+.gov-shell .ant-card-head-title { font-weight: 700; }
+.gov-shell .ant-tag {
+  border-radius: 2px;
+  border-color: var(--gov-gold-line);
+  color: var(--gov-gold-deep);
+  background: var(--gov-gold-pale);
+}
+.gov-shell .ant-tabs-ink-bar { background: var(--gov-gold) !important; }
+.gov-shell .ant-tabs-tab-active .ant-tabs-tab-btn { color: var(--gov-gold-deep) !important; }
+
+@media (max-width: 760px) {
+  .gov-banner-inner { padding: 12px 16px; gap: 10px; }
+  .gov-banner-text h1 { font-size: 18px; }
+  .gov-banner-text p { font-size: 9px; }
+  .gov-banner-slogan { display: none; }
+  .gov-infobar-inner { padding: 0 16px; font-size: 11px; }
+  .gov-info-user { display: none; }
+  .gov-main { padding: 0 10px; margin-top: 12px; }
+  .gov-card { padding: 16px 12px; }
+}
