@@ -178,13 +178,20 @@ export default function AnnualReportList() {
           <Button type="link" size="small" icon={<EditOutlined />} onClick={() => handleFill(r)}>
             填写
           </Button>
-          <Popconfirm title="确定删除该年度报告？" onConfirm={async () => {
-            try {
-              await apiClient.deleteAnnualReport(r.id)
-              message.success('已删除')
-              loadReports()
-            } catch (e) { message.error('删除失败') }
-          }}>
+          <Popconfirm
+            title="确定删除该年度报告？"
+            description="将同步删除后端智能填报记录、历史填报数据及关联对话，且不可恢复。"
+            okText="确认删除" cancelText="取消"
+            okButtonProps={{ danger: true }}
+            onConfirm={async () => {
+              try {
+                const res = await apiClient.deleteAnnualReport(r.id)
+                const d = res.data || {}
+                message.success(`已删除报告（智能填报 ${d.flow || 0} 条、历史填报 ${d.record || 0} 条）`)
+                loadReports()
+              } catch (e) { message.error('删除失败') }
+            }}
+          >
             <Button type="link" size="small" danger icon={<DeleteOutlined />} />
           </Popconfirm>
         </Space>

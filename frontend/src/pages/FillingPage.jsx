@@ -11,6 +11,7 @@ import {
   PlusOutlined, DeleteOutlined, SearchOutlined,
 } from '@ant-design/icons'
 import { apiClient } from '../services/api'
+import { normalizeOptions } from '../data/formOptions'
 import './FillingPage.css'
 
 const { Text } = Typography
@@ -993,11 +994,7 @@ export default function FillingPage() {
                           <div key={j} className="chat-field-opt-group">
                             <span className="chat-field-opt-name">{opt.field_name || opt.code}</span>
                             <div className="chat-field-opt-chips">
-                              {opt.options.map((o, k) => {
-                                // 兼容对象 {label, value} / 字符串
-                                const label = typeof o === 'string' ? o : (o?.label || o?.value || '')
-                                const value = typeof o === 'string' ? o : (o?.value ?? o?.label ?? '')
-                                return (
+                              {normalizeOptions(opt.options).map(({ label, value }, k) => (
                                   <Tag
                                     key={k}
                                     className="chat-field-opt-chip"
@@ -1005,8 +1002,7 @@ export default function FillingPage() {
                                   >
                                     {label}
                                   </Tag>
-                                )
-                              })}
+                                ))}
                             </div>
                           </div>
                         ))}

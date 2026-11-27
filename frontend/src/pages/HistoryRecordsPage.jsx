@@ -106,6 +106,13 @@ export default function HistoryRecordsPage() {
       ),
     },
     {
+      title: '创建人',
+      dataIndex: 'user_display_name',
+      key: 'creator',
+      width: 140,
+      render: (_, r) => r.user_display_name || r.user_username || (r.is_owner ? '我' : `用户 #${r.user_id}`),
+    },
+    {
       title: '字段数',
       dataIndex: 'data',
       key: 'field_count',
@@ -232,6 +239,9 @@ export default function HistoryRecordsPage() {
               <Descriptions.Item label="记录 ID">{detail.id}</Descriptions.Item>
               <Descriptions.Item label="状态">
                 {(() => { const k = normalizeStatus(detail.status); const t = STATUS_TAG[k]; return <Tag color={t.color}>{t.label}</Tag> })()}
+              </Descriptions.Item>
+              <Descriptions.Item label="创建人">
+                {detail.user_display_name || detail.user_username || `用户 #${detail.user_id}`}
               </Descriptions.Item>
               <Descriptions.Item label="填报时间">{detail.created_at}</Descriptions.Item>
               <Descriptions.Item label="最近更新">{detail.updated_at}</Descriptions.Item>

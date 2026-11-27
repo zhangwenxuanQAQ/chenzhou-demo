@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   app:
     build:
@@ -11,13 +9,15 @@ services:
       - "8301:8301"   # 后端 API（兼容直接访问 8301）
     volumes:
       - ./data:/app/data
-      - ../config.yaml:/app/backend/config.yaml
+      # 挂载到 /app/config.yaml：容器内 config.py 的项目根是 /app
+      - ../config.yaml:/app/config.yaml
     environment:
       - TZ=Asia/Shanghai
       - PORT=8301
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-sf", "http://localhost:8301/api/health"]
+      # python:3.11-slim 未内置 curl，使用 python 标准库探测
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8301/api/health', timeout=3)"]
       interval: 30s
       timeout: 5s
       retries: 3

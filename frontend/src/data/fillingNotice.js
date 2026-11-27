@@ -44,6 +44,23 @@ export const FILLING_NOTICE_LINES = [
   '16、温馨提示：须点击“预览并公示”菜单下“提交并公示”按钮后，方完成年报填报。',
 ]
 
-/** 首次登录确认标记（按用户维度） */
-export const noticeConfirmedKey = (username = '') =>
-  `annual-notice-confirmed:${username || 'default'}`
+/**
+ * 登录会话级须知确认标记。
+ * 每次登录都会清除（见 context.clearNoticeSession），因此：
+ *  - 登录进去后必然弹出填报须知；
+ *  - 确认前不能进行后续操作；
+ *  - 切换账号 / 退出重登会重新弹出；
+ *  - 同一会话内刷新页面不会重复弹。
+ * key 用当前登录身份（API Key 优先），避免资料异步刷新导致标识漂移。
+ */
+export const NOTICE_SESSION_PREFIX = 'annual-notice-session:'
+export const noticeSessionKey = (identity = '') =>
+  `${NOTICE_SESSION_PREFIX}${identity || 'default'}`
+
+export const clearNoticeSession = () => {
+  try {
+    Object.keys(sessionStorage)
+      .filter(k => k.startsWith(NOTICE_SESSION_PREFIX))
+      .forEach(k => sessionStorage.removeItem(k))
+  } catch { /* ignore */ }
+}

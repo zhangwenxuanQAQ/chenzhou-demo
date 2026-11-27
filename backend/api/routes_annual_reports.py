@@ -1,11 +1,19 @@
 """
 API routes - 对外演示门户的年度报告列表。
 
-- GET    /api/annual-reports          当前登录用户创建的年度报告列表
-- POST   /api/annual-reports          创建年度报告（表单模版 + 年度唯一）
-- PUT    /api/annual-reports/{id}     更新进度 / 状态
-- DELETE /api/annual-reports/{id}     删除报告（仅本人）
+- GET    /api/annual-reports                     当前登录用户创建的年度报告列表
+- POST   /api/annual-reports                     创建年度报告（表单模版 + 年度唯一）
+- PUT    /api/annual-reports/{id}                更新进度 / 状态
+- DELETE /api/annual-reports/{id}                删除报告（含智能填报流程与历史填报数据）
+- GET    /api/annual-reports/{id}/history-matches  按信息项编码比对历史填报数据
+
+数据联动约定：
+  每份年度报告一一对应
+    · 一条 form_records（用户历史填报数据，/api/users/me/records）
+    · 一条 filling_flows（后端「智能填报」列表，/api/filling/flows）
+  保存填报数据时三处同步；删除报告时一并清除。
 """
+import json
 import logging
 from datetime import datetime
 
@@ -32,38 +40,100 @@ def _row_to_dict(row):
     return d
 
 
+def _new_form_record(conn, user_id, template_id, data_json='{}'):
+    now = _now()
+    cur = conn.execute(
+        "INSERT INTO form_records "
+        "(user_id, template_id, data_json, status, progress, created_at, updated_at) "
+        "VALUES (?,?,?,?,?,?,?)",
+        (user_id, template_id, data_json, 'draft', 0, now, now),
+    )
+    return cur.lastrowid
+
+
+def _new_filling_flow(conn, user_id, template_id, name, tpl_name, version):
+    now = _now()
+    cur = conn.execute(
+        "INSERT INTO filling_flows "
+        "(name, description, form_id, form_version, form_name, status, progress, "
+        " data_json, created_by, created_at, updated_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        (name, '演示门户年度报告自动创建', template_id, version, tpl_name,
+         'draft', 0, '{}', user_id, now, now),
+    )
+    return cur.lastrowid
+
+
+def _ensure_bindings(conn, row, user_id, used_records):
+    """为报告补齐独立的历史填报记录与智能填报流程（兼容历史数据）。
+
+    历史版本曾让多份报告复用同一条 draft form_record，这里对共用/失效的
+    记录另建独立副本，保证删除单份报告不会误伤其它报告。
+    """
+    d = dict(row)
+    record_id = d.get('record_id')
+    flow_id = d.get('flow_id')
+    changed = False
+    old_data = '{}'
+
+    if record_id:
+        r = conn.execute("SELECT data_json FROM form_records WHERE id=?", (record_id,)).fetchone()
+        if r:
+            old_data = r['data_json'] or '{}'
+        if not r or record_id in used_records:
+            record_id = None
+    if not record_id:
+        record_id = _new_form_record(conn, user_id, d['template_id'], old_data)
+        changed = True
+    used_records.add(record_id)
+
+    if flow_id:
+        f = conn.execute("SELECT id FROM filling_flows WHERE id=?", (flow_id,)).fetchone()
+        if not f:
+            flow_id = None
+    if not flow_id:
+        flow_id = _new_filling_flow(
+            conn, user_id, d['template_id'], d.get('name') or '年度报告',
+            d.get('template_name') or '', d.get('template_version') or 'v1.0')
+        changed = True
+
+    if changed:
+        conn.execute("UPDATE annual_reports SET record_id=?, flow_id=? WHERE id=?",
+                     (record_id, flow_id, d['id']))
+    return record_id, flow_id
+
+
+_REPORT_SQL = (
+    "SELECT ar.*, ft.name AS template_name_current, ft.current_version "
+    "FROM annual_reports ar "
+    "LEFT JOIN form_templates ft ON ft.id = ar.template_id "
+    "WHERE ar.user_id = ? ORDER BY ar.updated_at DESC, ar.id DESC"
+)
+
+
 @router.get("")
 @router.get("/")
 async def list_reports(request: Request, user: dict = Depends(_require_user)):
-    """仅返回当前登录用户创建的年度报告。"""
+    """仅返回当前登录用户创建的年度报告，并补齐与后端智能填报/历史数据的绑定。"""
     conn = database.get_connection()
-    rows = conn.execute(
-        "SELECT ar.*, ft.name AS template_name_current, ft.current_version "
-        "FROM annual_reports ar "
-        "LEFT JOIN form_templates ft ON ft.id = ar.template_id "
-        "WHERE ar.user_id = ? ORDER BY ar.updated_at DESC, ar.id DESC",
-        (user['id'],),
-    ).fetchall()
-    # 兼容历史报告：首次访问时补建智能填报记录
-    for r in rows:
-        if not r['record_id']:
-            record = form_service.get_filling_record(user['id'], r['template_id'])
-            if record and record.get('id'):
-                with database.write_lock():
-                    with conn:
-                        conn.execute("UPDATE annual_reports SET record_id=? WHERE id=?",
-                                     (record['id'], r['id']))
-                r = conn.execute(
-                    "SELECT ar.*, ft.name AS template_name_current, ft.current_version "
-                    "FROM annual_reports ar LEFT JOIN form_templates ft ON ft.id = ar.template_id "
-                    "WHERE ar.id=?", (r['id'],)).fetchone()
+    rows = conn.execute(_REPORT_SQL, (user['id'],)).fetchall()
+    used = set()
+    with database.write_lock():
+        with conn:
+            for r in rows:
+                _ensure_bindings(conn, r, user['id'], used)
+    rows = conn.execute(_REPORT_SQL, (user['id'],)).fetchall()
     return {"code": 0, "data": [_row_to_dict(r) for r in rows]}
 
 
 @router.post("")
 @router.post("/")
 async def create_report(request: Request, user: dict = Depends(_require_user)):
-    """创建年度报告：同一用户、同一表单模版、同一年度只能创建一次。"""
+    """创建年度报告：同一用户、同一表单模版、同一年度只能创建一次。
+
+    同时创建：独立的历史填报记录（form_records）与后端智能填报流程
+    （filling_flows），使演示端报告在管理端「智能填报」列表中可见。
+    """
     body = await request.json()
     template_id = body.get('template_id')
     year = body.get('year')
@@ -93,23 +163,28 @@ async def create_report(request: Request, user: dict = Depends(_require_user)):
     now = _now()
     name = f"{tpl['name']}（{year}年度）"
     created_by = user.get('display_name') or user.get('username') or ''
-    # 每个报告绑定一份智能填报记录，供右侧报告助手流式对话与实时保存使用
-    record = form_service.get_filling_record(user['id'], template_id)
-    record_id = record.get('id') if record else None
+    version = tpl['current_version'] or 'v1.0'
     with database.write_lock():
         with conn:
             try:
+                # 1) 独立历史填报记录（不复用其它报告的 draft）
+                record_id = _new_form_record(conn, user['id'], template_id)
+                # 2) 智能填报流程
+                flow_id = _new_filling_flow(
+                    conn, user['id'], template_id, name, tpl['name'], version)
+                # 3) 年度报告
                 cur = conn.execute(
                     "INSERT INTO annual_reports "
                     "(user_id, username, template_id, template_name, template_version, "
-                    " year, name, status, progress, created_by, record_id, created_at, updated_at) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    " year, name, status, progress, created_by, record_id, flow_id, "
+                    " created_at, updated_at) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (user['id'], user.get('username', ''), template_id, tpl['name'],
-                     tpl['current_version'] or 'v1.0', year, name, 'draft', 0,
-                     created_by, record_id, now, now),
+                     version, year, name, 'draft', 0,
+                     created_by, record_id, flow_id, now, now),
                 )
             except Exception as e:
-                # 并发情况下依赖数据库唯一约束兜底
+                # 并发情况下依赖数据库唯一约束兜底（整个事务回滚，不残留脏数据）
                 if 'UNIQUE' in str(e).upper():
                     return JSONResponse(
                         {"code": 409, "message": "该表单模版的该年度年报已创建，请勿重复创建"},
@@ -136,25 +211,145 @@ async def update_report(report_id: int, request: Request, user: dict = Depends(_
         progress = int(progress)
     except (TypeError, ValueError):
         progress = row['progress']
+    flow_id = dict(row).get('flow_id')
     with database.write_lock():
         with conn:
             conn.execute(
                 "UPDATE annual_reports SET status=?, progress=?, updated_at=? WHERE id=?",
                 (status, progress, _now(), report_id),
             )
+            if flow_id:
+                conn.execute(
+                    "UPDATE filling_flows SET status=?, progress=?, updated_at=? WHERE id=?",
+                    (status, progress, _now(), flow_id),
+                )
     row = conn.execute("SELECT * FROM annual_reports WHERE id = ?", (report_id,)).fetchone()
     return {"code": 0, "data": _row_to_dict(row)}
 
 
-@router.delete("/{report_id}")
-async def delete_report(report_id: int, request: Request, user: dict = Depends(_require_user)):
+@router.get("/{report_id}/history-matches")
+async def history_matches(report_id: int, request: Request,
+                          user: dict = Depends(_require_user)):
+    """当前报告的信息项（编码）与用户其它历史填报数据中相同编码的值。
+
+    供填报页弹窗展示，用户可勾选后复制到当前表单。
+    """
     conn = database.get_connection()
     row = conn.execute(
-        "SELECT id FROM annual_reports WHERE id=? AND user_id=?", (report_id, user['id'])
+        "SELECT * FROM annual_reports WHERE id=? AND user_id=?", (report_id, user['id'])
     ).fetchone()
     if not row:
         raise HTTPException(404, "报告不存在或无权限")
+    d = dict(row)
+
+    version = form_service.get_version_by_template(d['template_id'])
+    fields = [
+        f for f in ((version or {}).get('fields') or [])
+        if f.get('code') and (f.get('field_type') or f.get('type')) != 'step'
+    ]
+    rec = form_service.get_record(d['record_id']) if d.get('record_id') else None
+    current = (rec or {}).get('data') or {}
+
+    rows = conn.execute(
+        "SELECT fr.id, fr.template_id, ft.name AS template_name, fr.data_json, "
+        "fr.status, fr.updated_at "
+        "FROM form_records fr LEFT JOIN form_templates ft ON ft.id = fr.template_id "
+        "WHERE fr.user_id = ? AND fr.id <> ? ORDER BY fr.updated_at DESC, fr.id DESC",
+        (user['id'], d.get('record_id') or -1),
+    ).fetchall()
+    hist = []
+    for r in rows:
+        try:
+            data = json.loads(r['data_json'] or '{}')
+        except Exception:
+            data = {}
+        if isinstance(data, dict) and data:
+            hist.append({
+                'record_id': r['id'],
+                'template_name': r['template_name'] or '历史填报',
+                'status': r['status'] or '',
+                'updated_at': r['updated_at'] or '',
+                'data': data,
+            })
+
+    out = []
+    for f in fields:
+        code = f['code']
+        candidates, seen = [], set()
+        for h in hist:
+            if code not in h['data']:
+                continue
+            v = h['data'][code]
+            if v is None or (not isinstance(v, (list, dict)) and str(v).strip() == ''):
+                continue
+            key = json.dumps(v, ensure_ascii=False, sort_keys=True, default=str)
+            if key in seen:
+                continue
+            seen.add(key)
+            candidates.append({
+                'value': v,
+                'record_id': h['record_id'],
+                'template_name': h['template_name'],
+                'status': h['status'],
+                'updated_at': h['updated_at'],
+            })
+        if candidates:
+            out.append({
+                'code': code,
+                'name': f.get('name') or code,
+                'current': current.get(code, ''),
+                'candidates': candidates[:8],
+            })
+    return {"code": 0, "data": {
+        "fields": out,
+        "history_count": len(hist),
+        "record_id": d.get('record_id'),
+        "flow_id": d.get('flow_id'),
+    }}
+
+
+@router.delete("/{report_id}")
+async def delete_report(report_id: int, request: Request, user: dict = Depends(_require_user)):
+    """删除报告，并同步删除后端智能填报流程、历史填报数据及关联聊天数据。"""
+    conn = database.get_connection()
+    row = conn.execute(
+        "SELECT * FROM annual_reports WHERE id=? AND user_id=?", (report_id, user['id'])
+    ).fetchone()
+    if not row:
+        raise HTTPException(404, "报告不存在或无权限")
+    d = dict(row)
+    record_id = d.get('record_id')
+    flow_id = d.get('flow_id')
+    deleted = {'report': 0, 'flow': 0, 'record': 0}
+
     with database.write_lock():
         with conn:
-            conn.execute("DELETE FROM annual_reports WHERE id=?", (report_id,))
-    return {"code": 0, "message": "报告已删除"}
+            cur = conn.execute("DELETE FROM annual_reports WHERE id=?", (report_id,))
+            deleted['report'] = cur.rowcount or 0
+            if flow_id:
+                cur = conn.execute(
+                    "DELETE FROM filling_flows WHERE id=? AND created_by=?",
+                    (flow_id, user['id']),
+                )
+                deleted['flow'] = cur.rowcount or 0
+            # 历史填报记录：仅当没有其它报告仍在引用时才删除
+            if record_id:
+                others = conn.execute(
+                    "SELECT COUNT(*) AS c FROM annual_reports WHERE record_id=?",
+                    (record_id,),
+                ).fetchone()
+                if not others or not others['c']:
+                    conn.execute(
+                        "DELETE FROM chat_messages WHERE session_id IN "
+                        "(SELECT id FROM chat_sessions WHERE form_record_id=?)",
+                        (record_id,),
+                    )
+                    conn.execute(
+                        "DELETE FROM chat_sessions WHERE form_record_id=?", (record_id,)
+                    )
+                    cur = conn.execute(
+                        "DELETE FROM form_records WHERE id=? AND user_id=?",
+                        (record_id, user['id']),
+                    )
+                    deleted['record'] = cur.rowcount or 0
+    return {"code": 0, "data": deleted, "message": "报告及关联填报数据已删除"}

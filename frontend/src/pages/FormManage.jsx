@@ -18,6 +18,7 @@ import {
 import apiClient from '../services/api'
 import SearchBar from '../components/SearchBar'
 import { VALIDATION_RULES, ruleLabelOf } from '../data/validationRules'
+import { normalizeOptions } from '../data/formOptions'
 
 const { Text } = Typography
 const { TextArea } = Input
@@ -990,12 +991,10 @@ export default function FormManage() {
       delete formVal.step_children
     }
     itemForm.setFieldsValue(formVal)
-    // set optionsRows from array
-    if (Array.isArray(r.options) && r.options.length) {
-      setOptionsRows(r.options.map(o => ({ label: o.label || '', value: o.value || '' })))
-    } else {
-      setOptionsRows([])
-    }
+    // set optionsRows from array（兼容 {label,value} 与历史字符串 "1 是"）
+    setOptionsRows(Array.isArray(r.options) && r.options.length
+      ? normalizeOptions(r.options).map(o => ({ label: o.label, value: o.value }))
+      : [])
     setItemModal(true)
   }
 

@@ -26,10 +26,19 @@ def _row_to_dict(row) -> dict:
 
 def list_flows(user_id: int,
                name: Optional[str] = None,
-               status: Optional[str] = None) -> List[dict]:
+               status: Optional[str] = None,
+               include_all: bool = False) -> List[dict]:
+    """填报流程列表。
+
+    include_all=True 时返回全部用户的流程（管理端 admin 查看），
+    否则只返回 user_id 名下的流程。
+    """
     conn = get_connection()
-    sql = "SELECT * FROM filling_flows WHERE created_by = ?"
-    args: list = [user_id]
+    sql = "SELECT * FROM filling_flows"
+    args: list = []
+    if not include_all:
+        sql += " WHERE created_by = ?"
+        args.append(user_id)
     if name:
         sql += " AND (name LIKE ? OR form_name LIKE ?)"
         args += [f'%{name}%', f'%{name}%']

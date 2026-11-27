@@ -402,7 +402,7 @@ DEPT_FORMS = [
         "fields": [
             {"code": "step_hg_qual", "name": "企业资质", "field_type": "step"},
             {"code": "hg_1_1", "name": "报关企业标识", "field_type": "select", "required": True, "parent": "step_hg_qual", "options": ["0 正式报关", "1 报关代理"]},
-            {"code": "hg_1_2", "name": "是否进口贴息", "field_type": "select", "required": True, "parent": "step_hg_qual", "options": ["0 否", "1 是"]},
+            {"code": "hg_1_2", "name": "是否进口贴息", "field_type": "select", "required": True, "parent": "step_hg_qual", "options": [{"label": "否", "value": "0"}, {"label": "是", "value": "1"}]},
             {"code": "hg_1_3", "name": "海关备案", "field_type": "select", "required": True, "parent": "step_hg_qual", "options": ["0 无", "1 有"]},
             {"code": "hg_1_4", "name": "岗位状态", "field_type": "select", "required": True, "parent": "step_hg_qual", "options": ["在岗", "离岗"]},
 

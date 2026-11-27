@@ -114,13 +114,32 @@ def upsert_demo_enterprise_users(db=None):
 
 def _upsert_item(db, code, name, field_type, required, options, category,
                  verification='', description='', sort_order=0, now=None,
-                 template_id=None, parent_id=None, validation_rule=''):
+                 template_id=None, parent_id=None, validation_rule='',
+                 overwrite=False):
     """单个 form_items upsert，返回 item id。
 
     必须写入 template_id：管理端「信息项管理」按当前表单模板 id 过滤，
     未绑定模板的信息项在表单详情里看不到。
+
+    默认 ``overwrite=False``：后端每次启动都会调用 seed，此时**不能**把管理端
+    在「信息项管理」里做的最新修改（必填、名称、类型、选项等）冲掉，否则演示端
+    创建/打开的报告会退回发布时的旧配置。已存在的信息项只补齐可能缺失的模板
+    绑定关系；需要强制用源数据重置时传 ``overwrite=True``。
     """
     now = now or datetime.now().isoformat()
+    if not overwrite:
+        existing = db.execute(
+            "SELECT id, template_id, parent_id FROM form_items WHERE code = ?", (code,)
+        ).fetchone()
+        if existing:
+            # 只补历史数据缺失的绑定关系，不动任何用户可编辑字段
+            if template_id is not None and not existing['template_id']:
+                db.execute("UPDATE form_items SET template_id=? WHERE id=?",
+                           (template_id, existing['id']))
+            if parent_id is not None and not existing['parent_id']:
+                db.execute("UPDATE form_items SET parent_id=? WHERE id=?",
+                           (parent_id, existing['id']))
+            return existing['id']
     db.execute(
         "INSERT INTO form_items (name, code, field_type, required, options_json, category, "
         "verification, validation_rule, description, is_active, sort_order, created_at, updated_at, "
@@ -140,6 +159,30 @@ def _upsert_item(db, code, name, field_type, required, options, category,
     )
     row = db.execute("SELECT id FROM form_items WHERE code = ?", (code,)).fetchone()
     return row['id']
+
+
+def _snapshot_field(db, item_id, group_name=''):
+    """从 form_items 读取最新信息项构造版本快照字段。
+
+    版本快照 / 布局 HTML 也必须以管理端的最新信息项为准（必填星号、名称、
+    选项等），而不是种子数据里的旧值。
+    """
+    r = db.execute("SELECT * FROM form_items WHERE id = ?", (item_id,)).fetchone()
+    if not r:
+        return None
+    try:
+        opts = json.loads(r['options_json'] or '[]')
+    except Exception:
+        opts = []
+    return {
+        'id': r['id'], 'code': r['code'], 'name': r['name'],
+        'field_type': r['field_type'], 'required': r['required'],
+        'options': opts, 'parent_id': r['parent_id'],
+        'description': r['description'] or '',
+        'verification': r['verification'] or '',
+        'validation_rule': r['validation_rule'] or '',
+        'group': group_name,
+    }
 
 
 # 管理端「字段联动规则」抽屉使用的行格式：
@@ -259,8 +302,11 @@ def _build_linkage_rows(groups, type_rules, extra_rules, conditional):
     return rows
 
 
-def upsert_market_supervision_form(db=None):
-    """市监年报表单（24 分组 / 201 信息项）入库并在管理端发布，幂等。"""
+def upsert_market_supervision_form(db=None, overwrite=False):
+    """市监年报表单（24 分组 / 201 信息项）入库并在管理端发布，幂等。
+
+    ``overwrite=True`` 时用源数据强制刷新已存在的信息项（默认保留管理端修改）。
+    """
     if db is None:
         db = get_connection()
     payload = _load_json(FORM_JSON)
@@ -306,11 +352,10 @@ def upsert_market_supervision_form(db=None):
         step_code = f"MS_STEP_{gid}"
         step_id = _upsert_item(db, step_code, g.get('name', gid), 'step', False, [],
                                MARKET_CATEGORY, sort_order=sort, now=now,
-                               template_id=tpl_id)
-        fields_snapshot.append({
-            'id': step_id, 'code': step_code, 'name': g.get('name', gid),
-            'field_type': 'step', 'required': 0, 'options': [], 'parent_id': None,
-        })
+                               template_id=tpl_id, overwrite=overwrite)
+        step_snap = _snapshot_field(db, step_id, g.get('name', gid))
+        if step_snap:
+            fields_snapshot.append(step_snap)
         sort += 1
         for f in g.get('fields', []):
             code = f.get('code')
@@ -333,14 +378,11 @@ def upsert_market_supervision_form(db=None):
                                    MARKET_CATEGORY, verification=f.get('verify', ''),
                                    validation_rule=val_rule,
                                    description=description, sort_order=sort, now=now,
-                                   template_id=tpl_id, parent_id=step_id)
-            fields_snapshot.append({
-                'id': item_id, 'code': code, 'name': f.get('name', code),
-                'field_type': ftype, 'required': required, 'options': options,
-                'parent_id': step_id, 'description': description,
-                'verification': f.get('verify', ''), 'validation_rule': val_rule,
-                'group': g.get('name', gid),
-            })
+                                   template_id=tpl_id, parent_id=step_id,
+                                   overwrite=overwrite)
+            snap = _snapshot_field(db, item_id, g.get('name', gid))
+            if snap:
+                fields_snapshot.append(snap)
             sort += 1
 
     # 2) 版本快照 / 布局 / 联动规则（规则行与页面规则抽屉格式一致）
@@ -394,12 +436,14 @@ def upsert_market_supervision_form(db=None):
     return tpl_id
 
 
-def seed_demo_entities(db=None):
+def seed_demo_entities(db=None, overwrite=False):
     if db is None:
         db = get_connection()
     upsert_demo_enterprise_users(db)
-    upsert_market_supervision_form(db)
+    upsert_market_supervision_form(db, overwrite=overwrite)
 
 
 if __name__ == '__main__':
-    seed_demo_entities()
+    import sys
+    # 默认保留管理端修改；`python seed_demo_entities.py --force` 强制用源数据重置
+    seed_demo_entities(overwrite='--force' in sys.argv)

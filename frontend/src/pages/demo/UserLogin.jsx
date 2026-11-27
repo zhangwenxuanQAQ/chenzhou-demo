@@ -6,7 +6,7 @@ import {
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context'
 import GovShell from './GovShell'
-import { findEnterpriseUser } from '../../data/enterpriseUsers'
+import { ENTERPRISE_USERS, findEnterpriseUserByAccount } from '../../data/enterpriseUsers'
 import './UserLogin.css'
 
 // 四种登录方式（顶部横排 tab，与示意图金色高亮 tab 一致）
@@ -64,7 +64,7 @@ const MOCK_CA_INFO = { phone: '4006682666', qq: '4006682666' }
 export default function UserLogin() {
   const nav = useNavigate()
   const {
-    mockEnterpriseLogin, mockPasswordLogin, mockSmsLogin, mockQrcodeLogin, mockCaLogin,
+    mockEnterpriseLogin, mockSmsLogin, mockQrcodeLogin, mockCaLogin,
   } = useAuth()
 
 
@@ -123,8 +123,9 @@ export default function UserLogin() {
     if (!/^1[3-9]\d{9}$/.test(lPhone)) { message.warning('请输入联络员手机号码'); return }
     if (!lSms)               { message.warning('请输入验证码'); return }
     if (lSms !== '123456')   { message.error('验证码错误，请重新输入'); return }
-    // 按统一社会信用代码/注册号匹配模拟主体，登录后保留企业类型等信息
-    const res = findEnterpriseUser(lCredit.trim(), '')
+    // 按统一社会信用代码/注册号精确匹配经营主体（验证码登录，不校验密码）。
+    // 匹配到即用该主体自己的 API Key，确保报告/历史数据按账号隔离。
+    const res = findEnterpriseUserByAccount(lCredit.trim())
     if (res.ok) {
       await mockEnterpriseLogin(res.user, 'liaison')
     } else {
@@ -145,7 +146,7 @@ export default function UserLogin() {
       return
     }
     // 按统一社会信用代码/注册号匹配模拟企业账号（仅限个体工商户）
-    const res = findEnterpriseUser(oCredit.trim(), '')
+    const res = findEnterpriseUserByAccount(oCredit.trim())
     const matched = res.user
     if (matched && matched.companyTypeKey !== 'individual') {
       message.warning('经营者登录仅适用于个体工商户，请改用其他登录方式')
@@ -154,7 +155,10 @@ export default function UserLogin() {
     if (matched) {
       await mockEnterpriseLogin(matched, 'operator')
     } else {
-      mockPasswordLogin(oIdc)
+      // 未匹配到演示主体时，仍绑定到一个明确的个体工商户主体，
+      // 避免回退到共享 API Key 造成跨账号数据串号。
+      const fallbackIndividual = ENTERPRISE_USERS.find(u => u.companyTypeKey === 'individual')
+      await mockEnterpriseLogin(fallbackIndividual, 'operator')
     }
     message.success('经营者登录成功')
     goHome()

@@ -182,6 +182,7 @@ async def qa_chat_stream(request: Request, user: dict = Depends(_require_apikey)
 
     system_prompt = filing_service.build_qa_reports_system_prompt(
         user['id'], user, focus_report_id=focus_report_id)
+    report_stats = filing_service.get_qa_reports_stats(user['id'], focus_report_id)
 
     chat_service.add_message(session_id, 'user', question, file_id)
 
@@ -189,6 +190,7 @@ async def qa_chat_stream(request: Request, user: dict = Depends(_require_apikey)
         return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
     def gen():
+        nonlocal hermes_session_id
         answer_parts = []
         try:
             yield _sse({
@@ -197,6 +199,22 @@ async def qa_chat_stream(request: Request, user: dict = Depends(_require_apikey)
                 'hermes_session_id': hermes_session_id,
                 'bot_id': session.get('bot_id'),
                 'bot_name': (bot or {}).get('name', ''),
+            })
+            # 真实发生的上下文加载步骤：把当前用户全部报告与信息项注入 Hermes
+            yield _sse({
+                'type': 'tool_start',
+                'tool_call_id': 'ctx-load',
+                'name': '读取年度报告与表单信息项',
+                'arguments': (f"user_id={user['id']}, "
+                              f"report_id={focus_report_id or '全部报告'}"),
+            })
+            yield _sse({
+                'type': 'tool_result',
+                'tool_call_id': 'ctx-load',
+                'name': '读取年度报告与表单信息项',
+                'result': (f"已加载 {report_stats['report_count']} 份年度报告、"
+                           f"{report_stats['fields_count']} 个信息项，"
+                           "并作为系统提示词注入 Hermes Agent"),
             })
             hermes = agent_service.get_service()
             if not hermes_session_id:
@@ -319,6 +337,12 @@ async def create_flow_session(request: Request, user: dict = Depends(_require_ap
     if not form_record_id:
         raise HTTPException(400, "form_record_id 不能为空")
     title = body.get('title') or '新对话'
+    # 用户隔离：表单记录必须属于当前登录用户，禁止为他人记录创建会话
+    from services import form_service as _form_service
+    rec = _form_service.get_record(int(form_record_id))
+    if not rec or ((user.get('role') or '').strip().lower() != 'admin'
+                   and int(rec.get('user_id') or 0) != int(user['id'])):
+        raise HTTPException(404, "填报记录不存在或无权限")
     session = chat_service.create_session(
         int(user['id']), bot_id=None, title=title, form_record_id=int(form_record_id))
     return {"code": 0, "data": session, "message": "会话创建成功"}

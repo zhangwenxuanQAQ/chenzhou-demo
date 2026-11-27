@@ -251,6 +251,8 @@ def get_template_versions(template_id: int) -> list:
             d['linkage'] = json.loads(d.get('linkage_json', '[]') or '[]')
         except Exception:
             d['linkage'] = []
+        # 演示端以最新信息项为准：管理端改过的必填/名称/选项等立即反映到版本字段
+        d['fields'] = _latest_fields_from_items(template_id, d.get('fields') or [])
         result.append(d)
     return result
 
@@ -288,6 +290,54 @@ def _load_version_fields(v: dict):
     return v
 
 
+def _latest_fields_from_items(template_id: int, snapshot_fields: list) -> list:
+    """以 form_items 表的最新信息项为准，重建版本快照的 fields。
+
+    管理端在「表单模板」里修改信息项（必填、名称、类型、选项、所属步骤等）时
+    只写入 form_items；而演示端报告填写页、报告助手、QA 上下文读取的是发布版本
+    fields_json 快照。这里在读取版本时按最新信息项重建字段，保证创建/打开报告
+    始终使用最新信息项，而不是发布当时冻结的旧值。
+
+    - 以 form_items（sort_order / id）为权威顺序与集合，自动纳入新增项、剔除删项；
+    - 保留快照中同 id/code 字段的扩展元数据（如 group）；
+    - 该模板未绑定任何信息项时退回原快照，兼容旧模板。
+    """
+    try:
+        items = list_form_items(template_id=template_id)
+    except Exception:
+        return snapshot_fields
+    if not items:
+        return snapshot_fields
+    snap = snapshot_fields or []
+    old_by_id = {f.get('id'): f for f in snap
+                 if isinstance(f, dict) and f.get('id') is not None}
+    old_by_code = {f.get('code'): f for f in snap
+                   if isinstance(f, dict) and f.get('code')}
+    merged = []
+    for it in items:
+        old = old_by_id.get(it.get('id')) or old_by_code.get(it.get('code')) or {}
+        f = dict(old)
+        f.update({
+            'id': it.get('id'),
+            'code': it.get('code') or f.get('code') or '',
+            'name': it.get('name') or f.get('name') or '',
+            'field_type': it.get('field_type') or f.get('field_type') or 'text',
+            'required': 1 if it.get('required') else 0,
+            'options': it.get('options') or [],
+            'parent_id': it.get('parent_id'),
+            'placeholder': (it.get('placeholder') if it.get('placeholder') is not None
+                            else f.get('placeholder', '')),
+            'description': (it.get('description') if it.get('description') is not None
+                            else f.get('description', '')),
+            'verification': (it.get('verification') if it.get('verification') is not None
+                             else f.get('verification', '')),
+            'validation_rule': (it.get('validation_rule') if it.get('validation_rule') is not None
+                                else f.get('validation_rule', '')),
+        })
+        merged.append(f)
+    return merged
+
+
 def get_version_by_template(template_id: int):
     """Get the current (latest published) version of a template.
 
@@ -310,19 +360,20 @@ def get_version_by_template(template_id: int):
         published = parsed  # 无 published 则取最新一条
 
     if len(published) == 1:
-        return published[0]
+        chosen = published[0]
+    else:
+        # 多个 published：选 fields 与 html 重叠度最高的（重合 >= 0.5 才用），
+        # 否则退回最新 id（保持向后兼容）。
+        best, best_ratio = published[-1], -1.0
+        for v in published:
+            r = _version_overlap_ratio(v)
+            if r > best_ratio:
+                best, best_ratio = v, r
+        chosen = best if best_ratio >= 0.5 else max(published, key=lambda x: x['id'])
 
-    # 多个 published：选 fields 与 html 重叠度最高的（重合 >= 0.5 才用），
-    # 否则退回最新 id（保持向后兼容）。
-    best, best_ratio = published[-1], -1.0
-    for v in published:
-        r = _version_overlap_ratio(v)
-        if r > best_ratio:
-            best, best_ratio = v, r
-    if best_ratio >= 0.5:
-        return best
-    # 重合度都不达标，保留最新已发布 version（id 最大）
-    return max(published, key=lambda x: x['id'])
+    # 演示端以最新信息项为准：管理端修改信息项后无需重新发布版本即可生效
+    chosen['fields'] = _latest_fields_from_items(template_id, chosen.get('fields') or [])
+    return chosen
 
 
 def create_template(data: dict) -> dict:
@@ -750,8 +801,10 @@ def generate_layout_html(items: list, layout_pref: str = "") -> str:
         label = f'<label style="display:block;font-size:13px;margin-bottom:4px;font-weight:500">{name}{required_star}</label>'
 
         if ftype in ("select",):
-            options = item.get("options", [])
-            opts_html = "\n".join(f'          <option value="{o}">{o}</option>' for o in options)
+            # 兼容 {label,value} 对象与历史字符串选项，避免把对象直接拼进 HTML
+            options = _normalize_options(item.get("options", []))
+            opts_html = "\n".join(
+                f'          <option value="{o["value"]}">{o["label"]}</option>' for o in options)
             input_html = (f'<select data-field="{code}" style="width:100%;padding:8px 12px;border:1px solid #d9d9d9;'
                           f'border-radius:6px;font-size:14px;background:#fff">{opts_html or "<option>请选择</option>"}</select>')
         elif ftype == "date":
@@ -1527,6 +1580,28 @@ def submit_record(record_id: int) -> dict:
         with conn:
             conn.execute("UPDATE form_records SET status = 'submitted', progress = 100, updated_at = ? WHERE id = ?", (now, record_id))
     return get_record(record_id)
+
+
+def peek_filling_record(user_id: int, template_id: int) -> Optional[dict]:
+    """只查询不新建：返回该用户该模板最新的一条填报记录。
+
+    用于「智能填报」列表/详情展示 form_record_id，避免每次查看列表都
+    产生一条空的草稿记录，污染用户历史填报数据。
+    """
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM form_records WHERE user_id = ? AND template_id = ? "
+        "ORDER BY updated_at DESC, id DESC LIMIT 1",
+        (user_id, template_id),
+    ).fetchone()
+    if not row:
+        return None
+    d = dict(row)
+    try:
+        d['data'] = json.loads(d.get('data_json', '{}') or '{}')
+    except Exception:
+        d['data'] = {}
+    return d
 
 
 def get_filling_record(user_id: int, template_id: int) -> Optional[dict]:

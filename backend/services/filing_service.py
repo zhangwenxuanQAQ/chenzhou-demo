@@ -342,6 +342,34 @@ def build_qa_reports_system_prompt(user_id: int, user: dict = None,
     return QA_REPORTS_SYSTEM_PROMPT + json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
 
 
+def get_qa_reports_stats(user_id: int, focus_report_id: int = None) -> dict:
+    """统计注入 Hermes 的报告规模，用于聊天界面展示真实的上下文加载步骤。"""
+    try:
+        conn = get_connection()
+        rows = conn.execute(
+            "SELECT id, template_id FROM annual_reports WHERE user_id = ? "
+            "ORDER BY year DESC, id DESC", (int(user_id),),
+        ).fetchall()
+    except Exception:
+        rows = []
+    fields_count = 0
+    for row in rows or []:
+        r = dict(row)
+        try:
+            version = get_version_by_template(r.get('template_id'))
+            fields_count += sum(
+                1 for f in (version or {}).get('fields', []) or []
+                if (f.get('field_type') or f.get('type')) != 'step'
+            )
+        except Exception:
+            pass
+    return {
+        'report_count': len(rows or []),
+        'fields_count': fields_count,
+        'focus_report_id': int(focus_report_id) if focus_report_id else None,
+    }
+
+
 # ==================== LLM 响应解析 ====================
 
 def parse_filling_response(raw: str) -> dict:

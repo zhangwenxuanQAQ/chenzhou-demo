@@ -8,8 +8,8 @@ import { useAuth } from '../../context'
 import GovShell, { GovSectionTitle } from './GovShell'
 import { typeLabelOf } from '../../data/enterpriseUsers'
 import { groupsForType, FORM_META } from '../../data/marketSupervisionForm'
-import { noticeConfirmedKey } from '../../data/fillingNotice'
 import NoticeModal from './NoticeModal'
+import QaFloatBall from './QaFloatBall'
 import './UserHome.css'
 
 const FEATURES = [
@@ -42,20 +42,12 @@ export default function UserHome() {
   const nav = useNavigate()
   const { user, logout } = useAuth()
   const displayName = user?.display_name || user?.username || '经营主体'
-  const username = user?.username || 'default'
   const companyType = user?.companyTypeKey || user?.company_type || 'private_company'
   const typeLabel = typeLabelOf(companyType)
 
-  // 首次登录强制阅读填报须知；确认后按用户维度记住状态
-  const needRead = !localStorage.getItem(noticeConfirmedKey(username))
-  const [noticeOpen, setNoticeOpen] = useState(needRead)
-  const [firstTime, setFirstTime] = useState(needRead)
-
-  const handleNoticeConfirm = () => {
-    localStorage.setItem(noticeConfirmedKey(username), '1')
-    setNoticeOpen(false)
-    setFirstTime(false)
-  }
+  // 登录后的「强制须知」已由 App.jsx 的 NoticeGate 在会话级统一处理，
+  // 这里只保留功能卡入口的「随时查看」弹窗（可自由关闭）。
+  const [noticeOpen, setNoticeOpen] = useState(false)
 
   // 按当前登录企业类型计算需填信息项（含可选填项）
   const groups = groupsForType(companyType, { extraIds: [] })
@@ -68,7 +60,6 @@ export default function UserHome() {
 
   const handleFeature = (f) => {
     if (f.key === 'notice') {
-      setFirstTime(false)
       setNoticeOpen(true)
       return
     }
@@ -160,12 +151,16 @@ export default function UserHome() {
         </div>
       </div>
 
+      {/* 随时查看填报须知（非强制） */}
       <NoticeModal
         open={noticeOpen}
-        firstTime={firstTime}
-        onConfirm={handleNoticeConfirm}
+        firstTime={false}
+        onConfirm={() => setNoticeOpen(false)}
         onCancel={() => setNoticeOpen(false)}
       />
+
+      {/* 右下角可拖拽智能问答悬浮球 */}
+      <QaFloatBall />
     </GovShell>
   )
 }

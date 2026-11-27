@@ -8887,3 +8887,715 @@ sqlite3.OperationalError: no such table: main._chat_sessions_bak
 2026-11-26 19:34:42,441 [INFO] cwai-platform: is_published fallback ok: form_template_versions
 2026-11-26 19:34:42,441 [INFO] cwai-platform: Database initialized and demo data seeded.
 2026-11-26 19:34:42,475 [INFO] cwai-platform: Serving frontend from E:\project_git\chenzhou-demo\frontend\dist
+2026-11-26 20:19:38,505 [INFO] cwai-platform: Initializing database...
+2026-11-26 20:19:38,731 [INFO] cwai-platform: is_published fallback ok: bots
+2026-11-26 20:19:38,731 [INFO] cwai-platform: is_published fallback ok: form_templates
+2026-11-26 20:19:38,731 [INFO] cwai-platform: is_published fallback ok: form_template_versions
+2026-11-26 20:19:38,732 [INFO] cwai-platform: Database initialized and demo data seeded.
+2026-11-26 20:19:38,733 [INFO] cwai-platform: Serving frontend from E:\project_git\chenzhou-demo\frontend\dist
+2026-11-26 20:19:57,086 [INFO] cwai-platform: Initializing database...
+2026-11-26 20:19:57,306 [INFO] cwai-platform: is_published fallback ok: bots
+2026-11-26 20:19:57,306 [INFO] cwai-platform: is_published fallback ok: form_templates
+2026-11-26 20:19:57,307 [INFO] cwai-platform: is_published fallback ok: form_template_versions
+2026-11-26 20:19:57,307 [INFO] cwai-platform: Database initialized and demo data seeded.
+2026-11-26 20:19:57,308 [INFO] cwai-platform: Serving frontend from E:\project_git\chenzhou-demo\frontend\dist
+2026-11-26 20:20:16,964 [INFO] cwai-platform: Initializing database...
+2026-11-26 20:20:17,393 [INFO] cwai-platform: is_published fallback ok: bots
+2026-11-26 20:20:17,393 [INFO] cwai-platform: is_published fallback ok: form_templates
+2026-11-26 20:20:17,394 [INFO] cwai-platform: is_published fallback ok: form_template_versions
+2026-11-26 20:20:17,394 [INFO] cwai-platform: Database initialized and demo data seeded.
+2026-11-26 20:20:17,396 [INFO] cwai-platform: Serving frontend from E:\project_git\chenzhou-demo\frontend\dist
+2026-11-26 20:20:36,207 [INFO] cwai-platform: Initializing database...
+2026-11-26 20:20:36,424 [INFO] cwai-platform: is_published fallback ok: bots
+2026-11-26 20:20:36,424 [INFO] cwai-platform: is_published fallback ok: form_templates
+2026-11-26 20:20:36,425 [INFO] cwai-platform: is_published fallback ok: form_template_versions
+2026-11-26 20:20:36,425 [INFO] cwai-platform: Database initialized and demo data seeded.
+2026-11-26 20:20:36,427 [INFO] cwai-platform: Serving frontend from E:\project_git\chenzhou-demo\frontend\dist
+2026-11-26 20:20:59,132 [INFO] cwai-platform: Initializing database...
+2026-11-26 20:20:59,346 [INFO] cwai-platform: is_published fallback ok: bots
+2026-11-26 20:20:59,346 [INFO] cwai-platform: is_published fallback ok: form_templates
+2026-11-26 20:20:59,347 [INFO] cwai-platform: is_published fallback ok: form_template_versions
+2026-11-26 20:20:59,347 [INFO] cwai-platform: Database initialized and demo data seeded.
+2026-11-26 20:20:59,349 [INFO] cwai-platform: Serving frontend from E:\project_git\chenzhou-demo\frontend\dist
+2026-11-26 20:22:34,049 [ERROR] cwai-platform.qa: hermes 流式问答失败 agent=gov_test: cannot access local variable 'hermes_session_id' where it is not associated with a value
+2026-11-26 20:23:19,385 [INFO] cwai-platform: Initializing database...
+2026-11-26 20:23:19,599 [INFO] cwai-platform: is_published fallback ok: bots
+2026-11-26 20:23:19,599 [INFO] cwai-platform: is_published fallback ok: form_templates
+2026-11-26 20:23:19,599 [INFO] cwai-platform: is_published fallback ok: form_template_versions
+2026-11-26 20:23:19,601 [INFO] cwai-platform: Database initialized and demo data seeded.
+2026-11-26 20:23:19,604 [INFO] cwai-platform: Serving frontend from E:\project_git\chenzhou-demo\frontend\dist
+2026-11-26 20:23:28,792 [INFO] hermes_cli.plugins: Plugin 'browser-browser-use' registered browser provider: browser-use
+2026-11-26 20:23:28,798 [INFO] hermes_cli.plugins: Plugin 'browser-browserbase' registered browser provider: browserbase
+2026-11-26 20:23:28,802 [INFO] hermes_cli.plugins: Plugin 'browser-firecrawl' registered browser provider: firecrawl
+2026-11-26 20:23:28,857 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered image_gen provider: deepinfra
+2026-11-26 20:23:28,858 [INFO] hermes_cli.plugins: Plugin 'fal' registered image_gen provider: fal
+2026-11-26 20:23:28,860 [INFO] hermes_cli.plugins: Plugin 'krea' registered image_gen provider: krea
+2026-11-26 20:23:28,862 [INFO] hermes_cli.plugins: Plugin 'openai' registered image_gen provider: openai
+2026-11-26 20:23:28,863 [INFO] hermes_cli.plugins: Plugin 'openai-codex' registered image_gen provider: openai-codex
+2026-11-26 20:23:28,864 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: openrouter
+2026-11-26 20:23:28,864 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: nous
+2026-11-26 20:23:28,869 [INFO] hermes_cli.plugins: Plugin 'xai' registered image_gen provider: xai
+2026-11-26 20:23:28,880 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered video_gen provider: deepinfra
+2026-11-26 20:23:28,881 [INFO] hermes_cli.plugins: Plugin 'fal' registered video_gen provider: fal
+2026-11-26 20:23:28,883 [INFO] hermes_cli.plugins: Plugin 'xai' registered video_gen provider: xai
+2026-11-26 20:23:28,892 [INFO] hermes_cli.plugins: Plugin 'web-brave-free' registered web provider: brave-free
+2026-11-26 20:23:28,896 [INFO] hermes_cli.plugins: Plugin 'web-ddgs' registered web provider: ddgs
+2026-11-26 20:23:28,899 [INFO] hermes_cli.plugins: Plugin 'web-exa' registered web provider: exa
+2026-11-26 20:23:28,910 [INFO] hermes_cli.plugins: Plugin 'web-firecrawl' registered web provider: firecrawl
+2026-11-26 20:23:28,913 [INFO] hermes_cli.plugins: Plugin 'web-parallel' registered web provider: parallel
+2026-11-26 20:23:28,917 [INFO] hermes_cli.plugins: Plugin 'web-searxng' registered web provider: searxng
+2026-11-26 20:23:28,922 [INFO] hermes_cli.plugins: Plugin 'web-tavily' registered web provider: tavily
+2026-11-26 20:23:28,926 [INFO] hermes_cli.plugins: Plugin 'web-xai' registered web provider: xai
+2026-11-26 20:23:29,629 [INFO] hermes_cli.plugins: Plugin discovery complete: 54 found, 47 enabled
+2026-11-26 20:23:29,680 [INFO] run_agent: Loaded environment variables from F:\hermes_data\profiles\gov_test\.env
+2026-11-26 20:23:31,046 [INFO] hermes_cli.plugins: Plugin 'browser-browser-use' registered browser provider: browser-use
+2026-11-26 20:23:31,047 [INFO] hermes_cli.plugins: Plugin 'browser-browserbase' registered browser provider: browserbase
+2026-11-26 20:23:31,047 [INFO] hermes_cli.plugins: Plugin 'browser-firecrawl' registered browser provider: firecrawl
+2026-11-26 20:23:31,093 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered image_gen provider: deepinfra
+2026-11-26 20:23:31,094 [INFO] hermes_cli.plugins: Plugin 'fal' registered image_gen provider: fal
+2026-11-26 20:23:31,095 [INFO] hermes_cli.plugins: Plugin 'krea' registered image_gen provider: krea
+2026-11-26 20:23:31,097 [INFO] hermes_cli.plugins: Plugin 'openai' registered image_gen provider: openai
+2026-11-26 20:23:31,098 [INFO] hermes_cli.plugins: Plugin 'openai-codex' registered image_gen provider: openai-codex
+2026-11-26 20:23:31,100 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: openrouter
+2026-11-26 20:23:31,100 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: nous
+2026-11-26 20:23:31,102 [INFO] hermes_cli.plugins: Plugin 'xai' registered image_gen provider: xai
+2026-11-26 20:23:31,105 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered video_gen provider: deepinfra
+2026-11-26 20:23:31,107 [INFO] hermes_cli.plugins: Plugin 'fal' registered video_gen provider: fal
+2026-11-26 20:23:31,107 [INFO] hermes_cli.plugins: Plugin 'xai' registered video_gen provider: xai
+2026-11-26 20:23:31,108 [INFO] hermes_cli.plugins: Plugin 'web-brave-free' registered web provider: brave-free
+2026-11-26 20:23:31,109 [INFO] hermes_cli.plugins: Plugin 'web-ddgs' registered web provider: ddgs
+2026-11-26 20:23:31,110 [INFO] hermes_cli.plugins: Plugin 'web-exa' registered web provider: exa
+2026-11-26 20:23:31,111 [INFO] hermes_cli.plugins: Plugin 'web-firecrawl' registered web provider: firecrawl
+2026-11-26 20:23:31,112 [INFO] hermes_cli.plugins: Plugin 'web-parallel' registered web provider: parallel
+2026-11-26 20:23:31,113 [INFO] hermes_cli.plugins: Plugin 'web-searxng' registered web provider: searxng
+2026-11-26 20:23:31,114 [INFO] hermes_cli.plugins: Plugin 'web-tavily' registered web provider: tavily
+2026-11-26 20:23:31,115 [INFO] hermes_cli.plugins: Plugin 'web-xai' registered web provider: xai
+2026-11-26 20:23:31,118 [INFO] hermes_cli.plugins: Plugin discovery complete: 54 found, 47 enabled
+2026-11-26 20:23:33,398 [INFO] run_agent: OpenAI client created (agent_init, shared=True) thread=AnyIO worker thread:24324 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-26 20:23:33,523 [WARNING] tools.registry: check_fn check_browser_requirements returned False; dependent tools will be unavailable this turn
+2026-11-26 20:23:33,559 [WARNING] tools.registry: check_fn _browser_cdp_check returned False; dependent tools will be unavailable this turn
+2026-11-26 20:23:33,593 [WARNING] tools.registry: check_fn _browser_dialog_check returned False; dependent tools will be unavailable this turn
+2026-11-26 20:23:33,631 [WARNING] tools.registry: check_fn check_browser_vision_requirements returned False; dependent tools will be unavailable this turn
+2026-11-26 20:23:33,631 [WARNING] tools.registry: check_fn check_close_terminal_requirements returned False; dependent tools will be unavailable this turn
+2026-11-26 20:23:33,669 [WARNING] tools.registry: check_fn check_computer_use_requirements returned False; dependent tools will be unavailable this turn
+2026-11-26 20:23:33,669 [WARNING] tools.registry: check_fn check_cronjob_requirements returned False; dependent tools will be unavailable this turn
+2026-11-26 20:23:33,684 [WARNING] tools.registry: check_fn check_image_generation_requirements returned False; dependent tools will be unavailable this turn
+2026-11-26 20:23:33,685 [WARNING] tools.registry: check_fn _check_kanban_mode returned False; dependent tools will be unavailable this turn
+2026-11-26 20:23:33,685 [WARNING] tools.registry: check_fn _check_kanban_orchestrator_mode returned False; dependent tools will be unavailable this turn
+2026-11-26 20:23:33,687 [WARNING] tools.registry: check_fn check_read_terminal_requirements returned False; dependent tools will be unavailable this turn
+2026-11-26 20:23:33,704 [INFO] tools.lazy_deps: Lazy-installing edge-tts==7.2.7 for feature 'tts.edge'
+2026-11-26 20:23:49,422 [INFO] tools.lazy_deps: Lazy install complete for feature 'tts.edge'
+2026-11-26 20:23:51,739 [INFO] agent.auxiliary_client: Vision auto-detect: using main provider center-10-48-1-165 (Qwen3.8-27B)
+2026-11-26 20:23:51,808 [WARNING] tools.registry: check_fn check_web_api_key returned False; dependent tools will be unavailable this turn
+2026-11-26 20:24:00,483 [INFO] agent.model_metadata: Could not detect context length for model 'Qwen3.8-27B' at http://10.48.1.165/v1 — defaulting to 256,000 tokens (probe-down). Set model.context_length in config.yaml to override.
+2026-11-26 20:24:00,483 [INFO] agent.model_metadata: Using hardcoded context length 131,072 for model 'Qwen3.8-27B' (custom endpoint, catalog match on 'qwen')
+2026-11-26 20:24:01,595 [INFO] services.agent_service: chat_stream agent_start agent=gov_test session_id=api_1795695807_775dcc6f toolsets=['browser', 'clarify', 'code_execution', 'computer_use', 'cronjob', 'delegation', 'file', 'image_gen', 'kanban', 'knowledge_search', 'memory', 'session_search', 'skills', 'terminal', 'todo', 'tts', 'vision', 'web']
+2026-11-26 20:24:01,631 [INFO] agent.turn_context: conversation turn: session=api_1795695807_775dcc6f model=Qwen3.8-27B provider=custom platform=cli history=0 msg='你好，请简单介绍一下你能做什么'
+2026-11-26 20:24:04,111 [INFO] run_agent: OpenAI client created (chat_completion_stream_request, shared=False) thread=Thread-19 (_call):34120 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-26 20:24:07,164 [INFO] run_agent: OpenAI client closed (stream_request_complete, shared=False, tcp_force_closed=0) thread=Thread-19 (_call):34120 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-26 20:24:07,166 [INFO] agent.conversation_loop: API call #1: model=Qwen3.8-27B provider=custom in=13435 out=219 total=13654 latency=3.9s
+2026-11-26 20:24:07,319 [INFO] agent.conversation_loop: Turn ended: reason=text_response(finish_reason=stop) model=Qwen3.8-27B api_calls=1/90 budget=1/90 tool_turns=0 last_msg_role=assistant response_len=372 session=api_1795695807_775dcc6f
+2026-11-26 20:24:56,167 [INFO] run_agent: OpenAI client closed (agent_close, shared=True, tcp_force_closed=0) thread=Thread-1 (run):15148 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-26 20:24:56,355 [ERROR] cwai-platform: Unhandled exception: '下一步名称'
+Traceback (most recent call last):
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\starlette\middleware\base.py", line 202, in __call__
+    raise app_exc
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\starlette\middleware\base.py", line 149, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\starlette\middleware\cors.py", line 91, in __call__
+    await self.simple_response(scope, receive, send, request_headers=headers)
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\starlette\middleware\cors.py", line 149, in simple_response
+    await self.app(scope, receive, send)
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\starlette\routing.py", line 676, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\fastapi\routing.py", line 2734, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\fastapi\routing.py", line 1780, in handle
+    await self.original_router.handle(scope, receive, send)
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\fastapi\routing.py", line 2789, in handle
+    await included_router._handle_selected(scope, receive, send)
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\fastapi\routing.py", line 1800, in _handle_selected
+    await original_route.handle(scope, receive, send)
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\fastapi\routing.py", line 1279, in handle
+    await app(scope, receive, send)
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\fastapi\routing.py", line 158, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\fastapi\routing.py", line 145, in app
+    await response(scope, receive, send)
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\starlette\responses.py", line 275, in __call__
+    async with create_collapsing_task_group() as task_group:
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\anaconda\Lib\contextlib.py", line 231, in __aexit__
+    await self.gen.athrow(value)
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\starlette\_utils.py", line 115, in create_collapsing_task_group
+    raise exc from exc.__cause__ or context
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\anyio\_core\_tasks.py", line 327, in _run_coro
+    retval = await self._coro
+             ^^^^^^^^^^^^^^^^
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\starlette\responses.py", line 278, in wrap
+    await func()
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\starlette\responses.py", line 252, in stream_response
+    async for chunk in self.body_iterator:
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\starlette\concurrency.py", line 57, in iterate_in_threadpool
+    yield await anyio.to_thread.run_sync(_next, as_iterator)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\anyio\to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\anyio\_backends\_asyncio.py", line 2706, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\anyio\_backends\_asyncio.py", line 1100, in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Admin\AppData\Roaming\Python\Python312\site-packages\starlette\concurrency.py", line 46, in _next
+    return next(iterator)
+           ^^^^^^^^^^^^^^
+  File "E:\project_git\chenzhou-demo\backend\api\routes_filling.py", line 249, in gen
+    prompt = filing_service.build_filling_user_prompt(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\project_git\chenzhou-demo\backend\services\filing_service.py", line 113, in build_filling_user_prompt
+    system = FILLING_AUTO_FILL_SYSTEM_PROMPT.format(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+KeyError: '下一步名称'
+2026-11-26 20:26:32,836 [INFO] cwai-platform: Initializing database...
+2026-11-26 20:26:33,051 [INFO] cwai-platform: is_published fallback ok: bots
+2026-11-26 20:26:33,051 [INFO] cwai-platform: is_published fallback ok: form_templates
+2026-11-26 20:26:33,053 [INFO] cwai-platform: is_published fallback ok: form_template_versions
+2026-11-26 20:26:33,053 [INFO] cwai-platform: Database initialized and demo data seeded.
+2026-11-26 20:26:33,056 [INFO] cwai-platform: Serving frontend from E:\project_git\chenzhou-demo\frontend\dist
+2026-11-26 20:26:40,182 [INFO] hermes_cli.plugins: Plugin 'browser-browser-use' registered browser provider: browser-use
+2026-11-26 20:26:40,188 [INFO] hermes_cli.plugins: Plugin 'browser-browserbase' registered browser provider: browserbase
+2026-11-26 20:26:40,191 [INFO] hermes_cli.plugins: Plugin 'browser-firecrawl' registered browser provider: firecrawl
+2026-11-26 20:26:40,243 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered image_gen provider: deepinfra
+2026-11-26 20:26:40,245 [INFO] hermes_cli.plugins: Plugin 'fal' registered image_gen provider: fal
+2026-11-26 20:26:40,247 [INFO] hermes_cli.plugins: Plugin 'krea' registered image_gen provider: krea
+2026-11-26 20:26:40,249 [INFO] hermes_cli.plugins: Plugin 'openai' registered image_gen provider: openai
+2026-11-26 20:26:40,250 [INFO] hermes_cli.plugins: Plugin 'openai-codex' registered image_gen provider: openai-codex
+2026-11-26 20:26:40,251 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: openrouter
+2026-11-26 20:26:40,251 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: nous
+2026-11-26 20:26:40,255 [INFO] hermes_cli.plugins: Plugin 'xai' registered image_gen provider: xai
+2026-11-26 20:26:40,265 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered video_gen provider: deepinfra
+2026-11-26 20:26:40,266 [INFO] hermes_cli.plugins: Plugin 'fal' registered video_gen provider: fal
+2026-11-26 20:26:40,268 [INFO] hermes_cli.plugins: Plugin 'xai' registered video_gen provider: xai
+2026-11-26 20:26:40,278 [INFO] hermes_cli.plugins: Plugin 'web-brave-free' registered web provider: brave-free
+2026-11-26 20:26:40,281 [INFO] hermes_cli.plugins: Plugin 'web-ddgs' registered web provider: ddgs
+2026-11-26 20:26:40,286 [INFO] hermes_cli.plugins: Plugin 'web-exa' registered web provider: exa
+2026-11-26 20:26:40,293 [INFO] hermes_cli.plugins: Plugin 'web-firecrawl' registered web provider: firecrawl
+2026-11-26 20:26:40,297 [INFO] hermes_cli.plugins: Plugin 'web-parallel' registered web provider: parallel
+2026-11-26 20:26:40,300 [INFO] hermes_cli.plugins: Plugin 'web-searxng' registered web provider: searxng
+2026-11-26 20:26:40,305 [INFO] hermes_cli.plugins: Plugin 'web-tavily' registered web provider: tavily
+2026-11-26 20:26:40,309 [INFO] hermes_cli.plugins: Plugin 'web-xai' registered web provider: xai
+2026-11-26 20:26:40,595 [INFO] hermes_cli.plugins: Plugin discovery complete: 54 found, 47 enabled
+2026-11-26 20:26:40,636 [INFO] run_agent: Loaded environment variables from F:\hermes_data\profiles\gov_test\.env
+2026-11-26 20:26:41,943 [INFO] hermes_cli.plugins: Plugin 'browser-browser-use' registered browser provider: browser-use
+2026-11-26 20:26:41,944 [INFO] hermes_cli.plugins: Plugin 'browser-browserbase' registered browser provider: browserbase
+2026-11-26 20:26:41,945 [INFO] hermes_cli.plugins: Plugin 'browser-firecrawl' registered browser provider: firecrawl
+2026-11-26 20:26:41,984 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered image_gen provider: deepinfra
+2026-11-26 20:26:41,987 [INFO] hermes_cli.plugins: Plugin 'fal' registered image_gen provider: fal
+2026-11-26 20:26:41,987 [INFO] hermes_cli.plugins: Plugin 'krea' registered image_gen provider: krea
+2026-11-26 20:26:41,989 [INFO] hermes_cli.plugins: Plugin 'openai' registered image_gen provider: openai
+2026-11-26 20:26:41,990 [INFO] hermes_cli.plugins: Plugin 'openai-codex' registered image_gen provider: openai-codex
+2026-11-26 20:26:41,992 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: openrouter
+2026-11-26 20:26:41,992 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: nous
+2026-11-26 20:26:41,992 [INFO] hermes_cli.plugins: Plugin 'xai' registered image_gen provider: xai
+2026-11-26 20:26:41,995 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered video_gen provider: deepinfra
+2026-11-26 20:26:41,996 [INFO] hermes_cli.plugins: Plugin 'fal' registered video_gen provider: fal
+2026-11-26 20:26:41,997 [INFO] hermes_cli.plugins: Plugin 'xai' registered video_gen provider: xai
+2026-11-26 20:26:41,997 [INFO] hermes_cli.plugins: Plugin 'web-brave-free' registered web provider: brave-free
+2026-11-26 20:26:41,999 [INFO] hermes_cli.plugins: Plugin 'web-ddgs' registered web provider: ddgs
+2026-11-26 20:26:41,999 [INFO] hermes_cli.plugins: Plugin 'web-exa' registered web provider: exa
+2026-11-26 20:26:42,001 [INFO] hermes_cli.plugins: Plugin 'web-firecrawl' registered web provider: firecrawl
+2026-11-26 20:26:42,002 [INFO] hermes_cli.plugins: Plugin 'web-parallel' registered web provider: parallel
+2026-11-26 20:26:42,002 [INFO] hermes_cli.plugins: Plugin 'web-searxng' registered web provider: searxng
+2026-11-26 20:26:42,004 [INFO] hermes_cli.plugins: Plugin 'web-tavily' registered web provider: tavily
+2026-11-26 20:26:42,005 [INFO] hermes_cli.plugins: Plugin 'web-xai' registered web provider: xai
+2026-11-26 20:26:42,008 [INFO] hermes_cli.plugins: Plugin discovery complete: 54 found, 47 enabled
+2026-11-26 20:26:44,019 [INFO] run_agent: OpenAI client created (agent_init, shared=True) thread=AnyIO worker thread:47144 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-26 20:26:44,139 [WARNING] tools.registry: check_fn check_browser_requirements returned False; dependent tools will be unavailable this turn
+2026-11-26 20:26:44,174 [WARNING] tools.registry: check_fn _browser_cdp_check returned False; dependent tools will be unavailable this turn
+2026-11-26 20:26:44,208 [WARNING] tools.registry: check_fn _browser_dialog_check returned False; dependent tools will be unavailable this turn
+2026-11-26 20:26:44,244 [WARNING] tools.registry: check_fn check_browser_vision_requirements returned False; dependent tools will be unavailable this turn
+2026-11-26 20:26:44,244 [WARNING] tools.registry: check_fn check_close_terminal_requirements returned False; dependent tools will be unavailable this turn
+2026-11-26 20:26:44,268 [WARNING] tools.registry: check_fn check_computer_use_requirements returned False; dependent tools will be unavailable this turn
+2026-11-26 20:26:44,268 [WARNING] tools.registry: check_fn check_cronjob_requirements returned False; dependent tools will be unavailable this turn
+2026-11-26 20:26:44,282 [WARNING] tools.registry: check_fn check_image_generation_requirements returned False; dependent tools will be unavailable this turn
+2026-11-26 20:26:44,283 [WARNING] tools.registry: check_fn _check_kanban_mode returned False; dependent tools will be unavailable this turn
+2026-11-26 20:26:44,283 [WARNING] tools.registry: check_fn _check_kanban_orchestrator_mode returned False; dependent tools will be unavailable this turn
+2026-11-26 20:26:44,286 [WARNING] tools.registry: check_fn check_read_terminal_requirements returned False; dependent tools will be unavailable this turn
+2026-11-26 20:26:46,174 [INFO] agent.auxiliary_client: Vision auto-detect: using main provider center-10-48-1-165 (Qwen3.8-27B)
+2026-11-26 20:26:46,241 [WARNING] tools.registry: check_fn check_web_api_key returned False; dependent tools will be unavailable this turn
+2026-11-26 20:26:50,665 [INFO] agent.model_metadata: Could not detect context length for model 'Qwen3.8-27B' at http://10.48.1.165/v1 — defaulting to 256,000 tokens (probe-down). Set model.context_length in config.yaml to override.
+2026-11-26 20:26:50,666 [INFO] agent.model_metadata: Using hardcoded context length 131,072 for model 'Qwen3.8-27B' (custom endpoint, catalog match on 'qwen')
+2026-11-26 20:26:51,710 [INFO] services.agent_service: chat_stream agent_start agent=gov_test session_id=api_1795695999_3a143156 toolsets=['browser', 'clarify', 'code_execution', 'computer_use', 'cronjob', 'delegation', 'file', 'image_gen', 'kanban', 'knowledge_search', 'memory', 'session_search', 'skills', 'terminal', 'todo', 'tts', 'vision', 'web']
+2026-11-26 20:26:51,724 [INFO] agent.turn_context: conversation turn: session=api_1795695999_3a143156 model=Qwen3.8-27B provider=custom platform=cli history=0 msg='我名下有哪些年度报告？请说出报告名称、年份和填报状态'
+2026-11-26 20:26:53,129 [INFO] run_agent: OpenAI client created (chat_completion_stream_request, shared=False) thread=Thread-13 (_call):32192 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-26 20:26:56,104 [INFO] run_agent: OpenAI client closed (stream_request_complete, shared=False, tcp_force_closed=0) thread=Thread-13 (_call):32192 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-26 20:26:56,105 [INFO] agent.conversation_loop: API call #1: model=Qwen3.8-27B provider=custom in=19468 out=142 total=19610 latency=3.7s
+2026-11-26 20:26:56,284 [INFO] agent.conversation_loop: Turn ended: reason=text_response(finish_reason=stop) model=Qwen3.8-27B api_calls=1/90 budget=1/90 tool_turns=0 last_msg_role=assistant response_len=237 session=api_1795695999_3a143156
+2026-11-26 20:26:56,288 [INFO] run_agent: OpenAI client closed (agent_close, shared=True, tcp_force_closed=0) thread=AnyIO worker thread:47144 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-26 20:31:31,226 [INFO] cwai-platform: Initializing database...
+2026-11-26 20:31:31,445 [INFO] cwai-platform: is_published fallback ok: bots
+2026-11-26 20:31:31,445 [INFO] cwai-platform: is_published fallback ok: form_templates
+2026-11-26 20:31:31,446 [INFO] cwai-platform: is_published fallback ok: form_template_versions
+2026-11-26 20:31:31,446 [INFO] cwai-platform: Database initialized and demo data seeded.
+2026-11-26 20:31:31,449 [INFO] cwai-platform: Serving frontend from E:\project_git\chenzhou-demo\frontend\dist
+2026-11-26 20:31:37,107 [INFO] hermes_cli.plugins: Plugin 'browser-browser-use' registered browser provider: browser-use
+2026-11-26 20:31:37,112 [INFO] hermes_cli.plugins: Plugin 'browser-browserbase' registered browser provider: browserbase
+2026-11-26 20:31:37,116 [INFO] hermes_cli.plugins: Plugin 'browser-firecrawl' registered browser provider: firecrawl
+2026-11-26 20:31:37,176 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered image_gen provider: deepinfra
+2026-11-26 20:31:37,177 [INFO] hermes_cli.plugins: Plugin 'fal' registered image_gen provider: fal
+2026-11-26 20:31:37,179 [INFO] hermes_cli.plugins: Plugin 'krea' registered image_gen provider: krea
+2026-11-26 20:31:37,180 [INFO] hermes_cli.plugins: Plugin 'openai' registered image_gen provider: openai
+2026-11-26 20:31:37,182 [INFO] hermes_cli.plugins: Plugin 'openai-codex' registered image_gen provider: openai-codex
+2026-11-26 20:31:37,184 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: openrouter
+2026-11-26 20:31:37,184 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: nous
+2026-11-26 20:31:37,187 [INFO] hermes_cli.plugins: Plugin 'xai' registered image_gen provider: xai
+2026-11-26 20:31:37,198 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered video_gen provider: deepinfra
+2026-11-26 20:31:37,200 [INFO] hermes_cli.plugins: Plugin 'fal' registered video_gen provider: fal
+2026-11-26 20:31:37,202 [INFO] hermes_cli.plugins: Plugin 'xai' registered video_gen provider: xai
+2026-11-26 20:31:37,212 [INFO] hermes_cli.plugins: Plugin 'web-brave-free' registered web provider: brave-free
+2026-11-26 20:31:37,216 [INFO] hermes_cli.plugins: Plugin 'web-ddgs' registered web provider: ddgs
+2026-11-26 20:31:37,221 [INFO] hermes_cli.plugins: Plugin 'web-exa' registered web provider: exa
+2026-11-26 20:31:37,230 [INFO] hermes_cli.plugins: Plugin 'web-firecrawl' registered web provider: firecrawl
+2026-11-26 20:31:37,236 [INFO] hermes_cli.plugins: Plugin 'web-parallel' registered web provider: parallel
+2026-11-26 20:31:37,241 [INFO] hermes_cli.plugins: Plugin 'web-searxng' registered web provider: searxng
+2026-11-26 20:31:37,246 [INFO] hermes_cli.plugins: Plugin 'web-tavily' registered web provider: tavily
+2026-11-26 20:31:37,251 [INFO] hermes_cli.plugins: Plugin 'web-xai' registered web provider: xai
+2026-11-26 20:31:37,574 [INFO] hermes_cli.plugins: Plugin discovery complete: 54 found, 47 enabled
+2026-11-26 20:31:37,619 [INFO] run_agent: Loaded environment variables from F:\hermes_data\profiles\gov_test\.env
+2026-11-26 20:31:39,030 [INFO] hermes_cli.plugins: Plugin 'browser-browser-use' registered browser provider: browser-use
+2026-11-26 20:31:39,031 [INFO] hermes_cli.plugins: Plugin 'browser-browserbase' registered browser provider: browserbase
+2026-11-26 20:31:39,033 [INFO] hermes_cli.plugins: Plugin 'browser-firecrawl' registered browser provider: firecrawl
+2026-11-26 20:31:39,075 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered image_gen provider: deepinfra
+2026-11-26 20:31:39,076 [INFO] hermes_cli.plugins: Plugin 'fal' registered image_gen provider: fal
+2026-11-26 20:31:39,077 [INFO] hermes_cli.plugins: Plugin 'krea' registered image_gen provider: krea
+2026-11-26 20:31:39,079 [INFO] hermes_cli.plugins: Plugin 'openai' registered image_gen provider: openai
+2026-11-26 20:31:39,080 [INFO] hermes_cli.plugins: Plugin 'openai-codex' registered image_gen provider: openai-codex
+2026-11-26 20:31:39,081 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: openrouter
+2026-11-26 20:31:39,081 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: nous
+2026-11-26 20:31:39,082 [INFO] hermes_cli.plugins: Plugin 'xai' registered image_gen provider: xai
+2026-11-26 20:31:39,085 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered video_gen provider: deepinfra
+2026-11-26 20:31:39,087 [INFO] hermes_cli.plugins: Plugin 'fal' registered video_gen provider: fal
+2026-11-26 20:31:39,087 [INFO] hermes_cli.plugins: Plugin 'xai' registered video_gen provider: xai
+2026-11-26 20:31:39,089 [INFO] hermes_cli.plugins: Plugin 'web-brave-free' registered web provider: brave-free
+2026-11-26 20:31:39,090 [INFO] hermes_cli.plugins: Plugin 'web-ddgs' registered web provider: ddgs
+2026-11-26 20:31:39,091 [INFO] hermes_cli.plugins: Plugin 'web-exa' registered web provider: exa
+2026-11-26 20:31:39,091 [INFO] hermes_cli.plugins: Plugin 'web-firecrawl' registered web provider: firecrawl
+2026-11-26 20:31:39,093 [INFO] hermes_cli.plugins: Plugin 'web-parallel' registered web provider: parallel
+2026-11-26 20:31:39,093 [INFO] hermes_cli.plugins: Plugin 'web-searxng' registered web provider: searxng
+2026-11-26 20:31:39,094 [INFO] hermes_cli.plugins: Plugin 'web-tavily' registered web provider: tavily
+2026-11-26 20:31:39,095 [INFO] hermes_cli.plugins: Plugin 'web-xai' registered web provider: xai
+2026-11-26 20:31:39,097 [INFO] hermes_cli.plugins: Plugin discovery complete: 54 found, 47 enabled
+2026-11-26 20:31:41,318 [INFO] run_agent: OpenAI client created (agent_init, shared=True) thread=AnyIO worker thread:33648 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-26 20:31:41,460 [WARNING] tools.registry: check_fn check_browser_requirements returned False; dependent tools will be unavailable this turn
+2026-11-26 20:31:41,499 [WARNING] tools.registry: check_fn _browser_cdp_check returned False; dependent tools will be unavailable this turn
+2026-11-26 20:31:41,540 [WARNING] tools.registry: check_fn _browser_dialog_check returned False; dependent tools will be unavailable this turn
+2026-11-26 20:31:41,583 [WARNING] tools.registry: check_fn check_browser_vision_requirements returned False; dependent tools will be unavailable this turn
+2026-11-26 20:31:41,583 [WARNING] tools.registry: check_fn check_close_terminal_requirements returned False; dependent tools will be unavailable this turn
+2026-11-26 20:31:41,610 [WARNING] tools.registry: check_fn check_computer_use_requirements returned False; dependent tools will be unavailable this turn
+2026-11-26 20:31:41,610 [WARNING] tools.registry: check_fn check_cronjob_requirements returned False; dependent tools will be unavailable this turn
+2026-11-26 20:31:41,626 [WARNING] tools.registry: check_fn check_image_generation_requirements returned False; dependent tools will be unavailable this turn
+2026-11-26 20:31:41,626 [WARNING] tools.registry: check_fn _check_kanban_mode returned False; dependent tools will be unavailable this turn
+2026-11-26 20:31:41,627 [WARNING] tools.registry: check_fn _check_kanban_orchestrator_mode returned False; dependent tools will be unavailable this turn
+2026-11-26 20:31:41,627 [WARNING] tools.registry: check_fn check_read_terminal_requirements returned False; dependent tools will be unavailable this turn
+2026-11-26 20:31:43,779 [INFO] agent.auxiliary_client: Vision auto-detect: using main provider center-10-48-1-165 (Qwen3.8-27B)
+2026-11-26 20:31:43,858 [WARNING] tools.registry: check_fn check_web_api_key returned False; dependent tools will be unavailable this turn
+2026-11-26 20:31:48,764 [INFO] agent.model_metadata: Could not detect context length for model 'Qwen3.8-27B' at http://10.48.1.165/v1 — defaulting to 256,000 tokens (probe-down). Set model.context_length in config.yaml to override.
+2026-11-26 20:31:48,764 [INFO] agent.model_metadata: Using hardcoded context length 131,072 for model 'Qwen3.8-27B' (custom endpoint, catalog match on 'qwen')
+2026-11-26 20:31:49,909 [INFO] services.agent_service: chat_stream agent_start agent=gov_test session_id=api_1795696295_bbb62815 toolsets=['browser', 'clarify', 'code_execution', 'computer_use', 'cronjob', 'delegation', 'file', 'image_gen', 'kanban', 'knowledge_search', 'memory', 'session_search', 'skills', 'terminal', 'todo', 'tts', 'vision', 'web']
+2026-11-26 20:31:49,924 [INFO] agent.turn_context: conversation turn: session=api_1795696295_bbb62815 model=Qwen3.8-27B provider=custom platform=cli history=0 msg='我的报告还有哪些必填项没填？'
+2026-11-26 20:31:51,347 [INFO] run_agent: OpenAI client created (chat_completion_stream_request, shared=False) thread=Thread-13 (_call):36252 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-26 20:31:53,689 [INFO] run_agent: OpenAI client closed (stream_request_complete, shared=False, tcp_force_closed=0) thread=Thread-13 (_call):36252 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-26 20:31:53,689 [INFO] agent.conversation_loop: API call #1: model=Qwen3.8-27B provider=custom in=19467 out=28 total=19495 latency=3.1s
+2026-11-26 20:31:53,887 [WARNING] agent.tool_executor: Tool skill_view returned error (0.03s): {"success": false, "error": "Skill 'hermes-agent' not found.", "available_skills": ["hermes-config-triage", "weather-lookup"], "hint": "Use skills_list to see all available skills"}
+2026-11-26 20:31:54,651 [INFO] run_agent: OpenAI client created (chat_completion_stream_request, shared=False) thread=Thread-14 (_call):12564 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-26 20:31:57,909 [INFO] run_agent: OpenAI client closed (stream_request_complete, shared=False, tcp_force_closed=0) thread=Thread-14 (_call):12564 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-26 20:31:57,910 [INFO] agent.conversation_loop: API call #2: model=Qwen3.8-27B provider=custom in=19559 out=256 total=19815 latency=3.9s
+2026-11-26 20:31:57,996 [INFO] agent.conversation_loop: Turn ended: reason=text_response(finish_reason=stop) model=Qwen3.8-27B api_calls=2/90 budget=2/90 tool_turns=1 last_msg_role=assistant response_len=437 session=api_1795696295_bbb62815
+2026-11-26 20:31:57,998 [INFO] run_agent: OpenAI client closed (agent_close, shared=True, tcp_force_closed=0) thread=AnyIO worker thread:33648 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-26 20:44:08,106 [INFO] cwai-platform: Initializing database...
+2026-11-26 20:44:08,329 [INFO] cwai-platform: is_published fallback ok: bots
+2026-11-26 20:44:08,329 [INFO] cwai-platform: is_published fallback ok: form_templates
+2026-11-26 20:44:08,330 [INFO] cwai-platform: is_published fallback ok: form_template_versions
+2026-11-26 20:44:08,330 [INFO] cwai-platform: Database initialized and demo data seeded.
+2026-11-26 20:44:08,333 [INFO] cwai-platform: Serving frontend from E:\project_git\chenzhou-demo\frontend\dist
+2026-11-26 20:47:50,873 [INFO] cwai-platform: Initializing database...
+2026-11-26 20:47:51,097 [INFO] cwai-platform: is_published fallback ok: bots
+2026-11-26 20:47:51,097 [INFO] cwai-platform: is_published fallback ok: form_templates
+2026-11-26 20:47:51,098 [INFO] cwai-platform: is_published fallback ok: form_template_versions
+2026-11-26 20:47:51,098 [INFO] cwai-platform: Database initialized and demo data seeded.
+2026-11-26 20:47:51,101 [INFO] cwai-platform: Serving frontend from E:\project_git\chenzhou-demo\frontend\dist
+2026-11-27 09:39:25,527 [INFO] cwai-platform: Initializing database...
+2026-11-27 09:39:26,040 [INFO] cwai-platform: is_published fallback ok: bots
+2026-11-27 09:39:26,040 [INFO] cwai-platform: is_published fallback ok: form_templates
+2026-11-27 09:39:26,041 [INFO] cwai-platform: is_published fallback ok: form_template_versions
+2026-11-27 09:39:26,041 [INFO] cwai-platform: Database initialized and demo data seeded.
+2026-11-27 09:39:26,043 [INFO] cwai-platform: Serving frontend from E:\project_git\chenzhou-demo\frontend\dist
+2026-11-27 09:40:57,292 [INFO] hermes_cli.plugins: Plugin 'browser-browser-use' registered browser provider: browser-use
+2026-11-27 09:40:57,301 [INFO] hermes_cli.plugins: Plugin 'browser-browserbase' registered browser provider: browserbase
+2026-11-27 09:40:57,304 [INFO] hermes_cli.plugins: Plugin 'browser-firecrawl' registered browser provider: firecrawl
+2026-11-27 09:40:57,357 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered image_gen provider: deepinfra
+2026-11-27 09:40:57,359 [INFO] hermes_cli.plugins: Plugin 'fal' registered image_gen provider: fal
+2026-11-27 09:40:57,360 [INFO] hermes_cli.plugins: Plugin 'krea' registered image_gen provider: krea
+2026-11-27 09:40:57,362 [INFO] hermes_cli.plugins: Plugin 'openai' registered image_gen provider: openai
+2026-11-27 09:40:57,363 [INFO] hermes_cli.plugins: Plugin 'openai-codex' registered image_gen provider: openai-codex
+2026-11-27 09:40:57,365 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: openrouter
+2026-11-27 09:40:57,366 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: nous
+2026-11-27 09:40:57,368 [INFO] hermes_cli.plugins: Plugin 'xai' registered image_gen provider: xai
+2026-11-27 09:40:57,380 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered video_gen provider: deepinfra
+2026-11-27 09:40:57,383 [INFO] hermes_cli.plugins: Plugin 'fal' registered video_gen provider: fal
+2026-11-27 09:40:57,384 [INFO] hermes_cli.plugins: Plugin 'xai' registered video_gen provider: xai
+2026-11-27 09:40:57,394 [INFO] hermes_cli.plugins: Plugin 'web-brave-free' registered web provider: brave-free
+2026-11-27 09:40:57,396 [INFO] hermes_cli.plugins: Plugin 'web-ddgs' registered web provider: ddgs
+2026-11-27 09:40:57,401 [INFO] hermes_cli.plugins: Plugin 'web-exa' registered web provider: exa
+2026-11-27 09:40:57,410 [INFO] hermes_cli.plugins: Plugin 'web-firecrawl' registered web provider: firecrawl
+2026-11-27 09:40:57,413 [INFO] hermes_cli.plugins: Plugin 'web-parallel' registered web provider: parallel
+2026-11-27 09:40:57,454 [INFO] hermes_cli.plugins: Plugin 'web-searxng' registered web provider: searxng
+2026-11-27 09:40:57,458 [INFO] hermes_cli.plugins: Plugin 'web-tavily' registered web provider: tavily
+2026-11-27 09:40:57,465 [INFO] hermes_cli.plugins: Plugin 'web-xai' registered web provider: xai
+2026-11-27 09:41:01,736 [INFO] hermes_cli.plugins: Plugin discovery complete: 54 found, 47 enabled
+2026-11-27 09:41:01,867 [INFO] run_agent: Loaded environment variables from F:\hermes_data\profiles\gov_test\.env
+2026-11-27 09:41:03,158 [INFO] hermes_cli.plugins: Plugin 'browser-browser-use' registered browser provider: browser-use
+2026-11-27 09:41:03,159 [INFO] hermes_cli.plugins: Plugin 'browser-browserbase' registered browser provider: browserbase
+2026-11-27 09:41:03,160 [INFO] hermes_cli.plugins: Plugin 'browser-firecrawl' registered browser provider: firecrawl
+2026-11-27 09:41:03,201 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered image_gen provider: deepinfra
+2026-11-27 09:41:03,202 [INFO] hermes_cli.plugins: Plugin 'fal' registered image_gen provider: fal
+2026-11-27 09:41:03,203 [INFO] hermes_cli.plugins: Plugin 'krea' registered image_gen provider: krea
+2026-11-27 09:41:03,204 [INFO] hermes_cli.plugins: Plugin 'openai' registered image_gen provider: openai
+2026-11-27 09:41:03,206 [INFO] hermes_cli.plugins: Plugin 'openai-codex' registered image_gen provider: openai-codex
+2026-11-27 09:41:03,207 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: openrouter
+2026-11-27 09:41:03,207 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: nous
+2026-11-27 09:41:03,208 [INFO] hermes_cli.plugins: Plugin 'xai' registered image_gen provider: xai
+2026-11-27 09:41:03,211 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered video_gen provider: deepinfra
+2026-11-27 09:41:03,212 [INFO] hermes_cli.plugins: Plugin 'fal' registered video_gen provider: fal
+2026-11-27 09:41:03,214 [INFO] hermes_cli.plugins: Plugin 'xai' registered video_gen provider: xai
+2026-11-27 09:41:03,215 [INFO] hermes_cli.plugins: Plugin 'web-brave-free' registered web provider: brave-free
+2026-11-27 09:41:03,217 [INFO] hermes_cli.plugins: Plugin 'web-ddgs' registered web provider: ddgs
+2026-11-27 09:41:03,218 [INFO] hermes_cli.plugins: Plugin 'web-exa' registered web provider: exa
+2026-11-27 09:41:03,219 [INFO] hermes_cli.plugins: Plugin 'web-firecrawl' registered web provider: firecrawl
+2026-11-27 09:41:03,221 [INFO] hermes_cli.plugins: Plugin 'web-parallel' registered web provider: parallel
+2026-11-27 09:41:03,222 [INFO] hermes_cli.plugins: Plugin 'web-searxng' registered web provider: searxng
+2026-11-27 09:41:03,223 [INFO] hermes_cli.plugins: Plugin 'web-tavily' registered web provider: tavily
+2026-11-27 09:41:03,224 [INFO] hermes_cli.plugins: Plugin 'web-xai' registered web provider: xai
+2026-11-27 09:41:03,225 [INFO] hermes_cli.plugins: Plugin discovery complete: 54 found, 47 enabled
+2026-11-27 09:41:17,580 [INFO] run_agent: OpenAI client created (agent_init, shared=True) thread=AnyIO worker thread:51360 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-27 09:41:17,809 [WARNING] tools.registry: check_fn check_browser_requirements returned False; dependent tools will be unavailable this turn
+2026-11-27 09:41:17,852 [WARNING] tools.registry: check_fn _browser_cdp_check returned False; dependent tools will be unavailable this turn
+2026-11-27 09:41:17,918 [WARNING] tools.registry: check_fn _browser_dialog_check returned False; dependent tools will be unavailable this turn
+2026-11-27 09:41:17,970 [WARNING] tools.registry: check_fn check_browser_vision_requirements returned False; dependent tools will be unavailable this turn
+2026-11-27 09:41:17,971 [WARNING] tools.registry: check_fn check_close_terminal_requirements returned False; dependent tools will be unavailable this turn
+2026-11-27 09:41:18,097 [WARNING] tools.registry: check_fn check_computer_use_requirements returned False; dependent tools will be unavailable this turn
+2026-11-27 09:41:18,097 [WARNING] tools.registry: check_fn check_cronjob_requirements returned False; dependent tools will be unavailable this turn
+2026-11-27 09:41:18,115 [WARNING] tools.registry: check_fn check_image_generation_requirements returned False; dependent tools will be unavailable this turn
+2026-11-27 09:41:18,116 [WARNING] tools.registry: check_fn _check_kanban_mode returned False; dependent tools will be unavailable this turn
+2026-11-27 09:41:18,117 [WARNING] tools.registry: check_fn _check_kanban_orchestrator_mode returned False; dependent tools will be unavailable this turn
+2026-11-27 09:41:18,118 [WARNING] tools.registry: check_fn check_read_terminal_requirements returned False; dependent tools will be unavailable this turn
+2026-11-27 09:41:25,127 [INFO] agent.auxiliary_client: Vision auto-detect: using main provider center-10-48-1-165 (Qwen3.8-27B)
+2026-11-27 09:41:25,221 [WARNING] tools.registry: check_fn check_web_api_key returned False; dependent tools will be unavailable this turn
+2026-11-27 09:41:37,033 [INFO] agent.model_metadata: Could not detect context length for model 'Qwen3.8-27B' at http://10.48.1.165/v1 — defaulting to 256,000 tokens (probe-down). Set model.context_length in config.yaml to override.
+2026-11-27 09:41:37,034 [INFO] agent.model_metadata: Using hardcoded context length 131,072 for model 'Qwen3.8-27B' (custom endpoint, catalog match on 'qwen')
+2026-11-27 09:41:38,542 [INFO] services.agent_service: chat_stream agent_start agent=gov_test session_id=api_1795743654_ad8d4c3b toolsets=['browser', 'clarify', 'code_execution', 'computer_use', 'cronjob', 'delegation', 'file', 'image_gen', 'kanban', 'knowledge_search', 'memory', 'session_search', 'skills', 'terminal', 'todo', 'tts', 'vision', 'web']
+2026-11-27 09:41:38,986 [INFO] agent.turn_context: conversation turn: session=api_1795743654_ad8d4c3b model=Qwen3.8-27B provider=custom platform=cli history=0 msg='我有哪些年度报告还没填完？'
+2026-11-27 09:41:43,788 [INFO] run_agent: OpenAI client created (chat_completion_stream_request, shared=False) thread=Thread-13 (_call):30408 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-27 09:41:50,047 [INFO] run_agent: OpenAI client closed (stream_request_complete, shared=False, tcp_force_closed=0) thread=Thread-13 (_call):30408 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-27 09:41:50,048 [INFO] agent.conversation_loop: API call #1: model=Qwen3.8-27B provider=custom in=19428 out=35 total=19463 latency=8.5s
+2026-11-27 09:41:54,972 [WARNING] agent.tool_executor: Tool knowledge_retrival returned error (4.53s): {"ok": false, "error": "c2-tapx-logicflow 工具执行异常: <urlopen error [WinError 10061] 由于目标计算机积极拒绝，无法连接。>"}
+2026-11-27 09:41:55,680 [INFO] run_agent: OpenAI client closed (agent_close, shared=True, tcp_force_closed=0) thread=Thread-1 (run):19860 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-27 09:41:56,093 [INFO] run_agent: OpenAI client created (chat_completion_stream_request, shared=False) thread=Thread-14 (_call):51708 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-27 09:41:58,457 [INFO] run_agent: OpenAI client closed (stream_request_complete, shared=False, tcp_force_closed=0) thread=Thread-14 (_call):51708 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-27 09:41:58,458 [INFO] agent.conversation_loop: API call #2: model=Qwen3.8-27B provider=custom in=19528 out=212 total=19740 latency=3.3s
+2026-11-27 09:41:58,631 [WARNING] run_agent: Session DB append_message failed: 'NoneType' object has no attribute 'execute'
+2026-11-27 09:41:58,631 [INFO] agent.conversation_loop: Turn ended: reason=text_response(finish_reason=stop) model=Qwen3.8-27B api_calls=2/90 budget=2/90 tool_turns=1 last_msg_role=assistant response_len=415 session=api_1795743654_ad8d4c3b
+2026-11-27 10:15:16,577 [INFO] cwai-platform: Initializing database...
+2026-11-27 10:15:17,263 [INFO] cwai-platform: is_published fallback ok: bots
+2026-11-27 10:15:17,263 [INFO] cwai-platform: is_published fallback ok: form_templates
+2026-11-27 10:15:17,264 [INFO] cwai-platform: is_published fallback ok: form_template_versions
+2026-11-27 10:15:17,264 [INFO] cwai-platform: Database initialized and demo data seeded.
+2026-11-27 10:15:17,266 [INFO] cwai-platform: Serving frontend from E:\project_git\chenzhou-demo\frontend\dist
+2026-11-27 10:19:40,144 [INFO] hermes_cli.plugins: Plugin 'browser-browser-use' registered browser provider: browser-use
+2026-11-27 10:19:40,187 [INFO] hermes_cli.plugins: Plugin 'browser-browserbase' registered browser provider: browserbase
+2026-11-27 10:19:40,239 [INFO] hermes_cli.plugins: Plugin 'browser-firecrawl' registered browser provider: firecrawl
+2026-11-27 10:19:40,868 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered image_gen provider: deepinfra
+2026-11-27 10:19:40,889 [INFO] hermes_cli.plugins: Plugin 'fal' registered image_gen provider: fal
+2026-11-27 10:19:40,901 [INFO] hermes_cli.plugins: Plugin 'krea' registered image_gen provider: krea
+2026-11-27 10:19:40,910 [INFO] hermes_cli.plugins: Plugin 'openai' registered image_gen provider: openai
+2026-11-27 10:19:40,916 [INFO] hermes_cli.plugins: Plugin 'openai-codex' registered image_gen provider: openai-codex
+2026-11-27 10:19:40,923 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: openrouter
+2026-11-27 10:19:40,924 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: nous
+2026-11-27 10:19:40,932 [INFO] hermes_cli.plugins: Plugin 'xai' registered image_gen provider: xai
+2026-11-27 10:19:41,093 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered video_gen provider: deepinfra
+2026-11-27 10:19:41,135 [INFO] hermes_cli.plugins: Plugin 'fal' registered video_gen provider: fal
+2026-11-27 10:19:41,137 [INFO] hermes_cli.plugins: Plugin 'xai' registered video_gen provider: xai
+2026-11-27 10:19:41,180 [INFO] hermes_cli.plugins: Plugin 'web-brave-free' registered web provider: brave-free
+2026-11-27 10:19:41,191 [INFO] hermes_cli.plugins: Plugin 'web-ddgs' registered web provider: ddgs
+2026-11-27 10:19:41,203 [INFO] hermes_cli.plugins: Plugin 'web-exa' registered web provider: exa
+2026-11-27 10:19:41,263 [INFO] hermes_cli.plugins: Plugin 'web-firecrawl' registered web provider: firecrawl
+2026-11-27 10:19:41,268 [INFO] hermes_cli.plugins: Plugin 'web-parallel' registered web provider: parallel
+2026-11-27 10:19:41,276 [INFO] hermes_cli.plugins: Plugin 'web-searxng' registered web provider: searxng
+2026-11-27 10:19:41,289 [INFO] hermes_cli.plugins: Plugin 'web-tavily' registered web provider: tavily
+2026-11-27 10:19:41,301 [INFO] hermes_cli.plugins: Plugin 'web-xai' registered web provider: xai
+2026-11-27 10:19:43,785 [INFO] hermes_cli.plugins: Plugin discovery complete: 54 found, 47 enabled
+2026-11-27 10:19:44,179 [INFO] run_agent: Loaded environment variables from F:\hermes_data\profiles\gov_test\.env
+2026-11-27 10:19:50,434 [INFO] hermes_cli.plugins: Plugin 'browser-browser-use' registered browser provider: browser-use
+2026-11-27 10:19:50,436 [INFO] hermes_cli.plugins: Plugin 'browser-browserbase' registered browser provider: browserbase
+2026-11-27 10:19:50,440 [INFO] hermes_cli.plugins: Plugin 'browser-firecrawl' registered browser provider: firecrawl
+2026-11-27 10:19:50,481 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered image_gen provider: deepinfra
+2026-11-27 10:19:50,482 [INFO] hermes_cli.plugins: Plugin 'fal' registered image_gen provider: fal
+2026-11-27 10:19:50,483 [INFO] hermes_cli.plugins: Plugin 'krea' registered image_gen provider: krea
+2026-11-27 10:19:50,485 [INFO] hermes_cli.plugins: Plugin 'openai' registered image_gen provider: openai
+2026-11-27 10:19:50,486 [INFO] hermes_cli.plugins: Plugin 'openai-codex' registered image_gen provider: openai-codex
+2026-11-27 10:19:50,488 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: openrouter
+2026-11-27 10:19:50,488 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: nous
+2026-11-27 10:19:50,489 [INFO] hermes_cli.plugins: Plugin 'xai' registered image_gen provider: xai
+2026-11-27 10:19:50,492 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered video_gen provider: deepinfra
+2026-11-27 10:19:50,493 [INFO] hermes_cli.plugins: Plugin 'fal' registered video_gen provider: fal
+2026-11-27 10:19:50,494 [INFO] hermes_cli.plugins: Plugin 'xai' registered video_gen provider: xai
+2026-11-27 10:19:50,495 [INFO] hermes_cli.plugins: Plugin 'web-brave-free' registered web provider: brave-free
+2026-11-27 10:19:50,496 [INFO] hermes_cli.plugins: Plugin 'web-ddgs' registered web provider: ddgs
+2026-11-27 10:19:50,498 [INFO] hermes_cli.plugins: Plugin 'web-exa' registered web provider: exa
+2026-11-27 10:19:50,498 [INFO] hermes_cli.plugins: Plugin 'web-firecrawl' registered web provider: firecrawl
+2026-11-27 10:19:50,499 [INFO] hermes_cli.plugins: Plugin 'web-parallel' registered web provider: parallel
+2026-11-27 10:19:50,501 [INFO] hermes_cli.plugins: Plugin 'web-searxng' registered web provider: searxng
+2026-11-27 10:19:50,502 [INFO] hermes_cli.plugins: Plugin 'web-tavily' registered web provider: tavily
+2026-11-27 10:19:50,503 [INFO] hermes_cli.plugins: Plugin 'web-xai' registered web provider: xai
+2026-11-27 10:19:50,505 [INFO] hermes_cli.plugins: Plugin discovery complete: 54 found, 47 enabled
+2026-11-27 10:20:02,074 [INFO] run_agent: OpenAI client created (agent_init, shared=True) thread=AnyIO worker thread:40320 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-27 10:20:02,195 [WARNING] tools.registry: check_fn check_browser_requirements returned False; dependent tools will be unavailable this turn
+2026-11-27 10:20:02,230 [WARNING] tools.registry: check_fn _browser_cdp_check returned False; dependent tools will be unavailable this turn
+2026-11-27 10:20:02,283 [WARNING] tools.registry: check_fn _browser_dialog_check returned False; dependent tools will be unavailable this turn
+2026-11-27 10:20:02,889 [WARNING] tools.registry: check_fn check_browser_vision_requirements returned False; dependent tools will be unavailable this turn
+2026-11-27 10:20:02,889 [WARNING] tools.registry: check_fn check_close_terminal_requirements returned False; dependent tools will be unavailable this turn
+2026-11-27 10:20:03,049 [WARNING] tools.registry: check_fn check_computer_use_requirements returned False; dependent tools will be unavailable this turn
+2026-11-27 10:20:03,049 [WARNING] tools.registry: check_fn check_cronjob_requirements returned False; dependent tools will be unavailable this turn
+2026-11-27 10:20:03,063 [WARNING] tools.registry: check_fn check_image_generation_requirements returned False; dependent tools will be unavailable this turn
+2026-11-27 10:20:03,064 [WARNING] tools.registry: check_fn _check_kanban_mode returned False; dependent tools will be unavailable this turn
+2026-11-27 10:20:03,065 [WARNING] tools.registry: check_fn _check_kanban_orchestrator_mode returned False; dependent tools will be unavailable this turn
+2026-11-27 10:20:03,065 [WARNING] tools.registry: check_fn check_read_terminal_requirements returned False; dependent tools will be unavailable this turn
+2026-11-27 10:20:10,398 [INFO] agent.auxiliary_client: Vision auto-detect: using main provider center-10-48-1-165 (Qwen3.8-27B)
+2026-11-27 10:20:10,523 [WARNING] tools.registry: check_fn check_web_api_key returned False; dependent tools will be unavailable this turn
+2026-11-27 10:20:15,910 [INFO] agent.model_metadata: Could not detect context length for model 'Qwen3.8-27B' at http://10.48.1.165/v1 — defaulting to 256,000 tokens (probe-down). Set model.context_length in config.yaml to override.
+2026-11-27 10:20:15,910 [INFO] agent.model_metadata: Using hardcoded context length 131,072 for model 'Qwen3.8-27B' (custom endpoint, catalog match on 'qwen')
+2026-11-27 10:20:16,929 [INFO] services.agent_service: chat_stream agent_start agent=gov_test session_id=api_1795745972_e315caa4 toolsets=['browser', 'clarify', 'code_execution', 'computer_use', 'cronjob', 'delegation', 'file', 'image_gen', 'kanban', 'knowledge_search', 'memory', 'session_search', 'skills', 'terminal', 'todo', 'tts', 'vision', 'web']
+2026-11-27 10:20:17,323 [INFO] agent.turn_context: conversation turn: session=api_1795745972_e315caa4 model=Qwen3.8-27B provider=custom platform=cli history=0 msg='我有哪些年度报告还没填完？'
+2026-11-27 10:20:22,444 [INFO] run_agent: OpenAI client created (chat_completion_stream_request, shared=False) thread=Thread-13 (_call):13972 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-27 10:20:28,688 [INFO] run_agent: OpenAI client closed (stream_request_complete, shared=False, tcp_force_closed=0) thread=Thread-13 (_call):13972 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-27 10:20:28,689 [INFO] agent.conversation_loop: API call #1: model=Qwen3.8-27B provider=custom in=19399 out=172 total=19571 latency=7.6s
+2026-11-27 10:20:29,921 [INFO] agent.conversation_loop: Turn ended: reason=text_response(finish_reason=stop) model=Qwen3.8-27B api_calls=1/90 budget=1/90 tool_turns=0 last_msg_role=assistant response_len=301 session=api_1795745972_e315caa4
+2026-11-27 10:20:29,923 [INFO] run_agent: OpenAI client closed (agent_close, shared=True, tcp_force_closed=0) thread=AnyIO worker thread:40320 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-27 10:23:52,491 [INFO] hermes_cli.plugins: Plugin 'browser-browser-use' registered browser provider: browser-use
+2026-11-27 10:23:52,492 [INFO] hermes_cli.plugins: Plugin 'browser-browserbase' registered browser provider: browserbase
+2026-11-27 10:23:52,494 [INFO] hermes_cli.plugins: Plugin 'browser-firecrawl' registered browser provider: firecrawl
+2026-11-27 10:23:52,539 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered image_gen provider: deepinfra
+2026-11-27 10:23:52,541 [INFO] hermes_cli.plugins: Plugin 'fal' registered image_gen provider: fal
+2026-11-27 10:23:52,544 [INFO] hermes_cli.plugins: Plugin 'krea' registered image_gen provider: krea
+2026-11-27 10:23:52,546 [INFO] hermes_cli.plugins: Plugin 'openai' registered image_gen provider: openai
+2026-11-27 10:23:52,548 [INFO] hermes_cli.plugins: Plugin 'openai-codex' registered image_gen provider: openai-codex
+2026-11-27 10:23:52,552 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: openrouter
+2026-11-27 10:23:52,552 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: nous
+2026-11-27 10:23:52,553 [INFO] hermes_cli.plugins: Plugin 'xai' registered image_gen provider: xai
+2026-11-27 10:23:52,557 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered video_gen provider: deepinfra
+2026-11-27 10:23:52,558 [INFO] hermes_cli.plugins: Plugin 'fal' registered video_gen provider: fal
+2026-11-27 10:23:52,559 [INFO] hermes_cli.plugins: Plugin 'xai' registered video_gen provider: xai
+2026-11-27 10:23:52,561 [INFO] hermes_cli.plugins: Plugin 'web-brave-free' registered web provider: brave-free
+2026-11-27 10:23:52,563 [INFO] hermes_cli.plugins: Plugin 'web-ddgs' registered web provider: ddgs
+2026-11-27 10:23:52,564 [INFO] hermes_cli.plugins: Plugin 'web-exa' registered web provider: exa
+2026-11-27 10:23:52,566 [INFO] hermes_cli.plugins: Plugin 'web-firecrawl' registered web provider: firecrawl
+2026-11-27 10:23:52,567 [INFO] hermes_cli.plugins: Plugin 'web-parallel' registered web provider: parallel
+2026-11-27 10:23:52,570 [INFO] hermes_cli.plugins: Plugin 'web-searxng' registered web provider: searxng
+2026-11-27 10:23:52,572 [INFO] hermes_cli.plugins: Plugin 'web-tavily' registered web provider: tavily
+2026-11-27 10:23:52,573 [INFO] hermes_cli.plugins: Plugin 'web-xai' registered web provider: xai
+2026-11-27 10:23:52,892 [INFO] hermes_cli.plugins: Plugin discovery complete: 55 found, 47 enabled
+2026-11-27 10:23:53,372 [INFO] hermes_cli.plugins: Plugin 'browser-browser-use' registered browser provider: browser-use
+2026-11-27 10:23:53,372 [INFO] hermes_cli.plugins: Plugin 'browser-browserbase' registered browser provider: browserbase
+2026-11-27 10:23:53,373 [INFO] hermes_cli.plugins: Plugin 'browser-firecrawl' registered browser provider: firecrawl
+2026-11-27 10:23:53,410 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered image_gen provider: deepinfra
+2026-11-27 10:23:53,411 [INFO] hermes_cli.plugins: Plugin 'fal' registered image_gen provider: fal
+2026-11-27 10:23:53,412 [INFO] hermes_cli.plugins: Plugin 'krea' registered image_gen provider: krea
+2026-11-27 10:23:53,413 [INFO] hermes_cli.plugins: Plugin 'openai' registered image_gen provider: openai
+2026-11-27 10:23:53,414 [INFO] hermes_cli.plugins: Plugin 'openai-codex' registered image_gen provider: openai-codex
+2026-11-27 10:23:53,415 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: openrouter
+2026-11-27 10:23:53,415 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: nous
+2026-11-27 10:23:53,415 [INFO] hermes_cli.plugins: Plugin 'xai' registered image_gen provider: xai
+2026-11-27 10:23:53,417 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered video_gen provider: deepinfra
+2026-11-27 10:23:53,418 [INFO] hermes_cli.plugins: Plugin 'fal' registered video_gen provider: fal
+2026-11-27 10:23:53,418 [INFO] hermes_cli.plugins: Plugin 'xai' registered video_gen provider: xai
+2026-11-27 10:23:53,419 [INFO] hermes_cli.plugins: Plugin 'web-brave-free' registered web provider: brave-free
+2026-11-27 10:23:53,419 [INFO] hermes_cli.plugins: Plugin 'web-ddgs' registered web provider: ddgs
+2026-11-27 10:23:53,419 [INFO] hermes_cli.plugins: Plugin 'web-exa' registered web provider: exa
+2026-11-27 10:23:53,420 [INFO] hermes_cli.plugins: Plugin 'web-firecrawl' registered web provider: firecrawl
+2026-11-27 10:23:53,420 [INFO] hermes_cli.plugins: Plugin 'web-parallel' registered web provider: parallel
+2026-11-27 10:23:53,422 [INFO] hermes_cli.plugins: Plugin 'web-searxng' registered web provider: searxng
+2026-11-27 10:23:53,423 [INFO] hermes_cli.plugins: Plugin 'web-tavily' registered web provider: tavily
+2026-11-27 10:23:53,423 [INFO] hermes_cli.plugins: Plugin 'web-xai' registered web provider: xai
+2026-11-27 10:23:53,425 [INFO] hermes_cli.plugins: Plugin discovery complete: 54 found, 47 enabled
+2026-11-27 10:23:53,916 [INFO] hermes_cli.plugins: Plugin 'browser-browser-use' registered browser provider: browser-use
+2026-11-27 10:23:53,916 [INFO] hermes_cli.plugins: Plugin 'browser-browserbase' registered browser provider: browserbase
+2026-11-27 10:23:53,918 [INFO] hermes_cli.plugins: Plugin 'browser-firecrawl' registered browser provider: firecrawl
+2026-11-27 10:23:53,958 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered image_gen provider: deepinfra
+2026-11-27 10:23:53,958 [INFO] hermes_cli.plugins: Plugin 'fal' registered image_gen provider: fal
+2026-11-27 10:23:53,959 [INFO] hermes_cli.plugins: Plugin 'krea' registered image_gen provider: krea
+2026-11-27 10:23:53,960 [INFO] hermes_cli.plugins: Plugin 'openai' registered image_gen provider: openai
+2026-11-27 10:23:53,961 [INFO] hermes_cli.plugins: Plugin 'openai-codex' registered image_gen provider: openai-codex
+2026-11-27 10:23:53,962 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: openrouter
+2026-11-27 10:23:53,962 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: nous
+2026-11-27 10:23:53,962 [INFO] hermes_cli.plugins: Plugin 'xai' registered image_gen provider: xai
+2026-11-27 10:23:53,963 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered video_gen provider: deepinfra
+2026-11-27 10:23:53,964 [INFO] hermes_cli.plugins: Plugin 'fal' registered video_gen provider: fal
+2026-11-27 10:23:53,965 [INFO] hermes_cli.plugins: Plugin 'xai' registered video_gen provider: xai
+2026-11-27 10:23:53,966 [INFO] hermes_cli.plugins: Plugin 'web-brave-free' registered web provider: brave-free
+2026-11-27 10:23:53,966 [INFO] hermes_cli.plugins: Plugin 'web-ddgs' registered web provider: ddgs
+2026-11-27 10:23:53,967 [INFO] hermes_cli.plugins: Plugin 'web-exa' registered web provider: exa
+2026-11-27 10:23:53,967 [INFO] hermes_cli.plugins: Plugin 'web-firecrawl' registered web provider: firecrawl
+2026-11-27 10:23:53,967 [INFO] hermes_cli.plugins: Plugin 'web-parallel' registered web provider: parallel
+2026-11-27 10:23:53,969 [INFO] hermes_cli.plugins: Plugin 'web-searxng' registered web provider: searxng
+2026-11-27 10:23:53,969 [INFO] hermes_cli.plugins: Plugin 'web-tavily' registered web provider: tavily
+2026-11-27 10:23:53,970 [INFO] hermes_cli.plugins: Plugin 'web-xai' registered web provider: xai
+2026-11-27 10:23:53,971 [INFO] hermes_cli.plugins: Plugin discovery complete: 53 found, 46 enabled
+2026-11-27 10:39:21,642 [INFO] hermes_cli.plugins: Plugin 'browser-browser-use' registered browser provider: browser-use
+2026-11-27 10:39:21,643 [INFO] hermes_cli.plugins: Plugin 'browser-browserbase' registered browser provider: browserbase
+2026-11-27 10:39:21,649 [INFO] hermes_cli.plugins: Plugin 'browser-firecrawl' registered browser provider: firecrawl
+2026-11-27 10:39:21,699 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered image_gen provider: deepinfra
+2026-11-27 10:39:21,700 [INFO] hermes_cli.plugins: Plugin 'fal' registered image_gen provider: fal
+2026-11-27 10:39:21,702 [INFO] hermes_cli.plugins: Plugin 'krea' registered image_gen provider: krea
+2026-11-27 10:39:21,704 [INFO] hermes_cli.plugins: Plugin 'openai' registered image_gen provider: openai
+2026-11-27 10:39:21,707 [INFO] hermes_cli.plugins: Plugin 'openai-codex' registered image_gen provider: openai-codex
+2026-11-27 10:39:21,708 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: openrouter
+2026-11-27 10:39:21,708 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: nous
+2026-11-27 10:39:21,710 [INFO] hermes_cli.plugins: Plugin 'xai' registered image_gen provider: xai
+2026-11-27 10:39:21,714 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered video_gen provider: deepinfra
+2026-11-27 10:39:21,716 [INFO] hermes_cli.plugins: Plugin 'fal' registered video_gen provider: fal
+2026-11-27 10:39:21,719 [INFO] hermes_cli.plugins: Plugin 'xai' registered video_gen provider: xai
+2026-11-27 10:39:21,720 [INFO] hermes_cli.plugins: Plugin 'web-brave-free' registered web provider: brave-free
+2026-11-27 10:39:21,721 [INFO] hermes_cli.plugins: Plugin 'web-ddgs' registered web provider: ddgs
+2026-11-27 10:39:21,723 [INFO] hermes_cli.plugins: Plugin 'web-exa' registered web provider: exa
+2026-11-27 10:39:21,725 [INFO] hermes_cli.plugins: Plugin 'web-firecrawl' registered web provider: firecrawl
+2026-11-27 10:39:21,726 [INFO] hermes_cli.plugins: Plugin 'web-parallel' registered web provider: parallel
+2026-11-27 10:39:21,728 [INFO] hermes_cli.plugins: Plugin 'web-searxng' registered web provider: searxng
+2026-11-27 10:39:21,731 [INFO] hermes_cli.plugins: Plugin 'web-tavily' registered web provider: tavily
+2026-11-27 10:39:21,734 [INFO] hermes_cli.plugins: Plugin 'web-xai' registered web provider: xai
+2026-11-27 10:39:21,737 [INFO] hermes_cli.plugins: Plugin discovery complete: 54 found, 47 enabled
+2026-11-27 10:39:23,152 [INFO] run_agent: OpenAI client created (agent_init, shared=True) thread=AnyIO worker thread:504 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-27 10:39:23,199 [WARNING] tools.registry: check_fn check_browser_requirements returned False; dependent tools will be unavailable this turn
+2026-11-27 10:39:23,236 [WARNING] tools.registry: check_fn _browser_cdp_check returned False; dependent tools will be unavailable this turn
+2026-11-27 10:39:23,286 [WARNING] tools.registry: check_fn _browser_dialog_check returned False; dependent tools will be unavailable this turn
+2026-11-27 10:39:23,334 [WARNING] tools.registry: check_fn check_browser_vision_requirements returned False; dependent tools will be unavailable this turn
+2026-11-27 10:39:23,334 [WARNING] tools.registry: check_fn check_close_terminal_requirements returned False; dependent tools will be unavailable this turn
+2026-11-27 10:39:23,357 [WARNING] tools.registry: check_fn check_computer_use_requirements returned False; dependent tools will be unavailable this turn
+2026-11-27 10:39:23,357 [WARNING] tools.registry: check_fn check_cronjob_requirements returned False; dependent tools will be unavailable this turn
+2026-11-27 10:39:23,374 [WARNING] tools.registry: check_fn check_image_generation_requirements returned False; dependent tools will be unavailable this turn
+2026-11-27 10:39:23,375 [WARNING] tools.registry: check_fn _check_kanban_mode returned False; dependent tools will be unavailable this turn
+2026-11-27 10:39:23,376 [WARNING] tools.registry: check_fn _check_kanban_orchestrator_mode returned False; dependent tools will be unavailable this turn
+2026-11-27 10:39:23,376 [WARNING] tools.registry: check_fn check_read_terminal_requirements returned False; dependent tools will be unavailable this turn
+2026-11-27 10:39:25,747 [INFO] agent.auxiliary_client: Vision auto-detect: using main provider center-10-48-1-165 (Qwen3.8-27B)
+2026-11-27 10:39:25,844 [WARNING] tools.registry: check_fn check_web_api_key returned False; dependent tools will be unavailable this turn
+2026-11-27 10:39:30,882 [INFO] agent.model_metadata: Could not detect context length for model 'Qwen3.8-27B' at http://10.48.1.165/v1 — defaulting to 256,000 tokens (probe-down). Set model.context_length in config.yaml to override.
+2026-11-27 10:39:30,882 [INFO] agent.model_metadata: Using hardcoded context length 131,072 for model 'Qwen3.8-27B' (custom endpoint, catalog match on 'qwen')
+2026-11-27 10:39:32,097 [INFO] services.agent_service: chat_stream agent_start agent=gov_test session_id=api_1795747160_9956de22 toolsets=['browser', 'clarify', 'code_execution', 'computer_use', 'cronjob', 'delegation', 'file', 'image_gen', 'kanban', 'memory', 'session_search', 'skills', 'terminal', 'todo', 'tts', 'vision', 'web']
+2026-11-27 10:39:32,098 [INFO] agent.turn_context: conversation turn: session=api_1795747160_9956de22 model=Qwen3.8-27B provider=custom platform=cli history=0 msg='你好'
+2026-11-27 10:39:35,050 [INFO] run_agent: OpenAI client created (chat_completion_stream_request, shared=False) thread=Thread-23 (_call):44132 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-27 10:39:38,863 [INFO] run_agent: OpenAI client closed (stream_request_complete, shared=False, tcp_force_closed=0) thread=Thread-23 (_call):44132 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-27 10:39:38,864 [INFO] agent.conversation_loop: API call #1: model=Qwen3.8-27B provider=custom in=19304 out=344 total=19648 latency=4.7s
+2026-11-27 10:39:39,560 [INFO] agent.conversation_loop: Turn ended: reason=text_response(finish_reason=stop) model=Qwen3.8-27B api_calls=1/90 budget=1/90 tool_turns=0 last_msg_role=assistant response_len=542 session=api_1795747160_9956de22
+2026-11-27 10:39:39,562 [INFO] run_agent: OpenAI client closed (agent_close, shared=True, tcp_force_closed=0) thread=AnyIO worker thread:504 provider=custom base_url=http://10.48.1.165/v1 model=Qwen3.8-27B
+2026-11-27 10:40:43,820 [INFO] cwai-platform: Initializing database...
+2026-11-27 10:40:44,037 [INFO] cwai-platform: is_published fallback ok: bots
+2026-11-27 10:40:44,037 [INFO] cwai-platform: is_published fallback ok: form_templates
+2026-11-27 10:40:44,037 [INFO] cwai-platform: is_published fallback ok: form_template_versions
+2026-11-27 10:40:44,039 [INFO] cwai-platform: Database initialized and demo data seeded.
+2026-11-27 10:40:44,041 [INFO] cwai-platform: Serving frontend from E:\project_git\chenzhou-demo\frontend\dist
+2026-11-27 10:45:11,754 [INFO] cwai-platform: Initializing database...
+2026-11-27 10:45:11,972 [INFO] cwai-platform: is_published fallback ok: bots
+2026-11-27 10:45:11,972 [INFO] cwai-platform: is_published fallback ok: form_templates
+2026-11-27 10:45:11,974 [INFO] cwai-platform: is_published fallback ok: form_template_versions
+2026-11-27 10:45:11,974 [INFO] cwai-platform: Database initialized and demo data seeded.
+2026-11-27 10:45:11,977 [INFO] cwai-platform: Serving frontend from E:\project_git\chenzhou-demo\frontend\dist
+2026-11-27 10:48:43,292 [INFO] hermes_cli.plugins: Plugin 'browser-browser-use' registered browser provider: browser-use
+2026-11-27 10:48:43,299 [INFO] hermes_cli.plugins: Plugin 'browser-browserbase' registered browser provider: browserbase
+2026-11-27 10:48:43,300 [INFO] hermes_cli.plugins: Plugin 'browser-firecrawl' registered browser provider: firecrawl
+2026-11-27 10:48:43,353 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered image_gen provider: deepinfra
+2026-11-27 10:48:43,353 [INFO] hermes_cli.plugins: Plugin 'fal' registered image_gen provider: fal
+2026-11-27 10:48:43,355 [INFO] hermes_cli.plugins: Plugin 'krea' registered image_gen provider: krea
+2026-11-27 10:48:43,357 [INFO] hermes_cli.plugins: Plugin 'openai' registered image_gen provider: openai
+2026-11-27 10:48:43,358 [INFO] hermes_cli.plugins: Plugin 'openai-codex' registered image_gen provider: openai-codex
+2026-11-27 10:48:43,360 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: openrouter
+2026-11-27 10:48:43,360 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: nous
+2026-11-27 10:48:43,361 [INFO] hermes_cli.plugins: Plugin 'xai' registered image_gen provider: xai
+2026-11-27 10:48:43,368 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered video_gen provider: deepinfra
+2026-11-27 10:48:43,370 [INFO] hermes_cli.plugins: Plugin 'fal' registered video_gen provider: fal
+2026-11-27 10:48:43,371 [INFO] hermes_cli.plugins: Plugin 'xai' registered video_gen provider: xai
+2026-11-27 10:48:43,376 [INFO] hermes_cli.plugins: Plugin 'web-brave-free' registered web provider: brave-free
+2026-11-27 10:48:43,378 [INFO] hermes_cli.plugins: Plugin 'web-ddgs' registered web provider: ddgs
+2026-11-27 10:48:43,379 [INFO] hermes_cli.plugins: Plugin 'web-exa' registered web provider: exa
+2026-11-27 10:48:43,379 [INFO] hermes_cli.plugins: Plugin 'web-firecrawl' registered web provider: firecrawl
+2026-11-27 10:48:43,380 [INFO] hermes_cli.plugins: Plugin 'web-parallel' registered web provider: parallel
+2026-11-27 10:48:43,385 [INFO] hermes_cli.plugins: Plugin 'web-searxng' registered web provider: searxng
+2026-11-27 10:48:43,385 [INFO] hermes_cli.plugins: Plugin 'web-tavily' registered web provider: tavily
+2026-11-27 10:48:43,389 [INFO] hermes_cli.plugins: Plugin 'web-xai' registered web provider: xai
+2026-11-27 10:48:43,706 [INFO] hermes_cli.plugins: Plugin discovery complete: 55 found, 47 enabled
+2026-11-27 10:48:44,369 [INFO] hermes_cli.plugins: Plugin 'browser-browser-use' registered browser provider: browser-use
+2026-11-27 10:48:44,369 [INFO] hermes_cli.plugins: Plugin 'browser-browserbase' registered browser provider: browserbase
+2026-11-27 10:48:44,370 [INFO] hermes_cli.plugins: Plugin 'browser-firecrawl' registered browser provider: firecrawl
+2026-11-27 10:48:44,408 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered image_gen provider: deepinfra
+2026-11-27 10:48:44,409 [INFO] hermes_cli.plugins: Plugin 'fal' registered image_gen provider: fal
+2026-11-27 10:48:44,409 [INFO] hermes_cli.plugins: Plugin 'krea' registered image_gen provider: krea
+2026-11-27 10:48:44,410 [INFO] hermes_cli.plugins: Plugin 'openai' registered image_gen provider: openai
+2026-11-27 10:48:44,411 [INFO] hermes_cli.plugins: Plugin 'openai-codex' registered image_gen provider: openai-codex
+2026-11-27 10:48:44,411 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: openrouter
+2026-11-27 10:48:44,411 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: nous
+2026-11-27 10:48:44,413 [INFO] hermes_cli.plugins: Plugin 'xai' registered image_gen provider: xai
+2026-11-27 10:48:44,415 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered video_gen provider: deepinfra
+2026-11-27 10:48:44,415 [INFO] hermes_cli.plugins: Plugin 'fal' registered video_gen provider: fal
+2026-11-27 10:48:44,416 [INFO] hermes_cli.plugins: Plugin 'xai' registered video_gen provider: xai
+2026-11-27 10:48:44,417 [INFO] hermes_cli.plugins: Plugin 'web-brave-free' registered web provider: brave-free
+2026-11-27 10:48:44,417 [INFO] hermes_cli.plugins: Plugin 'web-ddgs' registered web provider: ddgs
+2026-11-27 10:48:44,418 [INFO] hermes_cli.plugins: Plugin 'web-exa' registered web provider: exa
+2026-11-27 10:48:44,419 [INFO] hermes_cli.plugins: Plugin 'web-firecrawl' registered web provider: firecrawl
+2026-11-27 10:48:44,419 [INFO] hermes_cli.plugins: Plugin 'web-parallel' registered web provider: parallel
+2026-11-27 10:48:44,420 [INFO] hermes_cli.plugins: Plugin 'web-searxng' registered web provider: searxng
+2026-11-27 10:48:44,420 [INFO] hermes_cli.plugins: Plugin 'web-tavily' registered web provider: tavily
+2026-11-27 10:48:44,421 [INFO] hermes_cli.plugins: Plugin 'web-xai' registered web provider: xai
+2026-11-27 10:48:44,423 [INFO] hermes_cli.plugins: Plugin discovery complete: 54 found, 47 enabled
+2026-11-27 10:48:44,987 [INFO] hermes_cli.plugins: Plugin 'browser-browser-use' registered browser provider: browser-use
+2026-11-27 10:48:44,988 [INFO] hermes_cli.plugins: Plugin 'browser-browserbase' registered browser provider: browserbase
+2026-11-27 10:48:44,989 [INFO] hermes_cli.plugins: Plugin 'browser-firecrawl' registered browser provider: firecrawl
+2026-11-27 10:48:45,024 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered image_gen provider: deepinfra
+2026-11-27 10:48:45,025 [INFO] hermes_cli.plugins: Plugin 'fal' registered image_gen provider: fal
+2026-11-27 10:48:45,026 [INFO] hermes_cli.plugins: Plugin 'krea' registered image_gen provider: krea
+2026-11-27 10:48:45,027 [INFO] hermes_cli.plugins: Plugin 'openai' registered image_gen provider: openai
+2026-11-27 10:48:45,027 [INFO] hermes_cli.plugins: Plugin 'openai-codex' registered image_gen provider: openai-codex
+2026-11-27 10:48:45,028 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: openrouter
+2026-11-27 10:48:45,028 [INFO] hermes_cli.plugins: Plugin 'openrouter' registered image_gen provider: nous
+2026-11-27 10:48:45,029 [INFO] hermes_cli.plugins: Plugin 'xai' registered image_gen provider: xai
+2026-11-27 10:48:45,030 [INFO] hermes_cli.plugins: Plugin 'deepinfra' registered video_gen provider: deepinfra
+2026-11-27 10:48:45,031 [INFO] hermes_cli.plugins: Plugin 'fal' registered video_gen provider: fal
+2026-11-27 10:48:45,031 [INFO] hermes_cli.plugins: Plugin 'xai' registered video_gen provider: xai
+2026-11-27 10:48:45,032 [INFO] hermes_cli.plugins: Plugin 'web-brave-free' registered web provider: brave-free
+2026-11-27 10:48:45,032 [INFO] hermes_cli.plugins: Plugin 'web-ddgs' registered web provider: ddgs
+2026-11-27 10:48:45,033 [INFO] hermes_cli.plugins: Plugin 'web-exa' registered web provider: exa
+2026-11-27 10:48:45,033 [INFO] hermes_cli.plugins: Plugin 'web-firecrawl' registered web provider: firecrawl
+2026-11-27 10:48:45,034 [INFO] hermes_cli.plugins: Plugin 'web-parallel' registered web provider: parallel
+2026-11-27 10:48:45,034 [INFO] hermes_cli.plugins: Plugin 'web-searxng' registered web provider: searxng
+2026-11-27 10:48:45,035 [INFO] hermes_cli.plugins: Plugin 'web-tavily' registered web provider: tavily
+2026-11-27 10:48:45,035 [INFO] hermes_cli.plugins: Plugin 'web-xai' registered web provider: xai
+2026-11-27 10:48:45,035 [INFO] hermes_cli.plugins: Plugin discovery complete: 53 found, 46 enabled
+2026-11-27 11:04:23,543 [INFO] cwai-platform: Initializing database...
+2026-11-27 11:04:24,326 [INFO] cwai-platform: is_published fallback ok: bots
+2026-11-27 11:04:24,326 [INFO] cwai-platform: is_published fallback ok: form_templates
+2026-11-27 11:04:24,327 [INFO] cwai-platform: is_published fallback ok: form_template_versions
+2026-11-27 11:04:24,327 [INFO] cwai-platform: Database initialized and demo data seeded.
+2026-11-27 11:04:24,329 [INFO] cwai-platform: Serving frontend from E:\project_git\chenzhou-demo\frontend\dist

@@ -4,6 +4,7 @@ FastAPI Main Application
 """
 import sys
 import os
+import json
 from pathlib import Path
 
 # Add backend directory to path

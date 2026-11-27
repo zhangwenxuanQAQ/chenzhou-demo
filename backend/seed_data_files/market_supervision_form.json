@@ -78,9 +78,9 @@
           "stdName": "企业经营状态",
           "type": "select",
           "options": [
-            "1 开业",
-            "4 歇业",
-            "5 清算"
+            { "label": "开业", "value": "1" },
+            { "label": "歇业", "value": "4" },
+            { "label": "清算", "value": "5" }
           ]
         },
         {
@@ -89,12 +89,12 @@
           "stdName": "企业控股情况",
           "type": "select",
           "options": [
-            "1 国有控股",
-            "2 集体控股",
-            "3 私人控股",
-            "4 港澳台商控股",
-            "5 外商控股",
-            "9 其他"
+            { "label": "国有控股", "value": "1" },
+            { "label": "集体控股", "value": "2" },
+            { "label": "私人控股", "value": "3" },
+            { "label": "港澳台商控股", "value": "4" },
+            { "label": "外商控股", "value": "5" },
+            { "label": "其他", "value": "9" }
           ]
         },
         {
@@ -103,8 +103,8 @@
           "stdName": "企业控股情况是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -126,8 +126,8 @@
           "stdName": "从业人数是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -143,8 +143,8 @@
           "stdName": "(其中女性从业人数)是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -154,8 +154,8 @@
           "stdName": "是否有对外担保",
           "type": "select",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "logic": "选\"是\"时显示\"对外担保信息\"表"
         },
@@ -165,8 +165,8 @@
           "stdName": "是否有网站或网店",
           "type": "select",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "logic": "选\"是\"时显示\"网站或网店信息\"表"
         },
@@ -176,8 +176,8 @@
           "stdName": "本年度是否发生股东股权转让",
           "type": "select",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "logic": "选\"是\"时显示\"股权变更信息\"表"
         },
@@ -187,8 +187,8 @@
           "stdName": "是否有投资信息或购买其他公司股权",
           "type": "select",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "logic": "选\"是\"时显示\"对外投资信息\"表"
         }
@@ -272,9 +272,9 @@
           "stdName": "企业经营状态",
           "type": "select",
           "options": [
-            "1 开业",
-            "4 歇业",
-            "5 清算"
+            { "label": "开业", "value": "1" },
+            { "label": "歇业", "value": "4" },
+            { "label": "清算", "value": "5" }
           ]
         },
         {
@@ -295,8 +295,8 @@
           "stdName": "从业人数是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -312,8 +312,8 @@
           "stdName": "(其中女性从业人数)是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -323,8 +323,8 @@
           "stdName": "是否有对外担保",
           "type": "select",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "logic": "选\"是\"时显示\"对外担保信息\"表"
         },
@@ -334,8 +334,8 @@
           "stdName": "是否有网站或网店",
           "type": "select",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "logic": "选\"是\"时显示\"网站或网店信息\"表"
         }
@@ -398,9 +398,9 @@
           "stdName": "企业经营状态",
           "type": "select",
           "options": [
-            "1 开业",
-            "4 歇业",
-            "5 清算"
+            { "label": "开业", "value": "1" },
+            { "label": "歇业", "value": "4" },
+            { "label": "清算", "value": "5" }
           ]
         },
         {
@@ -445,8 +445,8 @@
           "stdName": "从业人数是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -462,8 +462,8 @@
           "stdName": "(其中女性从业人数)是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -473,8 +473,8 @@
           "stdName": "是否有网站或网店",
           "type": "select",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "logic": "选\"是\"时显示\"网站或网店信息\"表"
         }
@@ -544,8 +544,8 @@
           "stdName": "是否有网站或网店",
           "type": "select",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "logic": "选\"是\"时显示\"网站或网店信息\"表"
         }
@@ -636,14 +636,14 @@
           "stdName": "认缴出资方式",
           "type": "multiple",
           "options": [
-            "1 货币",
-            "2 实物",
-            "3 知识产权",
-            "4 债权",
-            "6 土地使用权",
-            "7 股权",
-            "8 劳务",
-            "9 其他"
+            { "label": "货币", "value": "1" },
+            { "label": "实物", "value": "2" },
+            { "label": "知识产权", "value": "3" },
+            { "label": "债权", "value": "4" },
+            { "label": "土地使用权", "value": "6" },
+            { "label": "股权", "value": "7" },
+            { "label": "劳务", "value": "8" },
+            { "label": "其他", "value": "9" }
           ]
         },
         {
@@ -665,14 +665,14 @@
           "stdName": "实缴出资方式",
           "type": "multiple",
           "options": [
-            "1 货币",
-            "2 实物",
-            "3 知识产权",
-            "4 债权",
-            "6 土地使用权",
-            "7 股权",
-            "8 劳务",
-            "9 其他"
+            { "label": "货币", "value": "1" },
+            { "label": "实物", "value": "2" },
+            { "label": "知识产权", "value": "3" },
+            { "label": "债权", "value": "4" },
+            { "label": "土地使用权", "value": "6" },
+            { "label": "股权", "value": "7" },
+            { "label": "劳务", "value": "8" },
+            { "label": "其他", "value": "9" }
           ]
         }
       ]
@@ -688,8 +688,8 @@
           "stdName": "网站网店类型",
           "type": "select",
           "options": [
-            "1 网站",
-            "2 网店"
+            { "label": "网站", "value": "1" },
+            { "label": "网店", "value": "2" }
           ]
         },
         {
@@ -730,8 +730,8 @@
           "stdName": "主债权种类",
           "type": "select",
           "options": [
-            "1 合同",
-            "2 其他"
+            { "label": "合同", "value": "1" },
+            { "label": "其他", "value": "2" }
           ]
         },
         {
@@ -759,8 +759,8 @@
           "stdName": "保证的期间",
           "type": "select",
           "options": [
-            "1 期限",
-            "2 未约定"
+            { "label": "期限", "value": "1" },
+            { "label": "未约定", "value": "2" }
           ]
         },
         {
@@ -769,9 +769,9 @@
           "stdName": "保证的方式",
           "type": "select",
           "options": [
-            "1 一般保证",
-            "2 连带保证",
-            "3 未约定"
+            { "label": "一般保证", "value": "1" },
+            { "label": "连带保证", "value": "2" },
+            { "label": "未约定", "value": "3" }
           ]
         },
         {
@@ -780,8 +780,8 @@
           "stdName": "对外担保是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         }
@@ -857,8 +857,8 @@
           "stdName": "资产总额是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -875,8 +875,8 @@
           "stdName": "负债总额是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -893,8 +893,8 @@
           "stdName": "营业总收入是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -911,8 +911,8 @@
           "stdName": "其中主营业务收入是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -929,8 +929,8 @@
           "stdName": "利润总额是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -947,8 +947,8 @@
           "stdName": "净利润是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -965,8 +965,8 @@
           "stdName": "纳税总额是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -983,8 +983,8 @@
           "stdName": "所有者权益合计是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         }
@@ -1008,8 +1008,8 @@
           "stdName": "其中主营业务收入是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -1026,8 +1026,8 @@
           "stdName": "纳税总额是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -1044,8 +1044,8 @@
           "stdName": "净利润是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         }
@@ -1069,8 +1069,8 @@
           "stdName": "营业额或营业收入是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -1088,8 +1088,8 @@
           "stdName": "纳税总额是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         }
@@ -1113,8 +1113,8 @@
           "stdName": "销售额或营业收入是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -1131,8 +1131,8 @@
           "stdName": "盈余总额是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -1149,8 +1149,8 @@
           "stdName": "获得政府扶持资金、补助是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -1167,8 +1167,8 @@
           "stdName": "纳税金额是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -1185,8 +1185,8 @@
           "stdName": "金融贷款是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         }
@@ -1246,8 +1246,8 @@
           "stdName": "是否存在逾期未支付情形",
           "type": "select",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ]
         },
         {
@@ -1420,8 +1420,8 @@
           "stdName": "是否建立党组织",
           "type": "select",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "logic": "选\"否\"填拟组建项；选\"是\"填已建组织项"
         },
@@ -1431,8 +1431,8 @@
           "stdName": "法定代表人是否党员",
           "type": "select",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ]
         },
         {
@@ -1441,8 +1441,8 @@
           "stdName": "法定代表人是否党组织书记",
           "type": "select",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ]
         },
         {
@@ -1465,10 +1465,10 @@
           "stdName": "党组织拟建制情况",
           "type": "select",
           "options": [
-            "1 党委",
-            "2 党总支",
-            "3 党支部",
-            "4 未成立"
+            { "label": "党委", "value": "1" },
+            { "label": "党总支", "value": "2" },
+            { "label": "党支部", "value": "3" },
+            { "label": "未成立", "value": "4" }
           ],
           "logic": "estPartyFlag = 0 时填报"
         },
@@ -1478,9 +1478,9 @@
           "stdName": "党组织拟组建方式",
           "type": "select",
           "options": [
-            "1 单独组建",
-            "2 联合组建",
-            "9 其他"
+            { "label": "单独组建", "value": "1" },
+            { "label": "联合组建", "value": "2" },
+            { "label": "其他", "value": "9" }
           ],
           "logic": "estPartyFlag = 0 时填报"
         },
@@ -1504,10 +1504,10 @@
           "stdName": "党组织主管/隶属单位",
           "type": "select",
           "options": [
-            "1 组织部",
-            "2 工商联/非公党委",
-            "3 工商局/个私协会",
-            "4 其它"
+            { "label": "组织部", "value": "1" },
+            { "label": "工商联/非公党委", "value": "2" },
+            { "label": "工商局/个私协会", "value": "3" },
+            { "label": "其它", "value": "4" }
           ],
           "logic": "estPartyFlag = 1 时填报"
         },
@@ -1562,10 +1562,10 @@
           "stdName": "党组织建制情况",
           "type": "select",
           "options": [
-            "1 党委",
-            "2 党总支",
-            "3 党支部",
-            "4 未成立"
+            { "label": "党委", "value": "1" },
+            { "label": "党总支", "value": "2" },
+            { "label": "党支部", "value": "3" },
+            { "label": "未成立", "value": "4" }
           ],
           "logic": "estPartyFlag = 1 时填报"
         },
@@ -1575,9 +1575,9 @@
           "stdName": "党组织组建方式",
           "type": "select",
           "options": [
-            "1 单独组建",
-            "2 联合组建",
-            "9 其他"
+            { "label": "单独组建", "value": "1" },
+            { "label": "联合组建", "value": "2" },
+            { "label": "其他", "value": "9" }
           ],
           "logic": "estPartyFlag = 1 时填报"
         },
@@ -1608,8 +1608,8 @@
           "stdName": "是否建立团组织",
           "type": "select",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "logic": "选\"否\"填拟组建项；选\"是\"填已建组织项"
         },
@@ -1631,10 +1631,10 @@
           "stdName": "团组织拟建制情况",
           "type": "select",
           "options": [
-            "1 团委",
-            "2 团总支",
-            "3 团支部",
-            "4 未成立"
+            { "label": "团委", "value": "1" },
+            { "label": "团总支", "value": "2" },
+            { "label": "团支部", "value": "3" },
+            { "label": "未成立", "value": "4" }
           ],
           "logic": "estLeagueFlag = 0 时填报"
         },
@@ -1644,9 +1644,9 @@
           "stdName": "团组织拟组建方式",
           "type": "select",
           "options": [
-            "1 单独组建",
-            "2 联合组建",
-            "9 其他"
+            { "label": "单独组建", "value": "1" },
+            { "label": "联合组建", "value": "2" },
+            { "label": "其他", "value": "9" }
           ],
           "logic": "estLeagueFlag = 0 时填报"
         },
@@ -1656,10 +1656,10 @@
           "stdName": "团组织建制情况",
           "type": "select",
           "options": [
-            "1 团委",
-            "2 团总支",
-            "3 团支部",
-            "4 未成立"
+            { "label": "团委", "value": "1" },
+            { "label": "团总支", "value": "2" },
+            { "label": "团支部", "value": "3" },
+            { "label": "未成立", "value": "4" }
           ],
           "logic": "estLeagueFlag = 1 时填报"
         },
@@ -1669,9 +1669,9 @@
           "stdName": "团组织组建方式",
           "type": "select",
           "options": [
-            "1 单独组建",
-            "2 联合组建",
-            "9 其他"
+            { "label": "单独组建", "value": "1" },
+            { "label": "联合组建", "value": "2" },
+            { "label": "其他", "value": "9" }
           ],
           "logic": "estLeagueFlag = 1 时填报"
         },
@@ -1688,10 +1688,10 @@
           "stdName": "团组织主管/隶属单位",
           "type": "select",
           "options": [
-            "1 组织部",
-            "2 工商联/非公党委",
-            "3 工商局/个私协会",
-            "4 其它"
+            { "label": "组织部", "value": "1" },
+            { "label": "工商联/非公党委", "value": "2" },
+            { "label": "工商局/个私协会", "value": "3" },
+            { "label": "其它", "value": "4" }
           ],
           "logic": "estLeagueFlag = 1 时填报"
         },
@@ -1708,8 +1708,8 @@
           "stdName": "性别",
           "type": "select",
           "options": [
-            "1 男",
-            "2 女"
+            { "label": "男", "value": "1" },
+            { "label": "女", "value": "2" }
           ],
           "logic": "estLeagueFlag = 1 时填报"
         },
@@ -1780,8 +1780,8 @@
           "stdName": "保持情况是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -1797,8 +1797,8 @@
           "stdName": "变化情况是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -1814,8 +1814,8 @@
           "stdName": "生产状况是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -1831,8 +1831,8 @@
           "stdName": "证书使用情况是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -1848,8 +1848,8 @@
           "stdName": "监督检查情况是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         },
@@ -1865,8 +1865,8 @@
           "stdName": "其他情况是否公示",
           "type": "radio",
           "options": [
-            "1 是",
-            "0 否"
+            { "label": "是", "value": "1" },
+            { "label": "否", "value": "0" }
           ],
           "public": true
         }
@@ -2181,7 +2181,7 @@
     {
       "field": "hasFwarnnt",
       "values": [
-        "1 是",
+        "是",
         "1"
       ],
       "groupId": "g8"
@@ -2189,7 +2189,7 @@
     {
       "field": "hasWebsite",
       "values": [
-        "1 是",
+        "是",
         "1"
       ],
       "groupId": "g7"
@@ -2197,7 +2197,7 @@
     {
       "field": "ifStocktrans",
       "values": [
-        "1 是",
+        "是",
         "1"
       ],
       "groupId": "g9"
@@ -2205,7 +2205,7 @@
     {
       "field": "ifInvest",
       "values": [
-        "1 是",
+        "是",
         "1"
       ],
       "groupId": "g10"
@@ -2213,7 +2213,7 @@
     {
       "field": "BR_hasFwarnnt",
       "values": [
-        "1 是",
+        "是",
         "1"
       ],
       "groupId": "g8"
@@ -2221,7 +2221,7 @@
     {
       "field": "BR_hasWebsite",
       "values": [
-        "1 是",
+        "是",
         "1"
       ],
       "groupId": "g7"
@@ -2229,7 +2229,7 @@
     {
       "field": "CO_hasWebsite",
       "values": [
-        "1 是",
+        "是",
         "1"
       ],
       "groupId": "g7"
@@ -2237,7 +2237,7 @@
     {
       "field": "IN_hasWebsite",
       "values": [
-        "1 是",
+        "是",
         "1"
       ],
       "groupId": "g7"

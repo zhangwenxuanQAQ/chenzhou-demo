@@ -170,6 +170,10 @@ def _migrate(conn: sqlite3.Connection):
     arcols = {r[1] for r in conn.execute("PRAGMA table_info(annual_reports)").fetchall()}
     if arcols and 'record_id' not in arcols:
         conn.execute("ALTER TABLE annual_reports ADD COLUMN record_id INTEGER DEFAULT NULL")
+        arcols.add('record_id')
+    # 关联「智能填报」流程（filling_flows），演示端报告与后端智能填报列表一一对应
+    if arcols and 'flow_id' not in arcols:
+        conn.execute("ALTER TABLE annual_reports ADD COLUMN flow_id INTEGER DEFAULT NULL")
 
     # bots 扩展：补充描述和欢迎语
     bcols = {r[1] for r in conn.execute("PRAGMA table_info(bots)").fetchall()}

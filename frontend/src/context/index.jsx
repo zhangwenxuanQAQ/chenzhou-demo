@@ -1,10 +1,12 @@
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react'
 import apiClient from '../services/api'
-import { ENTERPRISE_USERS, normalizeManagedUser } from '../data/enterpriseUsers'
+import { ENTERPRISE_USERS, findEnterpriseUserByAccount, normalizeManagedUser } from '../data/enterpriseUsers'
+import { clearNoticeSession, noticeSessionKey } from '../data/fillingNotice'
 
-// 演示账号对应的后端 API Key：扫码/短信/CA 等方式使用首个演示主体的 Key，
-// 保证对外演示门户仍可调用后端表单模版与年报列表接口。
-const DEMO_API_KEY = ENTERPRISE_USERS[0]?.apiKey || ''
+// 扫码 / CA 等无需输入主体标识的登录方式，统一落到演示默认主体。
+// 关键：每个主体都携带「自己」的 API Key，绝不共享。否则不同账号会调用同一个
+// 后端身份，看到同一份年度报告与历史填报数据，用户隔离即被破坏。
+const DEFAULT_ENTERPRISE_USER = ENTERPRISE_USERS[0]
 
 const KEY_ROUTE_SET = {
   user: ['/', '/qa', '/users/mine', '/users/records'],
@@ -29,6 +31,27 @@ export const AuthProvider = ({ children }) => {
   )
   const [isInitialized] = useState(true)
 
+  // 填报须知：会话级确认状态。每次登录都会重置，确认前不能用任何功能。
+  const [noticeConfirmed, setNoticeConfirmed] = useState(() => {
+    try {
+      const identity = localStorage.getItem('apiKey') || ''
+      return sessionStorage.getItem(noticeSessionKey(identity)) === '1'
+    } catch { return false }
+  })
+
+  const confirmNotice = () => {
+    try {
+      const identity = localStorage.getItem('apiKey') || ''
+      sessionStorage.setItem(noticeSessionKey(identity), '1')
+    } catch { /* ignore */ }
+    setNoticeConfirmed(true)
+  }
+
+  const resetNotice = () => {
+    clearNoticeSession()
+    setNoticeConfirmed(false)
+  }
+
   // 已登录用户：以管理端存储资料为准刷新一次（兼容旧 localStorage 缓存）
   useEffect(() => {
     if (isAuthenticated && user && user.role !== 'admin') {
@@ -52,10 +75,12 @@ export const AuthProvider = ({ children }) => {
     return apiClient.login({ username, password })
       .then(res => {
         const u = res.data
+        clearNoticeSession()
         localStorage.setItem('apiKey', u.api_key)
         localStorage.setItem('user', JSON.stringify(u))
         setUser(u)
         setIsAuthenticated(true)
+        setNoticeConfirmed(false)
         return u
       })
   }
@@ -64,10 +89,12 @@ export const AuthProvider = ({ children }) => {
     return apiClient.register(data)
       .then(res => {
         const u = res.data
+        clearNoticeSession()
         localStorage.setItem('apiKey', u.api_key)
         localStorage.setItem('user', JSON.stringify(u))
         setUser(u)
         setIsAuthenticated(true)
+        setNoticeConfirmed(false)
         return u
       })
   }
@@ -76,21 +103,45 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('apiKey')
     localStorage.removeItem('mockToken')
     localStorage.removeItem('user')
+    clearNoticeSession()
     setUser(null)
     setIsAuthenticated(false)
+    setNoticeConfirmed(false)
+  }
+
+  /**
+   * 把任意演示登录输入解析为一个「确定的经营主体」。
+   * 所有演示登录最终都必须绑定 ENTERPRISE_USERS 中的某个主体及其自身 apiKey，
+   * 杜绝过去 fallback 到共享 DEMO_API_KEY 造成的串号（顶部显示 A、数据是 B）。
+   */
+  const resolveDemoIdentity = (candidate) => {
+    const account = candidate?.unifiedCreditCode || candidate?.username || candidate?.regNo || ''
+    let base = candidate
+    if (!candidate?.apiKey) {
+      const hit = findEnterpriseUserByAccount(account)
+      base = hit.ok ? hit.user : DEFAULT_ENTERPRISE_USER
+    }
+    return {
+      ...base,
+      ...candidate,
+      apiKey: candidate?.apiKey || base?.apiKey || DEFAULT_ENTERPRISE_USER.apiKey,
+      role: 'user',
+    }
   }
 
   // ── 用户端（C 端门户）演示登录 ──
-  // 四种登录方式保留演示交互，同时写入对应经营主体在后端入库时生成的 API Key，
-  // 使表单模版、年度报告列表等接口能以真实用户身份调用。
-  const mockLoginAs = (user) => {
-    localStorage.setItem('user', JSON.stringify(user))
+  // 四种登录方式只负责「选中哪个主体」，身份与 API Key 一律由 resolveDemoIdentity 确定。
+  const mockLoginAs = (candidate) => {
+    const resolved = resolveDemoIdentity(candidate)
+    // 每次登录都重置须知确认态：登录进去后必然弹出填报须知
+    clearNoticeSession()
+    localStorage.setItem('user', JSON.stringify(resolved))
     localStorage.setItem('mockToken', 'mock-token-' + Date.now())
-    const apiKey = user?.apiKey || DEMO_API_KEY
-    if (apiKey) localStorage.setItem('apiKey', apiKey)
-    setUser(user)
+    localStorage.setItem('apiKey', resolved.apiKey)
+    setUser(resolved)
     setIsAuthenticated(true)
-    return user
+    setNoticeConfirmed(false)
+    return resolved
   }
 
   /**
@@ -105,6 +156,8 @@ export const AuthProvider = ({ children }) => {
       const merged = {
         ...fallbackUser,
         ...managed,
+        // 后端 /users/me 不一定返回 api_key，不能把已绑定的 Key 覆盖成空
+        apiKey: managed.apiKey || fallbackUser?.apiKey || '',
         role: 'user',
         menu_keys: fallbackUser?.menu_keys || ['/u/filling', '/u/qa', '/u/notice'],
         login_method: loginMethod || fallbackUser?.login_method || 'enterprise',
@@ -118,41 +171,11 @@ export const AuthProvider = ({ children }) => {
     }
   }
 
-  const mockPasswordLogin = (account, password) =>
-    mockLoginAs({
-      username: account,
-      display_name: account,
-      role: 'user',
-      menu_keys: ['/u/filling', '/u/qa'],
-      login_method: 'password',
-      password,
-    })
-
-  const mockSmsLogin = async (phone) => {
-    const matched = ENTERPRISE_USERS.find(u =>
-      [u.phone, u.businessPhone].some(v => String(v || '') === String(phone || '')))
-    if (matched) return mockEnterpriseLogin(matched, 'sms')
-    const base = {
-      username: phone,
-      display_name: phone,
-      role: 'user',
-      menu_keys: ['/u/filling', '/u/qa'],
-      login_method: 'sms',
-    }
-    mockLoginAs(base)
-    return refreshManagedUser(base, 'sms')
-  }
-
-  const mockQrcodeLogin = () => mockEnterpriseLogin(ENTERPRISE_USERS[0], 'qrcode')
-
-  const mockCaLogin = (certName = '', certSerial = '') =>
-    mockEnterpriseLogin(ENTERPRISE_USERS[0], 'ca')
-
-  // ── 统一社会信用代码/注册号登录（8 类经营主体模拟账号）──
   const mockEnterpriseLogin = async (enterpriseUser, loginMethod = 'credit-code') => {
     if (!enterpriseUser) return null
+    const resolved = resolveDemoIdentity(enterpriseUser)
     const u = {
-      ...enterpriseUser,
+      ...resolved,
       role: 'user',
       menu_keys: ['/u/filling', '/u/qa', '/u/notice'],
       login_method: loginMethod,
@@ -162,10 +185,26 @@ export const AuthProvider = ({ children }) => {
     return refreshManagedUser(u, loginMethod)
   }
 
+  const mockPasswordLogin = (account, password) => {
+    const hit = findEnterpriseUserByAccount(account)
+    return mockEnterpriseLogin(hit.ok ? hit.user : DEFAULT_ENTERPRISE_USER, 'password')
+  }
+
+  const mockSmsLogin = async (phone) => {
+    const matched = ENTERPRISE_USERS.find(u =>
+      [u.phone, u.businessPhone].some(v => String(v || '') === String(phone || '')))
+    return mockEnterpriseLogin(matched || DEFAULT_ENTERPRISE_USER, 'sms')
+  }
+
+  const mockQrcodeLogin = () => mockEnterpriseLogin(DEFAULT_ENTERPRISE_USER, 'qrcode')
+
+  const mockCaLogin = (certName = '', certSerial = '') =>
+    mockEnterpriseLogin(DEFAULT_ENTERPRISE_USER, 'ca')
+
   return (
     <AuthContext.Provider value={{ user, isAuthenticated, isInitialized, login, register, logout,
       mockLoginAs, mockPasswordLogin, mockSmsLogin, mockQrcodeLogin, mockCaLogin, mockEnterpriseLogin,
-      refreshManagedUser, menus: menuSet }}>
+      refreshManagedUser, menus: menuSet, noticeConfirmed, confirmNotice, resetNotice }}>
       {children}
     </AuthContext.Provider>
   )

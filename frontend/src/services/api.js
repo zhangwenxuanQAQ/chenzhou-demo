@@ -27,6 +27,7 @@ async function streamChat(base, path, body, {
   const decoder = new TextDecoder()
   let buf = ''
   let firstFrame = true
+  let finished = false
   while (true) {
     const { value, done } = await reader.read()
     if (done) break
@@ -45,13 +46,13 @@ async function streamChat(base, path, body, {
         firstFrame = false
         onEvent?.({ type: 'session', session_id: payload.session_id })
       }
-      if (payload.type && payload.type !== 'error') {
+      if (payload.type) {
         // 业务帧：delta / done / error / reasoning / session / items（区分 type，避免被 openai 帧同义抢走）
         switch (payload.type) {
           case 'delta': onDelta?.(payload.content || '', path); continue
           case 'reasoning': onReason?.(payload.content || '', path); continue
-          case 'done': onDone?.(payload, path); break
-          case 'error': onError?.(new Error(payload.error || 'unknown error'), path); break
+          case 'done': finished = true; onDone?.(payload, path); break
+          case 'error': finished = true; onError?.(new Error(payload.error || 'unknown error'), path); break
           default: onEvent?.(payload)
         }
         continue
@@ -71,11 +72,14 @@ async function streamChat(base, path, body, {
       }
       // done frame：合并到顶层 { done: true, content, reasoning_content, usage }
       if (payload.done && payload.content !== undefined) {
+        finished = true
         onDone?.(payload, path)
         break
       }
     }
   }
+  // 连接异常结束且后端未发 done/error 时，避免前端一直停在「正在思考」
+  if (!finished) onDone?.({ answer: '' }, path)
 }
 
 // 通用 multipart SSE 流：上传文件 + 字段 + 流式响应
@@ -342,6 +346,7 @@ export const apiClient = {
   createAnnualReport: (data) => api.post('/annual-reports/', data),
   updateAnnualReport: (id, data) => api.put(`/annual-reports/${id}`, data),
   deleteAnnualReport: (id) => api.delete(`/annual-reports/${id}`),
+  getAnnualReportHistoryMatches: (id) => api.get(`/annual-reports/${id}/history-matches`),
 
   // Filling
   selectForm: (templateId) => api.post(`/filling/select-form/${templateId}`),

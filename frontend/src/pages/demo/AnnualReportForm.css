@@ -168,6 +168,53 @@
 }
 .af-chat-tip { margin-top: 5px; font-size: 10px; color: #a08a5b; }
 
+/* ── 历史填报数据复制弹窗 ── */
+.af-history-modal .ant-modal-content { border: 1px solid #d8c18a; }
+.af-history-modal .ant-modal-header {
+  background: #faf5e9; border-bottom: 2px solid #c9a45c; padding: 14px 20px;
+}
+.af-history-modal .ant-modal-title {
+  font-family: 'SimHei', '黑体', serif; color: #6b4e12; font-size: 16px;
+}
+.af-history-modal .ant-modal-title .anticon { color: #b8860b; margin-right: 8px; }
+.af-history-modal .ant-modal-body { padding: 16px 20px; background: #fffdf8; }
+.af-history-modal .ant-modal-footer {
+  background: #fffdf8; border-top: 1px solid #eee4c9; padding: 10px 20px;
+}
+.af-history-modal .ant-btn-primary {
+  background: #c9a45c !important; border-color: #b8893a !important;
+}
+.af-history-tip {
+  background: #fbf4e2; border: 1px solid #e6d3a4; color: #6b551e;
+  padding: 9px 12px; font-size: 13px; line-height: 1.7; margin-bottom: 10px;
+}
+.af-history-tip b { color: #a35c00; }
+.af-history-toolbar {
+  display: flex; align-items: center; gap: 14px; margin-bottom: 8px;
+  font-size: 12px; color: #6b551e;
+}
+.af-history-count { margin-left: auto; color: #9a834f; }
+.af-history-table {
+  max-height: 46vh; overflow: auto; border: 1px solid #e6dcc0; background: #fff;
+}
+.af-history-tr {
+  display: grid;
+  grid-template-columns: 54px 170px minmax(0, 1fr) 210px 120px;
+  gap: 10px; align-items: center;
+  padding: 8px 10px; border-bottom: 1px solid #f0e8d2; font-size: 12px;
+}
+.af-history-tr:last-child { border-bottom: none; }
+.af-history-tr.on { background: #fffdf6; }
+.af-history-th {
+  background: #f3e7c8; color: #6b4e12; font-weight: 700;
+  position: sticky; top: 0; z-index: 1;
+}
+.af-history-name { display: flex; flex-direction: column; min-width: 0; }
+.af-history-name b { color: #4a3a16; font-size: 12px; }
+.af-history-name small { color: #a08a5b; font-size: 10px; word-break: break-all; }
+.af-history-src { color: #8c7440; font-size: 11px; line-height: 1.5; word-break: break-all; }
+.af-history-cur { color: #7d6a42; word-break: break-all; }
+
 @media (max-width: 1200px) {
   .af-layout { grid-template-columns: minmax(0, 1fr); }
   .af-resizer { display: none; }

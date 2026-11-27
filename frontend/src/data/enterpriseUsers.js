@@ -203,6 +203,20 @@ export function findEnterpriseUser(account, password) {
   return { ok: true, user }
 }
 
+/**
+ * 仅按主体标识查找（不校验密码）。
+ * 联络员 / 经营者是「验证码 / 图形验证码」登录，不输入密码，
+ * 若走 findEnterpriseUser(account, '') 会因密码不匹配而恒定失败，
+ * 导致所有账号都 fallback 到共享 DEMO_API_KEY，破坏用户数据隔离。
+ */
+export function findEnterpriseUserByAccount(account) {
+  const key = String(account || '').trim().toUpperCase()
+  const user = ENTERPRISE_USERS.find(u =>
+    [u.username, u.unifiedCreditCode, u.regNo].some(v => String(v || '').toUpperCase() === key)
+  )
+  return user ? { ok: true, user } : { ok: false, reason: 'not-found' }
+}
+
 /** 按类型 key 取中文名 */
 export function typeLabelOf(key) {
   return ENTERPRISE_TYPES.find(t => t.key === key)?.label || key || '未知类型'

@@ -5,9 +5,11 @@ import json
 import os
 import uuid
 import logging
+from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from fastapi.responses import StreamingResponse
 
+import database
 from llm_model.factory import LLMFactory
 from services import form_service
 from services import filing_service
@@ -21,6 +23,24 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/filling", tags=["Filling"])
 
 _require_apikey = make_apikey_dependency()
+
+
+def _assert_record_owner(record: dict, user: dict):
+    """历史填报数据用户隔离：非管理员只能读写本人名下的填报记录。
+
+    报告列表 / 历史填报列表 / 智能填报流程已在 SQL 层按 user_id 过滤，
+    但 /record/{id}、/chat/stream 等单条接口此前仅按主键查询，
+    知道他人 record_id 即可越权读取或改写，这里统一补齐归属校验。
+    """
+    role = (user.get('role') or '').strip().lower()
+    if role == 'admin':
+        return
+    try:
+        owner = int(record.get('user_id'))
+    except (TypeError, ValueError):
+        owner = -1
+    if owner != int(user.get('id') or 0):
+        raise HTTPException(404, "填报记录不存在或无权限")
 
 
 def _sse(payload: dict) -> str:
@@ -43,15 +63,52 @@ def _build_model(model_id: int):
     )
 
 
+def _sync_report_flow(record_id: int, data: dict,
+                      progress: int = None, status: str = None):
+    """演示端年度报告：保存历史填报数据时，同步其对应的「智能填报」流程。
+
+    报告（annual_reports）通过 flow_id 关联 filling_flows；这样在管理端
+    智能填报列表里也能看到演示端报告的表单数据、进度与状态。
+    """
+    try:
+        conn = database.get_connection()
+        rows = conn.execute(
+            "SELECT flow_id FROM annual_reports WHERE record_id=?", (record_id,)
+        ).fetchall()
+        targets = [r['flow_id'] for r in rows if r['flow_id']]
+        if not targets:
+            return
+        sets = ["data_json = ?", "updated_at = ?"]
+        vals = [json.dumps(data or {}, ensure_ascii=False),
+                datetime.now().strftime('%Y-%m-%d %H:%M:%S')]
+        if progress is not None:
+            sets.append("progress = ?")
+            vals.append(int(progress))
+        if status:
+            sets.append("status = ?")
+            vals.append(status)
+        with database.write_lock():
+            with conn:
+                for fid in targets:
+                    conn.execute(
+                        f"UPDATE filling_flows SET {', '.join(sets)} WHERE id=?",
+                        (*vals, fid),
+                    )
+    except Exception as e:  # noqa: BLE001
+        logger.warning("同步智能填报流程失败 record=%s: %s", record_id, e)
+
+
 def _save_filling_data(record_id: int, data: dict,
                        progress: int = None, status: str = None):
-    """保存填报数据。
+    """保存填报数据（历史填报 form_records + 智能填报 filling_flows 同步）。
 
     进度统一由前端计算后传入，后端不再重复计算；未传入时保持库中已有进度。
     """
     if status is None and progress is not None and progress >= 100:
         status = 'pending'
-    return form_service.save_record_data(record_id, data, progress, status)
+    rec = form_service.save_record_data(record_id, data, progress, status)
+    _sync_report_flow(record_id, data, progress, status)
+    return rec
 
 
 def _filter_fills(field_fills: list, fields: list) -> list:
@@ -106,6 +163,7 @@ async def get_record(record_id: int, request: Request, user: dict = Depends(_req
     record = form_service.get_record(record_id)
     if not record:
         raise HTTPException(404, "填报记录不存在")
+    _assert_record_owner(record, user)
     return {"code": 0, "data": record}
 
 
@@ -116,6 +174,7 @@ async def save_record(record_id: int, request: Request, user: dict = Depends(_re
     record = form_service.get_record(record_id)
     if not record:
         raise HTTPException(404, "填报记录不存在")
+    _assert_record_owner(record, user)
     data = body.get('data') or {}
     progress = body.get('progress')
     status = body.get('status')
@@ -131,6 +190,7 @@ async def get_record_fields(record_id: int, request: Request, user: dict = Depen
     record = form_service.get_record(record_id)
     if not record:
         raise HTTPException(404, "填报记录不存在")
+    _assert_record_owner(record, user)
     fields, version, _steps, _cidx = filing_service.build_form_context(record)
     layout = (version or {}).get('layout') or {}
     html = layout.get('html', '') if isinstance(layout, dict) else ''
@@ -186,6 +246,7 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
     record = form_service.get_record(record_id)
     if not record:
         raise HTTPException(404, "填报记录不存在")
+    _assert_record_owner(record, user)
 
     fields, _v, steps, current_idx = filing_service.build_form_context(record)
     data = filing_service.get_existing_data(record)
@@ -195,6 +256,10 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
     flow = None
     if flow_id:
         flow = filing_flow_service.get_flow(int(flow_id))
+        # 用户隔离：传入他人的 flow_id 不能借用其聊天会话与填报数据
+        if flow and (user.get('role') or '').strip().lower() != 'admin' \
+                and flow.get('created_by') != _user_id_of(user):
+            raise HTTPException(403, "无权使用该填报流程")
         if flow and flow.get('chat_session_id'):
             session = chat_service.get_session(flow['chat_session_id'])
         else:
@@ -353,12 +418,16 @@ async def list_flows(request: Request,
                      name: str = '',
                      status: str = '',
                      user: dict = Depends(_require_apikey)):
-    """填报流程列表（带 表单名/版本号/进度/填写状态/创建人）"""
+    """填报流程列表（带 表单名/版本号/进度/填写状态/创建人）
+
+    管理端 admin 可查看所有用户的填报流程；普通用户只看自己的。
+    """
     from services import user_service
     flows = filing_flow_service.list_flows(
         _user_id_of(user),
         name=(name or '').strip() or None,
         status=(status or '').strip() or None,
+        include_all=_is_admin(user),
     )
     for f in flows:
         try:
@@ -366,10 +435,11 @@ async def list_flows(request: Request,
             f['created_by_name'] = (u or {}).get('display_name') or (u or {}).get('username') or str(f['created_by'])
         except Exception:
             f['created_by_name'] = str(f['created_by'])
-        # 进度以前端计算并保存的流程进度为准
+        # 进度以前端计算并保存的流程进度为准（只查不建，避免产生空的历史填报记录）
         try:
-            rec = form_service.get_filling_record(f['created_by'], int(f['form_id']))
-            f['form_record_id'] = rec['id']
+            rec = form_service.peek_filling_record(f['created_by'], int(f['form_id']))
+            if rec:
+                f['form_record_id'] = rec['id']
         except Exception:
             pass
     return {"code": 0, "data": flows}
@@ -441,9 +511,10 @@ async def get_flow(flow_id: int, request: Request, user: dict = Depends(_require
     if flow.get('created_by') != _user_id_of(user):
         raise HTTPException(403, "无权访问")
     try:
-        rec = form_service.get_filling_record(_user_id_of(user), int(flow['form_id']))
-        flow['form_record_id'] = rec.get('id')
-        flow['form_record'] = rec
+        rec = form_service.peek_filling_record(_user_id_of(user), int(flow['form_id']))
+        if rec:
+            flow['form_record_id'] = rec.get('id')
+            flow['form_record'] = rec
     except Exception:
         pass
     return {"code": 0, "data": flow}

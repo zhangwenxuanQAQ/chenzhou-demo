@@ -24,6 +24,7 @@ import HistoryRecordsPage from './pages/HistoryRecordsPage'
 import UserLogin from './pages/demo/UserLogin'
 import UserHome from './pages/demo/UserHome'
 import NoticePage from './pages/demo/NoticePage'
+import NoticeGate from './pages/demo/NoticeGate'
 import AnnualReportForm from './pages/demo/AnnualReportForm'
 import AnnualReportList from './pages/demo/AnnualReportList'
 
@@ -31,12 +32,21 @@ import AnnualReportList from './pages/demo/AnnualReportList'
 const PUBLIC_LOGIN = '/login'
 const SYSTEM_LOGIN = '/system/login'
 
+/** 用户端门户页面：全部需要登录，且统一经过「登录后强制填报须知」门禁 */
+const USER_PORTAL_ROUTES = {
+  '/u/home': <UserHome />,
+  '/u/notice': <NoticePage />,
+  '/u/qa': <QaPortal />,
+  '/u/reports': <AnnualReportList />,
+  '/u/filling': <AnnualReportForm />,
+}
+
 function App() {
   const { user, isAuthenticated } = useAuth()
   const location = useLocation()
   const path = location.pathname
 
-  // ── 对外演示门户：独立政府风格外壳，免管理台 Layout ──
+  // ── 对外演示登录页 /login；管理控制台登录页 /system/login ──
   if (path === PUBLIC_LOGIN) {
     // 已登录（管理端或用户端）则直接进入对应首页
     if (isAuthenticated && user?.role === 'admin') return <Navigate to="/" replace />
@@ -52,21 +62,11 @@ function App() {
     return isAuthenticated ? <Navigate to="/" replace /> : <LoginPage />
   }
 
-  // 用户端（经营主体门户）—— 必须登录
-  if (path === '/u/home') {
-    return isAuthenticated ? <UserHome /> : <Navigate to={PUBLIC_LOGIN} replace />
-  }
-  if (path === '/u/notice') {
-    return isAuthenticated ? <NoticePage /> : <Navigate to={PUBLIC_LOGIN} replace />
-  }
-  if (path === '/u/qa') {
-    return isAuthenticated ? <QaPortal /> : <Navigate to={PUBLIC_LOGIN} replace />
-  }
-  if (path === '/u/reports') {
-    return isAuthenticated ? <AnnualReportList /> : <Navigate to={PUBLIC_LOGIN} replace />
-  }
-  if (path === '/u/filling') {
-    return isAuthenticated ? <AnnualReportForm /> : <Navigate to={PUBLIC_LOGIN} replace />
+  // ── 用户端（经营主体门户）：必须登录 + 强制填报须知 ──
+  if (USER_PORTAL_ROUTES[path]) {
+    return isAuthenticated
+      ? <NoticeGate>{USER_PORTAL_ROUTES[path]}</NoticeGate>
+      : <Navigate to={PUBLIC_LOGIN} replace />
   }
 
   // 演示中心及演示子页：保持免登录独立门户风格页

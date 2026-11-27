@@ -7,6 +7,7 @@ import {
 import {
   LeftOutlined, SaveOutlined, CheckCircleFilled, LockOutlined, EditOutlined,
   RobotOutlined, SendOutlined, PaperClipOutlined, DeleteOutlined,
+  FileTextOutlined, HistoryOutlined,
 } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { useAuth } from '../../context'
@@ -14,6 +15,7 @@ import apiClient from '../../services/api'
 import GovShell from './GovShell'
 import { typeLabelOf } from '../../data/enterpriseUsers'
 import { validateValue } from '../../data/validationRules'
+import { normalizeOptions, cleanFieldName } from '../../data/formOptions'
 import './AnnualReportForm.css'
 
 const { TextArea } = Input
@@ -33,12 +35,12 @@ const QUICK_QUESTIONS = [
   { key: 'check', label: '帮我检查已填信息是否有误', text: '请检查当前报告已填写的信息项是否符合校验要求，指出需要修改的内容' },
 ]
 
-/** 源表值域项（"1 开业" / "0 否"）→ label/value */
-const parseOptions = (opts = []) => (opts || []).map((o) => {
-  const s = String(o)
-  const m = s.match(/^(\S+)\s+(.*)$/)
-  return m ? { value: m[1], label: s } : { value: s, label: s }
-})
+/**
+ * 源表值域项 → { label, value }。
+ * 兼容对象与带编码前缀的字符串（"1 是" → label "是" / value "1"），
+ * 避免把编码一起显示在下拉/单选的名称里。
+ */
+const parseOptions = normalizeOptions
 
 const nonEmpty = (v) => v !== undefined && v !== null && String(v).trim() !== ''
 
@@ -60,6 +62,13 @@ export default function AnnualReportForm() {
   const [savedAt, setSavedAt] = useState(null)
   const [leaveOpen, setLeaveOpen] = useState(false)
   const [loading, setLoading] = useState(true)
+
+  // 历史填报数据（相同编码的信息项）复制弹窗
+  const [historyMatches, setHistoryMatches] = useState([])
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [historyChecked, setHistoryChecked] = useState({})
+  const [historyChoice, setHistoryChoice] = useState({})
+  const [historyBusy, setHistoryBusy] = useState(false)
 
   // 聊天
   const [models, setModels] = useState([])
@@ -155,6 +164,18 @@ export default function AnnualReportForm() {
           if (nonEmpty(savedData[k])) merged[k] = savedData[k]
         })
         setValues(merged)
+
+        // 进入填写页：比对历史填报数据中相同编码的信息项，提示用户复制
+        try {
+          const hm = await apiClient.getAnnualReportHistoryMatches(found.id)
+          const matches = hm.data?.fields || []
+          if (!cancelled && matches.length) {
+            setHistoryMatches(matches)
+            setHistoryChecked(Object.fromEntries(matches.map(f => [f.code, true])))
+            setHistoryChoice(Object.fromEntries(matches.map(f => [f.code, 0])))
+            setHistoryOpen(true)
+          }
+        } catch { /* 历史数据不可用不阻断填报 */ }
       } catch (e) {
         message.error(e?.message || '加载报告失败')
       } finally {
@@ -173,19 +194,24 @@ export default function AnnualReportForm() {
     [linkage]
   )
 
-  const visibleGroups = useMemo(() => groups.filter((g) => {
-    const rules = templateLinkage.filter(r => r.target_field === g.code)
-    if (!rules.length) return true
-    return rules.every((r) => {
-      const allowed = String(r.trigger_value || '').split(',').map(s => s.trim()).filter(Boolean)
-      const trigger = String(r.trigger_field || '')
-      let current = ''
-      if (trigger === 'USER.companyTypeKey') current = companyType
-      else if (trigger.startsWith('USER.')) current = String(user?.[trigger.slice(5)] ?? '')
-      else current = String(values[trigger] ?? '')
-      return !allowed.length || allowed.some(a => current === a || current.includes(a))
+  const visibleGroups = useMemo(() => groups
+    .filter((g) => {
+      const rules = templateLinkage.filter(r => r.target_field === g.code)
+      if (!rules.length) return true
+      return rules.every((r) => {
+        const allowed = String(r.trigger_value || '').split(',').map(s => s.trim()).filter(Boolean)
+        const trigger = String(r.trigger_field || '')
+        let current = ''
+        if (trigger === 'USER.companyTypeKey') current = companyType
+        else if (trigger.startsWith('USER.')) current = String(user?.[trigger.slice(5)] ?? '')
+        else current = String(values[trigger] ?? '')
+        return !allowed.length || allowed.some(a => current === a || current.includes(a))
+      })
     })
-  }), [groups, templateLinkage, companyType, user, values])
+    // 步骤号按「当前实际可见的步骤」重新连续编号：企业类型/联动规则会隐藏
+    // 部分步骤，若沿用模板原始序号会出现 1、5、9 这类跳跃。
+    .map((g, i) => ({ ...g, index: i + 1 })),
+  [groups, templateLinkage, companyType, user, values])
 
   // ── 进度 / 校验 ────────────────────────────────────────────────────────
   const progressInfo = useMemo(() => {
@@ -279,15 +305,59 @@ export default function AnnualReportForm() {
     }
   }
 
+  // ── 历史填报数据复制（相同编码的信息项） ────────────────────────────────
+  const historyCandidate = (f) => f.candidates?.[historyChoice[f.code] ?? 0]
+  const historyValue = (f) => historyCandidate(f)?.value
+  /** select/radio 字段把存储值翻译成选项名称（"1"→"是"），其余原样显示 */
+  const historyDisplayValue = (f, v) => {
+    if (v === undefined || v === null || String(v).trim() === '') return '—'
+    const def = allFields.find(x => x.code === f.code)
+    const ft = def ? (def.field_type || def.type || '') : ''
+    if (ft !== 'select' && ft !== 'radio') return String(v)
+    const opt = parseOptions(def?.options).find(o => String(o.value) === String(v))
+    return opt ? opt.label : String(v)
+  }
+  const historySource = (f) => {
+    const c = historyCandidate(f)
+    return c ? `${c.template_name || '历史填报'} · ${c.updated_at || ''}` : '—'
+  }
+  const checkedCount = historyMatches.filter(f => historyChecked[f.code]).length
+  const allHistoryChecked = historyMatches.length > 0 && checkedCount === historyMatches.length
+
+  const applyHistory = async () => {
+    const patch = {}
+    historyMatches.forEach((f) => {
+      if (!historyChecked[f.code]) return
+      const v = historyValue(f)
+      if (v !== undefined && v !== null && String(v).trim() !== '') patch[f.code] = v
+    })
+    if (!Object.keys(patch).length) { message.warning('请至少勾选一项历史数据'); return }
+    const next = { ...values, ...patch }
+    setValues(next)
+    setHistoryBusy(true)
+    const ok = await saveNow(next)
+    setHistoryBusy(false)
+    if (ok) {
+      setHistoryOpen(false)
+      message.success(`已复制 ${Object.keys(patch).length} 项历史填报数据到当前表单`)
+    }
+  }
+
+  const selectOnlyEmpty = () => setHistoryChecked(
+    Object.fromEntries(historyMatches.map(f => [f.code, !nonEmpty(f.current)]))
+  )
+
   // ── 字段控件 ───────────────────────────────────────────────────────────
   const renderField = (f) => {
     const val = values[f.code]
     const err = errors[f.code]
     const locked = f.auto === 'auto-locked'
+    // 防御性清洗：历史数据里个别名称误带值域编码前缀（如 "0 xxx"）
+    const fieldName = cleanFieldName(f.name || f.code || '')
     const common = {
       value: val,
       onChange: (v) => setField(f.code, typeof v?.target !== 'undefined' ? v.target.value : v, f),
-      placeholder: `请输入${f.name}`,
+      placeholder: `请输入${fieldName}`,
       disabled: locked,
       status: err ? 'error' : undefined,
       style: { width: '100%' },
@@ -297,19 +367,23 @@ export default function AnnualReportForm() {
     const ft = f.field_type || f.type || 'text'
     if (ft === 'select' || ft === 'radio' || ft === 'checkbox') {
       const opts = parseOptions(f.options)
+      // 存值可能是数字（JSON 解析后 0/1），选项 value 是字符串，直接传会导致
+      // antd 找不到匹配项而把原始值（如 "0"）显示在下拉框里
+      const strVal = (val === undefined || val === null || val === '') ? undefined : String(val)
       if (ft === 'select') {
-        ctrl = <Select value={val ?? undefined} onChange={v => setField(f.code, v, f)}
-          placeholder={`请选择${f.name}`} style={{ width: '100%' }} allowClear
+        ctrl = <Select value={strVal} onChange={v => setField(f.code, v, f)}
+          placeholder={`请选择${fieldName}`} style={{ width: '100%' }} allowClear
           status={err ? 'error' : undefined} onFocus={() => setActiveField(f)}>
-          {opts.map(o => <Option key={o.value} value={o.value}>{o.label}</Option>)}
+          {opts.map(o => <Option key={String(o.value)} value={String(o.value)}>{o.label}</Option>)}
         </Select>
       } else if (ft === 'radio') {
-        ctrl = <Radio.Group value={val} onChange={e => setField(f.code, e.target.value, f)}>
-          {opts.map(o => <Radio key={o.value} value={o.value}>{o.label}</Radio>)}
+        ctrl = <Radio.Group value={strVal} onChange={e => setField(f.code, e.target.value, f)}>
+          {opts.map(o => <Radio key={String(o.value)} value={String(o.value)}>{o.label}</Radio>)}
         </Radio.Group>
       } else {
-        ctrl = <Checkbox.Group value={val || []} onChange={v => setField(f.code, v, f)}>
-          {opts.map(o => <Checkbox key={o.value} value={o.value}>{o.label}</Checkbox>)}
+        ctrl = <Checkbox.Group value={Array.isArray(val) ? val.map(String) : (val == null || val === '' ? [] : [String(val)])}
+          onChange={v => setField(f.code, v, f)}>
+          {opts.map(o => <Checkbox key={String(o.value)} value={String(o.value)}>{o.label}</Checkbox>)}
         </Checkbox.Group>
       }
     } else if (ft === 'number') {
@@ -317,7 +391,7 @@ export default function AnnualReportForm() {
     } else if (ft === 'date') {
       ctrl = <DatePicker value={val ? dayjs(val) : null}
         onChange={(_, ds) => setField(f.code, ds, f)}
-        style={{ width: '100%' }} placeholder={`请选择${f.name}`} />
+        style={{ width: '100%' }} placeholder={`请选择${fieldName}`} />
     } else if (ft === 'textarea') {
       ctrl = <TextArea {...common} rows={2} />
     } else {
@@ -328,7 +402,7 @@ export default function AnnualReportForm() {
       <div className={`af-field ${locked ? 'af-field-locked' : ''}`} key={f.code}>
         <label htmlFor={f.code}>
           {f.required && <span className="af-required">*</span>}
-          {f.name}
+          {fieldName}
           {locked && <span className="af-auto-tag"><LockOutlined /> 自动带入</span>}
           {f.auto === 'auto-editable' && <span className="af-auto-tag af-auto-edit"><EditOutlined /> 自动带入</span>}
           {f.unit && !['number'].includes(ft) && <em>（{f.unit}）</em>}
@@ -528,7 +602,7 @@ export default function AnnualReportForm() {
             <div className="af-group" key={g.code}>
               <div className="af-group-head">
                 <span className="af-group-no">{g.index}</span>
-                <h3>{g.name}</h3>
+                <h3>{cleanFieldName(g.name)}</h3>
                 <span className="af-group-count">{g.fields.length} 项</span>
               </div>
               <div className={`af-fields ${g.fields.length > 10 ? 'af-fields-3' : ''}`}>
@@ -580,7 +654,7 @@ export default function AnnualReportForm() {
                     <div className="af-fills">
                       <div className="af-fills-title">已为你填入表单：</div>
                       {m.fieldFills.map((f, j) => (
-                        <div key={j}><span>{f.name}</span><b>{String(f.value)}</b></div>
+                        <div key={j}><span>{cleanFieldName(f.name)}</span><b>{String(f.value)}</b></div>
                       ))}
                     </div>
                   )}
@@ -619,6 +693,66 @@ export default function AnnualReportForm() {
           </div>
         </aside>
       </div>
+
+      <Modal
+        className="af-history-modal"
+        open={historyOpen}
+        title={<span><HistoryOutlined /> 发现可复用的历史填报数据</span>}
+        onCancel={() => setHistoryOpen(false)}
+        maskClosable={false}
+        width={920}
+        footer={[
+          <Button key="skip" onClick={() => setHistoryOpen(false)}>暂不复制</Button>,
+          <Button key="apply" type="primary" loading={historyBusy} onClick={applyHistory}>
+            复制到当前表单（{checkedCount}）
+          </Button>,
+        ]}
+      >
+        <div className="af-history-tip">
+          在您的历史填报记录中检测到 <b>{historyMatches.length}</b> 个与当前报告编码相同的信息项。
+          勾选后可一键复制历史值；复制将覆盖当前表单中已有的值。
+        </div>
+        <div className="af-history-toolbar">
+          <Checkbox
+            checked={allHistoryChecked}
+            indeterminate={checkedCount > 0 && !allHistoryChecked}
+            onChange={e => setHistoryChecked(
+              Object.fromEntries(historyMatches.map(f => [f.code, e.target.checked])))}>
+            全选
+          </Checkbox>
+          <Button size="small" onClick={selectOnlyEmpty}>仅选择当前未填写项</Button>
+          <span className="af-history-count">已选 {checkedCount} / {historyMatches.length} 项</span>
+        </div>
+        <div className="af-history-table">
+          <div className="af-history-tr af-history-th">
+            <span>选择</span><span>信息项</span><span>历史值（可切换来源）</span>
+            <span>数据来源</span><span>当前值</span>
+          </div>
+          {historyMatches.map(f => (
+            <div className={`af-history-tr ${historyChecked[f.code] ? 'on' : ''}`} key={f.code}>
+              <Checkbox checked={!!historyChecked[f.code]}
+                onChange={e => setHistoryChecked(prev => ({ ...prev, [f.code]: e.target.checked }))} />
+              <div className="af-history-name">
+                <b>{cleanFieldName(f.name)}</b><small>{f.code}</small>
+              </div>
+              <Select size="small" style={{ width: '100%' }}
+                value={historyChoice[f.code] ?? 0}
+                onChange={v => setHistoryChoice(prev => ({ ...prev, [f.code]: v }))}>
+                {f.candidates.map((c, i) => (
+                  // select 字段显示选项名称（如「是/否」），其余字段显示原始值
+                  <Option key={i} value={i}>{historyDisplayValue(f, c.value)}</Option>
+                ))}
+              </Select>
+              <div className="af-history-src">
+                <FileTextOutlined /> {historySource(f)}
+              </div>
+              <div className="af-history-cur">
+                {nonEmpty(f.current) ? historyDisplayValue(f, f.current) : '未填写'}
+              </div>
+            </div>
+          ))}
+        </div>
+      </Modal>
     </GovShell>
   )
 }
