@@ -1,7 +1,0 @@
-WARNING:root:bcrypt not available, falling back to salted+iterative SHA-256
-INFO:cwai-platform:Initializing database...
-INFO:cwai-platform:is_published fallback ok: bots
-INFO:cwai-platform:is_published fallback ok: form_templates
-INFO:cwai-platform:is_published fallback ok: form_template_versions
-INFO:cwai-platform:Database initialized and demo data seeded.
-INFO:cwai-platform:Serving frontend from E:\project_git\chenzhou-demo\frontend\dist

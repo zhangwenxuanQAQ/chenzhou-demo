@@ -16,6 +16,9 @@ from services import filing_service
 from services import chat_service
 from services import model_service
 from services import filing_flow_service
+from services import bot_service
+from services import agent_service
+from services import context_sync_service
 from services.auth import make_apikey_dependency
 
 logger = logging.getLogger(__name__)
@@ -46,6 +49,26 @@ def _assert_record_owner(record: dict, user: dict):
 def _sse(payload: dict) -> str:
     """构造一条 SSE 数据帧。"""
     return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
+def _resolve_filling_agent(body: dict, session: dict = None):
+    """确定智能填报使用的 Hermes profile。
+
+    优先级：请求 bot_id → 会话绑定机器人 → 已发布机器人 → default。
+    """
+    bot = None
+    bot_id = body.get('bot_id') or (session or {}).get('bot_id')
+    if bot_id:
+        bot = bot_service.get_bot(int(bot_id))
+    if not bot:
+        published = bot_service.list_bots(only_published=True)
+        bot = next((b for b in published if b.get('agent_name')), None)
+    if bot and bot.get('agent_name'):
+        return bot['agent_name'], bot
+    hermes = agent_service.get_service()
+    if hermes.agent_exists(agent_service.DEFAULT_AGENT_NAME):
+        return agent_service.DEFAULT_AGENT_NAME, None
+    raise HTTPException(400, "未找到可用的 Hermes 智能体，请先配置机器人或默认智能体")
 
 
 def _build_model(model_id: int):
@@ -221,11 +244,12 @@ async def get_filling_models(request: Request, user: dict = Depends(_require_api
 @router.post("/chat/stream")
 async def filling_chat_stream(request: Request, user: dict = Depends(_require_apikey)):
     """
-    智能填报流式对话（SSE，支持模型选择与表单联动）。
-    Body: {record_id, question, model_id, session_id?, file_id?, flow_id?}
+    智能填报流式对话（SSE，基于 Hermes Agent）。
+    Body: {record_id, question, session_id?, file_id?, flow_id?, bot_id?, context?}
     帧：
       data: {"type":"session","session_id":N}
       data: {"type":"delta","content":"增量文本","record_id":N}
+      data: {"type":"context_sync","applied":{…},"snapshot":{…}}
       data: {"type":"done","answer":"完整回答","field_fills":[…],"progress":N,"record_id":N}
       data: {"type":"error","error":"错误信息"}
       data: [DONE]
@@ -233,15 +257,13 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
     body = await request.json()
     record_id = body.get('record_id')
     question = (body.get('question') or '').strip()
-    model_id = body.get('model_id')
     file_id = body.get('file_id') or ''
     session_id = body.get('session_id')
     flow_id = body.get('flow_id') or None
+    client_state = body.get('context') or body.get('client_state') or None
 
     if not question:
         raise HTTPException(400, "question 不能为空")
-    if not model_id:
-        raise HTTPException(400, "model_id 不能为空")
 
     record = form_service.get_record(record_id)
     if not record:
@@ -289,9 +311,39 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
 
     # 文件解析
     file_name, file_text = filing_service.file_to_text(file_id) if file_id else ('', '')
+    agent_name, bot = _resolve_filling_agent(body, session)
+    hermes = agent_service.get_service()
+    bindings = ((session or {}).get('metadata') or {}).get('bindings') or {}
+    hermes_session_id = bindings.get('hermes_session_id') or ''
+
+    snapshot = context_sync_service.build_snapshot(
+        user, record_id=record['id'], flow_id=flow_id, client_state=client_state)
+    current_step_fields = [
+        f for f in fields
+        if (f.get('field_type') or f.get('type') or '') != 'step'
+    ]
+    try:
+        tools_payload = filing_service.build_fill_tools_payload(user, record.get('template_id') or 0)
+    except Exception as e:
+        logger.warning("组装工具数据失败: %s", e)
+        tools_payload = {'user_profile': {}, 'history': []}
+    form_prompt = filing_service.build_filling_user_prompt(
+        question, [], file_name, file_text,
+        current_step_fields, data,
+        step_name=current_step, steps=steps, current_idx=current_idx,
+        tools_payload=tools_payload,
+    )
+    system_prompt = form_prompt + "\n\n" + context_sync_service.build_system_prompt(snapshot, mode='filling')
+
+    user_message = question or '请识别上传文件并推荐当前报告的填报值'
+    if file_text:
+        user_message = (f"用户上传文件《{file_name}》内容：\n{file_text}\n\n"
+                        f"用户问题：{user_message}")
 
     def gen():
-        yield _sse({"type": "session", "session_id": session['id'] if session else 0})
+        nonlocal hermes_session_id
+        yield _sse({"type": "session", "session_id": session['id'] if session else 0,
+                    "agent_name": agent_name, "hermes_session_id": hermes_session_id})
 
         if session:
             try:
@@ -299,65 +351,73 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
             except Exception as e:
                 logger.warning("记录用户消息失败: %s", e)
 
-        history = chat_service.get_messages(session['id'])[:-1] if session else []
-        # 把字段列表过滤掉 step 占位行再传给 LLM，仅保留当前步骤信息项
-        current_step_fields = [
-            f for f in fields
-            if (f.get('field_type') or f.get('type') or '') != 'step'
-        ]
-        # 组装 tools 数据（用户资料 + 同模板历史填报）供模型引用
-        try:
-            tools_payload = filing_service.build_fill_tools_payload(user, record.get('template_id') or 0)
-        except Exception as e:
-            logger.warning("组装工具数据失败: %s", e)
-            tools_payload = {'user_profile': {}, 'history': []}
-        prompt = filing_service.build_filling_user_prompt(
-            question, history, file_name, file_text,
-            current_step_fields, data,
-            step_name=current_step, steps=steps, current_idx=current_idx,
-            tools_payload=tools_payload)
-
-        try:
-            model, llm = _build_model(model_id)
-        except HTTPException as e:
-            yield _sse({"type": "error", "error": str(e.detail)})
-            return
-
         raw_parts = []
-        for chunk in llm.stream_generate_with_messages(
-                [{"role": "user", "content": prompt}], max_tokens=4000):
-            if chunk.get('error'):
-                yield _sse({"type": "error", "error": chunk['error']})
-                return
-            if chunk.get('done'):
-                break
-            c = chunk.get('content', '')
-            r = chunk.get('reasoning_content', '')
-            if c:
-                raw_parts.append(c)
-                yield _sse({"type": "delta", "content": c, "record_id": record['id']})
-            if r:
-                yield _sse({"type": "reasoning", "content": r})
-
-        raw = ''.join(raw_parts).strip()
-        parsed = filing_service.parse_filling_response(raw)
-        final_record = record
-        # 仅保留属于当前表单字段的回填候选，避免下发不在表单中的编码
-        valid_field_fills = _filter_fills(parsed.get('field_fills') or [], fields)
         try:
-            _apply_fills(record, valid_field_fills, fields)
-            final_record = form_service.get_record(record['id'])
+            if not hermes_session_id:
+                conv = hermes.create_conversation(
+                    agent_name,
+                    title=(session or {}).get('title') or '填报助手对话',
+                    user_id=str(user['id']),
+                    role=user.get('role', ''),
+                    user_name=(user.get('display_name') or user.get('username') or ''),
+                    form_record_id=record['id'],
+                    hermes_source='app',
+                )
+                hermes_session_id = conv['session_id']
+                if session:
+                    chat_service.save_session_bindings(
+                        session['id'], {**bindings, 'hermes_session_id': hermes_session_id})
+                yield _sse({"type": "session", "session_id": session['id'] if session else 0,
+                            "hermes_session_id": hermes_session_id})
+
+            for kind, payload in hermes.chat_stream_gen(
+                    agent_name, hermes_session_id, user_message,
+                    user_id=str(user['id']),
+                    user_role=user.get('role', ''),
+                    user_name=(user.get('display_name') or user.get('username') or ''),
+                    system_message=system_prompt):
+                if kind == 'thinking':
+                    yield _sse({"type": "reasoning", "content": payload})
+                elif kind == 'text':
+                    raw_parts.append(payload or '')
+                    yield _sse({"type": "delta", "content": payload or '', "record_id": record['id']})
+                elif kind in ('tool_start', 'tool_result', 'clarify'):
+                    yield _sse({"type": kind, **payload})
+
+            raw = ''.join(raw_parts).strip()
+            parsed_sync = context_sync_service.parse_sync_directives(raw)
+            parsed = filing_service.parse_filling_response(parsed_sync['answer'])
+            combines = list(parsed.get('field_fills') or [])
+            combines.extend(parsed_sync.get('field_fills') or [])
+            parsed_sync['field_fills'] = combines
+            applied = context_sync_service.apply_sync_directives(
+                user, parsed_sync, record_id=record['id'],
+                flow_id=int(flow_id) if flow_id else None, fields=fields)
+            valid_field_fills = _filter_fills(combines, fields)
+            final_record = form_service.get_record(record['id']) or record
             if session:
                 chat_service.add_message(session['id'], 'assistant', parsed['answer'], '', {
+                    'agent_name': agent_name,
+                    'hermes_session_id': hermes_session_id,
                     'field_fills': valid_field_fills,
                     'field_options': parsed.get('field_options', []),
                     'next_step': parsed.get('next_step', ''),
                     'follow_up_options': parsed.get('follow_up_options', []),
                     'progress': (final_record or {}).get('progress', 0),
                     'flow_id': int(flow_id) if flow_id else None,
+                    'context_sync': applied,
+                })
+            if any(applied.values()):
+                yield _sse({
+                    "type": "context_sync",
+                    "applied": applied,
+                    "snapshot": context_sync_service.build_snapshot(
+                        user, record_id=record['id'], flow_id=flow_id),
                 })
         except Exception as e:
-            logger.warning("应用填报结果失败: %s", e)
+            logger.exception("Hermes 智能填报失败: %s", e)
+            yield _sse({"type": "error", "error": str(e) or type(e).__name__})
+            return
 
         yield _sse({
             "type": "done",
@@ -368,6 +428,9 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
             "next_step": parsed.get('next_step', ''),
             "progress": (final_record or {}).get('progress', 0),
             "record_id": record['id'],
+            "agent_name": agent_name,
+            "hermes_session_id": hermes_session_id,
+            "context_sync": applied,
         })
         yield "data: [DONE]\n\n"
 

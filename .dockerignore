@@ -38,6 +38,7 @@ _fe.out.log
 
 # 本地数据库与运行时数据（运行时通过 -v 挂载，禁止进镜像）
 data/
+hermes_data/
 deploy/data/
 backend/data/
 backend/app.db

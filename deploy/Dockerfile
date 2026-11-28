@@ -12,8 +12,8 @@ FROM python:3.11-slim AS production
 
 WORKDIR /app/backend
 COPY backend/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-RUN pip install "hermes-agent==0.19.0" --no-deps --index-url https://mirrors.aliyun.com/pypi/simple/
+RUN pip install --no-cache-dir -r requirements.txt \
+    --index-url https://mirrors.aliyun.com/pypi/simple/
 
 COPY backend/ .
 COPY --from=frontend-builder /app/frontend/dist ./frontend-dist
@@ -21,8 +21,8 @@ COPY --from=frontend-builder /app/frontend/dist ./frontend-dist
 # 因此配置文件必须放在 /app/config.yaml（不是 /app/backend/config.yaml）
 COPY config.yaml /app/config.yaml
 
-# 数据目录：SQLite、上传文件、知识库均落在此处，运行时用 volume 挂载持久化
-RUN mkdir -p /app/data
+# 数据目录与 Hermes Home：SQLite / 上传文件持久化，Hermes profile 由启动代码幂等初始化
+RUN mkdir -p /app/data /app/hermes_data
 
 # 默认对外端口：8300（前端静态资源 + API），8301（后端 API）
 EXPOSE 8300 8301

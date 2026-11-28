@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse
 import database
 from seed_data import seed_data
 from services.auth import ensure_default_admin
+from services import hermes_bootstrap
 from api import (
     routes_auth,
     routes_models,
@@ -28,6 +29,7 @@ from api import (
     routes_forms,
     routes_filling,
     routes_qa,
+    routes_context,
     routes_knowledge,
     routes_roles,
     routes_annual_reports
@@ -70,6 +72,13 @@ for _t, _col in (('bots', 'is_published'), ('form_templates', 'is_published'), (
     except Exception as e:
         logger.warning(f"is_published fallback for {_t} failed: {e}")
 logger.info("Database initialized and demo data seeded.")
+
+# Hermes Home：幂等创建默认 profile / 机器人 profile / 平台同步技能
+try:
+    _hermes_home = hermes_bootstrap.bootstrap_hermes_home()
+    logger.info("Hermes home bootstrapped: %s", _hermes_home)
+except Exception as e:
+    logger.warning("Hermes home bootstrap failed: %s", e)
 
 
 # Create FastAPI app
@@ -273,6 +282,7 @@ app.include_router(routes_bots.router)
 app.include_router(routes_forms.router)
 app.include_router(routes_filling.router)
 app.include_router(routes_qa.router)
+app.include_router(routes_context.router)
 app.include_router(routes_knowledge.router)
 app.include_router(routes_roles.router)
 app.include_router(routes_annual_reports.router)

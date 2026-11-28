@@ -17,7 +17,7 @@ data:
 
 # ── Hermes Agent Home 目录 ────────────────────────────
 hermes:
-  home: "F:\\hermes_data"   # Hermes Agent 工作目录
+  home: "./hermes_data"     # Hermes Agent 工作目录（容器内为 /app/hermes_data）
   hermes_bin: ""            # hermes CLI 可执行文件路径，留空则使用 Python 同目录下的 hermes(.exe)
 
 # ── 认证配置 ──────────────────────────────────────────

@@ -9,6 +9,7 @@ from fastapi.responses import StreamingResponse
 from services import chat_service
 from services import filing_service
 from services import agent_service
+from services import context_sync_service
 from services.auth import make_apikey_dependency
 
 logger = logging.getLogger('cwai-platform.qa')
@@ -154,6 +155,7 @@ async def qa_chat_stream(request: Request, user: dict = Depends(_require_apikey)
     question = str(body.get('question') or '').strip()
     file_id = str(body.get('file_id') or '').strip()
     focus_report_id = body.get('report_id') or None
+    client_state = body.get('context') or body.get('client_state') or None
 
     if not session_id:
         raise HTTPException(400, "session_id不能为空")
@@ -180,8 +182,9 @@ async def qa_chat_stream(request: Request, user: dict = Depends(_require_apikey)
             question = (f"用户上传文件《{file_name}》内容：\n{file_text}\n\n"
                         f"用户问题：{question or '请识别文件中的信息并回答'}")
 
-    system_prompt = filing_service.build_qa_reports_system_prompt(
-        user['id'], user, focus_report_id=focus_report_id)
+    snapshot = context_sync_service.build_snapshot(
+        user, report_id=focus_report_id, client_state=client_state)
+    system_prompt = context_sync_service.build_system_prompt(snapshot, mode='qa')
     report_stats = filing_service.get_qa_reports_stats(user['id'], focus_report_id)
 
     chat_service.add_message(session_id, 'user', question, file_id)
@@ -213,8 +216,8 @@ async def qa_chat_stream(request: Request, user: dict = Depends(_require_apikey)
                 'tool_call_id': 'ctx-load',
                 'name': '读取年度报告与表单信息项',
                 'result': (f"已加载 {report_stats['report_count']} 份年度报告、"
-                           f"{report_stats['fields_count']} 个信息项，"
-                           "并作为系统提示词注入 Hermes Agent"),
+                           f"{report_stats['fields_count']} 个信息项，以及企业画像、"
+                           "历史填报与当前状态，并作为系统提示词注入 Hermes Agent"),
             })
             hermes = agent_service.get_service()
             if not hermes_session_id:
@@ -250,19 +253,36 @@ async def qa_chat_stream(request: Request, user: dict = Depends(_require_apikey)
                 elif kind == 'clarify':
                     yield _sse({'type': 'clarify', **payload})
 
-            answer = ''.join(answer_parts).strip()
+            raw_answer = ''.join(answer_parts).strip()
+            parsed = context_sync_service.parse_sync_directives(raw_answer)
+            applied = context_sync_service.apply_sync_directives(
+                user, parsed,
+                record_id=(snapshot.get('current') or {}).get('record_id'),
+                report_id=focus_report_id,
+                fields=(snapshot.get('current') or {}).get('fields') or [],
+            )
+            answer = parsed['answer']
             metadata = {
                 'agent_name': agent_name,
                 'hermes_session_id': hermes_session_id,
                 'report_id': int(focus_report_id) if focus_report_id else None,
+                'context_sync': applied,
             }
             chat_service.add_message(session_id, 'assistant', answer or '（本次未生成文本回答）', '', metadata)
+            if any(applied.values()):
+                yield _sse({
+                    'type': 'context_sync',
+                    'applied': applied,
+                    'snapshot': context_sync_service.build_snapshot(
+                        user, report_id=focus_report_id),
+                })
             yield _sse({
                 'type': 'done',
                 'answer': answer,
                 'session_id': session_id,
                 'hermes_session_id': hermes_session_id,
                 'report_id': metadata['report_id'],
+                'context_sync': applied,
             })
         except Exception as e:
             logger.error("hermes 流式问答失败 agent=%s: %s", agent_name, e)

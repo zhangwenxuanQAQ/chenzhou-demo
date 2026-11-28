@@ -9,11 +9,14 @@ services:
       - "8301:8301"   # 后端 API（兼容直接访问 8301）
     volumes:
       - ./data:/app/data
-      # 挂载到 /app/config.yaml：容器内 config.py 的项目根是 /app
-      - ../config.yaml:/app/config.yaml
+      - ./hermes_data:/app/hermes_data
     environment:
       - TZ=Asia/Shanghai
       - PORT=8301
+      # 可选：不填时自动使用管理端「模型库」中的默认文本模型
+      - HERMES_MODEL=${HERMES_MODEL:-}
+      - HERMES_BASE_URL=${HERMES_BASE_URL:-}
+      - HERMES_API_KEY=${HERMES_API_KEY:-}
     restart: unless-stopped
     healthcheck:
       # python:3.11-slim 未内置 curl，使用 python 标准库探测

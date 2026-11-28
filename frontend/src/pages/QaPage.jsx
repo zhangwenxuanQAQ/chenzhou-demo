@@ -28,6 +28,13 @@ const updateLast = (list, updater) => {
   return next
 }
 
+/** 屏蔽 Hermes 同步指令行 */
+const stripSyncLines = (text) => {
+  const s = String(text || '')
+  const idx = s.search(/(?:PLATFORM_SYNC_JSON|FIELD_FILLS_JSON)\s*:/)
+  return idx >= 0 ? s.slice(0, idx).trimEnd() : s
+}
+
 const ft = (s) => {
   const str = s || ''
   return str.length > 8 ? str.slice(0, 8) + '…' : str
@@ -201,7 +208,7 @@ export default function QaPage() {
       const res = await apiClient.qaChat({ session_id: sid, question, file_id: fileId || undefined })
       setMessages(prev => updateLast(prev, m => ({
         ...m,
-        content: res.data.answer,
+        content: stripSyncLines(res.data.answer),
         streaming: false,
         serviceType: res.data.service_type,
         time: dayjs().format('HH:mm'),
@@ -245,7 +252,9 @@ export default function QaPage() {
         file_id: fileId,
       }, {
         onDelta: (delta) => {
-          setMessages(prev => updateLast(prev, m => ({ ...m, content: (m.content || '') + delta, streaming: true })))
+          setMessages(prev => updateLast(prev, m => ({
+            ...m, content: stripSyncLines((m.content || '') + delta), streaming: true,
+          })))
         },
         onDone: (payload) => {
           const fieldFills = payload?.field_fills || []
@@ -261,7 +270,7 @@ export default function QaPage() {
           }
           setMessages(prev => updateLast(prev, m => ({
             ...m,
-            content: payload?.answer ?? m.content,
+            content: stripSyncLines(payload?.answer ?? m.content),
             streaming: false,
             filled: fieldFills.length || undefined,
             progress,

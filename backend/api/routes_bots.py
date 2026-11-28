@@ -22,8 +22,12 @@ async def list_bots(request: Request, agent_id: str = None, agent_name: str = No
 
 
 @router.get("/published")
-async def list_bots_published(request: Request, user: dict = Depends(_require_apikey_any)):
-    """返回已发布的机器人列表（面向智能问答页，任意登录用户）。"""
+async def list_bots_published(request: Request):
+    """返回已发布的机器人列表。
+
+    悬浮球/演示页在登录态失效或跨环境复用旧 key 时也需要加载机器人；
+    该接口只暴露非敏感的机器人元数据，因此不要求 API Key。
+    """
     bots = bot_service.list_bots(only_published=True)
     return {"code": 0, "data": bots}
 

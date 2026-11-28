@@ -1,8 +1,0 @@
-WARNING:root:bcrypt not available, falling back to salted+iterative SHA-256
-INFO:cwai-platform:Initializing database...
-INFO:cwai-platform:Database initialized and demo data seeded.
-INFO:cwai-platform:Starting backend server on http://0.0.0.0:8301
-INFO:     Started server process [19996]
-INFO:     Waiting for application startup.
-INFO:     Application startup complete.
-INFO:     Uvicorn running on http://0.0.0.0:8301 (Press CTRL+C to quit)

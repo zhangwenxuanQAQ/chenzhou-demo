@@ -77,14 +77,14 @@ SAMPLE_AGENTS = [
 SAMPLE_BOTS = [
     {
         "name": "智能填报助手",
-        "agent_id": 1,
+        "agent_id": "default",
         "model_id": 1,
         "config": {"welcome_message": "欢迎使用智能填报助手，我可以帮你解答年报填报问题并自动填充表单。", "max_history": 50},
         "greeting": "你好！我是智能填报助手，请告诉我你想询问哪个字段的问题，或上传营业执照图片进行智能填报。点击右侧面板左右可以选择不同的表单模板。"
     },
     {
         "name": "年报问答专家",
-        "agent_id": 2,
+        "agent_id": "default",
         "model_id": 2,
         "config": {"welcome_message": "欢迎使用年报问答服务", "max_history": 100},
         "greeting": "你好！我是年报问答专家，可以回答你关于企业年报填报的任何问题，支持文字、图片和文件等多种提问方式。"

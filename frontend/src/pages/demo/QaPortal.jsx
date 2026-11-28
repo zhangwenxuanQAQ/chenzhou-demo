@@ -42,6 +42,13 @@ const safeJson = (text) => {
   }
 }
 
+/** 流式输出过程中屏蔽结构化同步指令，避免用户看到 JSON 指令行 */
+const stripSyncLines = (text) => {
+  const s = String(text || '')
+  const idx = s.search(/(?:PLATFORM_SYNC_JSON|FIELD_FILLS_JSON)\s*:/)
+  return idx >= 0 ? s.slice(0, idx).trimEnd() : s
+}
+
 export default function QaPortal() {
   const nav = useNavigate()
   const { user, logout } = useAuth()
@@ -208,9 +215,29 @@ export default function QaPortal() {
         question: q || '请识别上传文件并回答',
         file_id: fileMeta?.file_id || '',
         report_id: reportId || undefined,
+        context: {
+          report_id: reportId || undefined,
+          status: selectedReport?.status,
+          progress: selectedReport?.progress,
+        },
       }, {
         onEvent: (ev) => {
           if (ev.type === 'session') return
+          if (ev.type === 'context_sync') {
+            const applied = ev.applied || {}
+            const count = (applied.field_fills || []).length
+              + Object.keys(applied.current_filling?.data || {}).length
+            apiClient.listAnnualReports().then(res => setReports(res.data || [])).catch(() => {})
+            setChatList(prev => updateLast(prev, m => ({
+              ...m,
+              steps: [...(m.steps || []), {
+                kind: 'sync', name: '平台状态同步', status: 'done',
+                result: count ? `已同步 ${count} 项到平台` : '平台状态已对齐',
+              }],
+              applied: count ? { count } : null,
+            })))
+            return
+          }
           setChatList(prev => updateLast(prev, (m) => {
             if (ev.type === 'thinking') {
               return { ...m, thinking: (m.thinking || '') + (ev.content || '') }
@@ -222,30 +249,29 @@ export default function QaPortal() {
               return { ...m, steps: [...(m.steps || []), step] }
             }
             if (ev.type === 'clarify') {
-              return { ...m, content: (m.content || '') + `\n\n${ev.question || ''}` }
+              return { ...m, content: stripSyncLines((m.content || '') + `\n\n${ev.question || ''}`) }
             }
             return m
           }))
         },
         onDelta: (delta) => setChatList(prev => updateLast(prev, m => ({
-          ...m, content: (m.content || '') + delta, streaming: true,
+          ...m, content: stripSyncLines((m.content || '') + delta), streaming: true,
         }))),
         onDone: async (payload) => {
-          const answer = payload?.answer || ''
-          const fillData = safeJson(answer)
-          const visibleAnswer = fillData
-            ? answer.slice(0, answer.lastIndexOf('FIELD_FILLS_JSON:')).trim()
-            : answer
-          if (fillData) filledCount = Object.keys(fillData.values || {}).length
+          const answer = stripSyncLines(payload?.answer || '')
+          const sync = payload?.context_sync || {}
+          filledCount = (sync.field_fills || []).length
+            + Object.keys(sync.current_filling?.data || {}).length
           setChatList(prev => updateLast(prev, m => ({
-            ...m, content: visibleAnswer || '（本次未生成文本回答）', streaming: false,
-            applied: fillData ? { reportId: fillData.report_id, count: filledCount } : null,
+            ...m, content: answer || '（本次未生成文本回答）', streaming: false,
+            applied: filledCount ? { count: filledCount } : null,
+            fillSaved: filledCount ? `${filledCount} 项已写入平台` : null,
           })))
-          if (fillData) {
-            const ok = await applyFieldFills(fillData, answer)
-            setChatList(prev => updateLast(prev, m => ({
-              ...m, fillSaved: ok ? `${filledCount} 项已写入报告` : '字段值已识别，但未找到对应报告',
-            })))
+          if (filledCount) {
+            try {
+              const res = await apiClient.listAnnualReports()
+              setReports(res.data || [])
+            } catch { /* ignore */ }
           }
         },
         onError: (err) => setChatList(prev => updateLast(prev, m => ({

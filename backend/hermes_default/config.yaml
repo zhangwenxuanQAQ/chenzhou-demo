@@ -1,0 +1,57 @@
+# default 智能体基础配置（模型凭据由 hermes_bootstrap 运行时合并）
+model:
+  default: ""
+  api_key: ""
+  base_url: ""
+  context_length: 32768
+
+# 只开放年报咨询/填报所需工具，禁用与业务无关的高风险工具
+toolsets:
+  - skills
+  - clarify
+  - file
+  - vision
+  - memory
+platform_toolsets:
+  cli:
+    - skills
+    - clarify
+    - file
+    - vision
+    - memory
+
+skills:
+  disabled: []
+  platform_disabled:
+    cli: []
+
+agent:
+  max_turns: 24
+  api_max_retries: 1
+  gateway_timeout: 240
+  tool_use_enforcement: false
+  intent_ack_continuation: false
+  task_completion_guidance: false
+  parallel_tool_call_guidance: false
+  environment_probe: false
+  coding_context: "off"
+  verify_on_stop: false
+  image_input_mode: "auto"
+  disabled_toolsets:
+    - browser
+    - terminal
+    - code_execution
+    - computer_use
+    - image_gen
+    - video
+    - video_gen
+    - web
+    - x_search
+    - delegation
+    - cronjob
+    - tts
+    - homeassistant
+    - spotify
+    - discord
+    - discord_admin
+    - yuanbao

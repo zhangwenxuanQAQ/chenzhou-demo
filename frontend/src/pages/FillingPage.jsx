@@ -17,6 +17,13 @@ import './FillingPage.css'
 const { Text } = Typography
 const { Search } = Input
 
+/** 屏蔽 Hermes 同步指令行，避免流式输出中露出结构化 JSON */
+const stripSyncLines = (text) => {
+  const s = String(text || '')
+  const idx = s.search(/(?:PLATFORM_SYNC_JSON|FIELD_FILLS_JSON)\s*:/)
+  return idx >= 0 ? s.slice(0, idx).trimEnd() : s
+}
+
 // 模板版本号：兼容后端返回的 dict（current_version 为版本对象）/ 字符串两种结构
 const versionOf = (t) => {
   const v = t?.current_version
@@ -541,12 +548,15 @@ export default function FillingPage() {
         onDelta: (delta) => {
           setMessages((prev) => {
             const p = [...prev]
-            p[p.length - 1] = { ...p[p.length - 1], content: p[p.length - 1].content + delta, streaming: true }
+            const last = p[p.length - 1]
+            p[p.length - 1] = {
+              ...last, content: stripSyncLines((last.content || '') + delta), streaming: true,
+            }
             return p
           })
         },
         onDone: (payload) => {
-          const answer = payload?.answer ?? ''
+          const answer = stripSyncLines(payload?.answer ?? '')
           const fieldOptions = payload?.field_options || []
           const nextStep = payload?.next_step || ''
           const nextAction = payload?.next_action || ''

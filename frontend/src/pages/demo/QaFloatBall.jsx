@@ -46,10 +46,10 @@ const updateLast = (list, updater) => {
   return next
 }
 
-/** 去掉 Hermes 可能附带的 FIELD_FILLS_JSON 结构化回填块 */
+/** 去掉 Hermes 可能附带的结构化回填 / 同步指令块 */
 const cleanAnswer = (text) => {
   if (!text) return ''
-  const idx = text.lastIndexOf('FIELD_FILLS_JSON:')
+  const idx = text.search(/(?:PLATFORM_SYNC_JSON|FIELD_FILLS_JSON)\s*:/)
   return (idx >= 0 ? text.slice(0, idx) : text).trim()
 }
 
@@ -219,7 +219,7 @@ export default function QaFloatBall() {
           }))
         },
         onDelta: (delta) => setMessages(prev => updateLast(prev, m => ({
-          ...m, content: (m.content || '') + delta, streaming: true,
+          ...m, content: cleanAnswer((m.content || '') + delta), streaming: true,
         }))),
         onDone: (payload) => setMessages(prev => updateLast(prev, m => ({
           ...m,

@@ -44,6 +44,13 @@ const parseOptions = normalizeOptions
 
 const nonEmpty = (v) => v !== undefined && v !== null && String(v).trim() !== ''
 
+/** 流式输出过程中屏蔽结构化同步指令，避免用户看到 JSON 指令行 */
+const stripSyncLines = (text) => {
+  const s = String(text || '')
+  const idx = s.search(/(?:PLATFORM_SYNC_JSON|FIELD_FILLS_JSON)\s*:/)
+  return idx >= 0 ? s.slice(0, idx).trimEnd() : s
+}
+
 export default function AnnualReportForm() {
   const nav = useNavigate()
   const location = useLocation()
@@ -414,17 +421,35 @@ export default function AnnualReportForm() {
   }
 
   // ── 报告助手：与表单双向联动 ───────────────────────────────────────────
+  const applyContextSync = (applied) => {
+    const patch = { ...(applied?.current_filling?.data || {}) }
+    ;(applied?.field_fills || []).forEach((f) => {
+      if (f?.code && nonEmpty(f.value)) patch[f.code] = f.value
+    })
+    if (Object.keys(patch).length) {
+      setValues(prev => ({ ...prev, ...patch }))
+    }
+    const progress = applied?.current_filling?.progress
+    const status = applied?.current_filling?.status
+    if (progress !== undefined && progress !== null || status) {
+      setReport(prev => prev ? {
+        ...prev,
+        progress: progress ?? prev.progress,
+        status: status || prev.status,
+      } : prev)
+    }
+  }
+
   const pushAssistant = (content, extra = {}) => {
     setMessages(prev => [...prev, { role: 'assistant', content, ...extra }])
   }
 
   const sendQuestion = async (text, fileMeta = null) => {
     if (chatLoading) return
-    if (!modelId) { message.warning('暂无可用的文本模型'); return }
     if (!report?.record_id) { message.warning('报告尚未就绪'); return }
     const q = String(text || '').trim()
     if (!q && !fileMeta) return
-    // 先把表单当前值同步到后端，保证模型拿到最新数据
+    // 先把表单当前值同步到后端，保证智能体拿到最新数据
     await saveNow()
     setQuestion('')
     setMessages(prev => [
@@ -437,35 +462,49 @@ export default function AnnualReportForm() {
       await apiClient.fillingChatStream({
         record_id: report.record_id,
         question: q || '请识别上传文件并推荐当前报告的填报值',
-        model_id: modelId,
+        model_id: modelId || undefined,
         file_id: fileMeta?.file_id || '',
+        report_id: report.id,
+        context: {
+          data: values,
+          progress: progressInfo.percent,
+          status: report.status,
+          step: values.step,
+          report_id: report.id,
+          record_id: report.record_id,
+        },
       }, {
+        onEvent: (ev) => {
+          if (ev.type === 'context_sync') {
+            applyContextSync(ev.applied || {})
+            return
+          }
+        },
         onDelta: (delta) => setMessages(prev => {
           const p = [...prev]
           const last = p[p.length - 1]
-          p[p.length - 1] = { ...last, content: (last.content || '') + delta, streaming: true }
+          p[p.length - 1] = {
+            ...last, content: stripSyncLines((last.content || '') + delta), streaming: true,
+          }
           return p
         }),
         onDone: (payload) => {
+          const sync = payload?.context_sync || {}
+          applyContextSync(sync)
           const fills = (payload?.field_fills || []).filter((f) =>
             f?.code && allFields.some(x => x.code === f.code) && nonEmpty(f.value))
-          if (fills.length) {
-            const patch = {}
-            fills.forEach(f => { patch[f.code] = f.value })
-            setValues(prev => ({ ...prev, ...patch }))
-            setDirty(true)
-          }
           setMessages(prev => {
             const p = [...prev]
             p[p.length - 1] = {
               role: 'assistant',
-              content: payload?.answer || '已为你更新表单，请核对后继续填写。',
+              content: stripSyncLines(payload?.answer || '已为你更新表单，请核对后继续填写。'),
               fieldFills: fills.map(f => ({
                 name: allFields.find(x => x.code === f.code)?.name || f.code,
                 value: f.value,
               })),
               followUps: payload?.follow_up_options || [],
               nextStep: payload?.next_step || '',
+              agentName: payload?.agent_name,
             }
             return p
           })

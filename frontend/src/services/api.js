@@ -376,6 +376,10 @@ export const apiClient = {
   // 模板版本列表（供流程新建时选择版本）
   listTemplateVersions: (templateId) => api.get(`/forms/templates/${templateId}/versions`),
 
+  // 平台数据双向同步
+  getContextSnapshot: (params = {}) => api.get('/context/snapshot', { params }),
+  syncContext: (data) => api.post('/context/sync', data),
+
   // QA
   getSessions: (botId) => api.get('/qa/sessions', { params: { bot_id: botId } }),
   getSession: (id) => api.get(`/qa/sessions/${id}`),

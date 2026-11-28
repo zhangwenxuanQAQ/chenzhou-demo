@@ -11,3 +11,8 @@ __pycache__/
 # Swift
 .build/
 .DS_Store
+
+# 运行时数据（容器卷 / 本地 Hermes Home）
+hermes_data/
+deploy/data/
+deploy/hermes_data/
