@@ -26,6 +26,15 @@ version: 1.0.0
 """
 
 
+def _runtime_from_env() -> dict:
+    """只取环境变量中显式声明的键（空串也会覆盖旧值）。"""
+    result = {}
+    for key in ('HERMES_MODEL', 'HERMES_BASE_URL', 'HERMES_API_KEY'):
+        if key in os.environ:
+            result[key] = os.environ.get(key) or ''
+    return result
+
+
 def _runtime_from_env_or_db() -> dict:
     env_model = os.environ.get('HERMES_MODEL') or ''
     env_base = os.environ.get('HERMES_BASE_URL') or ''
@@ -71,8 +80,8 @@ def _merge_dict(base: dict, override: dict) -> dict:
     return result
 
 
-def _ensure_config(agent_dir: Path, runtime: dict):
-    """写入业务工具/技能配置，模型凭据只补空缺不覆盖已有配置。"""
+def _ensure_config(agent_dir: Path, runtime: dict, env_runtime: dict = None):
+    """写入业务工具/技能配置；.env 显式声明的模型配置覆盖旧值。"""
     path = agent_dir / 'config.yaml'
     existing = {}
     if path.exists():
@@ -94,6 +103,11 @@ def _ensure_config(agent_dir: Path, runtime: dict):
         model_cfg['api_key'] = runtime['api_key']
     if not model_cfg.get('base_url') and runtime.get('base_url'):
         model_cfg['base_url'] = runtime['base_url']
+    for env_key, cfg_key in (('HERMES_MODEL', 'default'),
+                             ('HERMES_API_KEY', 'api_key'),
+                             ('HERMES_BASE_URL', 'base_url')):
+        if env_runtime and env_key in env_runtime:
+            model_cfg[cfg_key] = env_runtime[env_key]
     model_cfg.setdefault('context_length', 32768)
     merged['model'] = model_cfg
 
@@ -140,9 +154,9 @@ def _ensure_assets(agent_dir: Path):
                     shutil.copy2(src, target)
 
 
-def _ensure_profile(agent_dir: Path, runtime: dict):
+def _ensure_profile(agent_dir: Path, runtime: dict, env_runtime: dict = None):
     agent_dir.mkdir(parents=True, exist_ok=True)
-    _ensure_config(agent_dir, runtime)
+    _ensure_config(agent_dir, runtime, env_runtime)
     _ensure_assets(agent_dir)
 
 
@@ -175,8 +189,9 @@ def bootstrap_hermes_home():
     home = Path(project_config.hermes_home()).resolve()
     home.mkdir(parents=True, exist_ok=True)
     runtime = _runtime_from_env_or_db()
+    env_runtime = _runtime_from_env()
 
-    _ensure_profile(home, runtime)
+    _ensure_profile(home, runtime, env_runtime)
 
     # 兼容历史机器人：先为旧 profile 建目录，再统一迁移到 default
     try:
@@ -185,7 +200,7 @@ def bootstrap_hermes_home():
         for row in rows or []:
             name = str(row['agent_id'] or '').strip()
             if name and name != DEFAULT_AGENT:
-                _ensure_profile(home / 'profiles' / name, runtime)
+                _ensure_profile(home / 'profiles' / name, runtime, env_runtime)
     except Exception as exc:
         logger.warning('初始化历史机器人 profile 失败: %s', exc)
 

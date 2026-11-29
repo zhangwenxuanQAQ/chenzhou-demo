@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react'
 import apiClient from '../services/api'
-import { ENTERPRISE_USERS, findEnterpriseUserByAccount, normalizeManagedUser } from '../data/enterpriseUsers'
+import { DEMO_PASSWORD, ENTERPRISE_USERS, findEnterpriseUserByAccount, normalizeManagedUser } from '../data/enterpriseUsers'
 import { clearNoticeSession, noticeSessionKey } from '../data/fillingNotice'
 
 // 扫码 / CA 等无需输入主体标识的登录方式，统一落到演示默认主体。
@@ -78,6 +78,7 @@ export const AuthProvider = ({ children }) => {
         clearNoticeSession()
         localStorage.setItem('apiKey', u.api_key)
         localStorage.setItem('user', JSON.stringify(u))
+        localStorage.setItem('chenzhou-last-identity', JSON.stringify(u))
         setUser(u)
         setIsAuthenticated(true)
         setNoticeConfirmed(false)
@@ -103,6 +104,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('apiKey')
     localStorage.removeItem('mockToken')
     localStorage.removeItem('user')
+    localStorage.removeItem('chenzhou-last-identity')
     clearNoticeSession()
     setUser(null)
     setIsAuthenticated(false)
@@ -138,6 +140,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('user', JSON.stringify(resolved))
     localStorage.setItem('mockToken', 'mock-token-' + Date.now())
     localStorage.setItem('apiKey', resolved.apiKey)
+    localStorage.setItem('chenzhou-last-identity', JSON.stringify(resolved))
     setUser(resolved)
     setIsAuthenticated(true)
     setNoticeConfirmed(false)
@@ -149,26 +152,35 @@ export const AuthProvider = ({ children }) => {
    * 演示登录的四种方式只负责「选中哪个主体」，具体字段一律以 /api/users/me 为准。
    */
   const refreshManagedUser = async (fallbackUser, loginMethod = '') => {
-    try {
-      const res = await apiClient.getMe()
-      const managed = normalizeManagedUser(res?.data || {})
-      if (!managed.username && !managed.unifiedCreditCode) return fallbackUser
-      const merged = {
-        ...fallbackUser,
-        ...managed,
-        // 后端 /users/me 不一定返回 api_key，不能把已绑定的 Key 覆盖成空
-        apiKey: managed.apiKey || fallbackUser?.apiKey || '',
-        role: 'user',
-        menu_keys: fallbackUser?.menu_keys || ['/u/filling', '/u/qa', '/u/notice'],
-        login_method: loginMethod || fallbackUser?.login_method || 'enterprise',
-      }
-      if (merged.apiKey) localStorage.setItem('apiKey', merged.apiKey)
-      localStorage.setItem('user', JSON.stringify(merged))
-      setUser(merged)
-      return merged
-    } catch (e) {
-      return fallbackUser
+    let managed = null
+    const account = fallbackUser?.unifiedCreditCode || fallbackUser?.username || fallbackUser?.regNo || ''
+    // 演示登录卡里的 apiKey 只是兜底值，真实 Key 必须以服务端登录结果为准
+    if (account) {
+      try {
+        const res = await apiClient.login({ username: account, password: DEMO_PASSWORD })
+        managed = normalizeManagedUser(res?.data || {})
+      } catch { /* ignore */ }
     }
+    if (!managed?.apiKey) {
+      try {
+        const res = await apiClient.getMe()
+        managed = normalizeManagedUser(res?.data || {})
+      } catch { /* ignore */ }
+    }
+    if (!managed || (!managed.username && !managed.unifiedCreditCode)) return fallbackUser
+    const merged = {
+      ...fallbackUser,
+      ...managed,
+      apiKey: managed.apiKey || fallbackUser?.apiKey || '',
+      role: 'user',
+      menu_keys: fallbackUser?.menu_keys || ['/u/filling', '/u/qa', '/u/notice'],
+      login_method: loginMethod || fallbackUser?.login_method || 'enterprise',
+    }
+    if (merged.apiKey) localStorage.setItem('apiKey', merged.apiKey)
+    localStorage.setItem('user', JSON.stringify(merged))
+    localStorage.setItem('chenzhou-last-identity', JSON.stringify(merged))
+    setUser(merged)
+    return merged
   }
 
   const mockEnterpriseLogin = async (enterpriseUser, loginMethod = 'credit-code') => {
@@ -223,6 +235,15 @@ export const TAB_ITEMS = [
   { key: '/models', label: '模型', icon: '⚙', title: '模型库' },
   { key: '/bots', label: '机器人', icon: '🤝', title: '机器人' },
   { key: '/kb', label: '知识库', icon: '📚', title: '知识库' },
+  { key: '/fusion', label: '融合填报', icon: '🔗', title: '边问边填' },
+  { key: '/supervision', label: '分级监管', icon: '🛡', title: '分级分类监管' },
+  { key: '/reports', label: '报告中心', icon: '📊', title: '报告自动生成' },
+  { key: '/ext/intake', label: '数据归集', icon: '🧩', title: '数据归集与语义解析' },
+  { key: '/ext/anomaly', label: '异常归因', icon: '⚠', title: '异常识别与归因' },
+  { key: '/ext/templates', label: '模板治理', icon: '🗂', title: '模板与规则版本治理' },
+  { key: '/ext/content', label: '内容生成', icon: '📝', title: '内容生成工作台' },
+  { key: '/ext/analysis', label: '监管分析', icon: '📈', title: '监管分析与任务分配' },
+  { key: '/ext/bigscreen', label: '大屏适配', icon: '🖥', title: '大屏智能可视化适配' },
   { key: '/users', label: '用户管理', icon: '👤', title: '用户管理' },
   { key: '/roles', label: '角色管理', icon: '🛡', title: '角色管理' },
   { key: '/users/mine', label: '我的信息', icon: '👤', title: '我的信息' },

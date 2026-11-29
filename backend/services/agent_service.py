@@ -11,6 +11,7 @@ import logging
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -20,6 +21,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlparse
 
 import yaml
 
@@ -406,6 +408,24 @@ class HermesAgentService:
             'url': url,
             'raw': data,
         }
+
+    def model_reachable(self, name: str = DEFAULT_AGENT_NAME, timeout: float = 2.0) -> bool:
+        """快速探测模型服务是否可达，避免演示环境长时间等待超时。"""
+        try:
+            cfg = self.get_model_config(name)
+            url = cfg.get('url') or ''
+            if not url or not cfg.get('api_key'):
+                return False
+            parsed = urlparse(url)
+            host = parsed.hostname
+            if not host:
+                return False
+            port = parsed.port or (443 if parsed.scheme == 'https' else 80)
+            with socket.create_connection((host, port), timeout=timeout):
+                return True
+        except Exception as exc:
+            logger.debug('model reachability failed: %s', exc)
+            return False
 
     def update_model_config(self, name: str, model: Optional[str] = None,
                             api_key: Optional[str] = None, url: Optional[str] = None) -> dict:
@@ -1176,13 +1196,24 @@ class HermesAgentService:
                 profile_name=name,
                 cwd=str(self.get_agent_dir(name)),
             )
+            final_title = ''
             if title:
-                db.set_session_title(session_id, title)
+                final_title = str(title).strip()[:80] or '新对话'
+                try:
+                    db.set_session_title(session_id, final_title)
+                except Exception:
+                    # Hermes state.db 要求 title 全局唯一；多会话使用同名标题时追加短后缀
+                    final_title = f"{final_title[:70]} · {uuid.uuid4().hex[:6]}"
+                    try:
+                        db.set_session_title(session_id, final_title)
+                    except Exception as e:
+                        logger.warning('设置 Hermes 会话标题失败: %s', e)
+                        final_title = title
         finally:
             db.close()
         return {
             'session_id': session_id,
-            'title': title or '新对话',
+            'title': final_title or title or '新对话',
             'model': model,
             'agent_name': name,
         }

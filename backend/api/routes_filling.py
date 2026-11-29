@@ -12,6 +12,7 @@ from fastapi.responses import StreamingResponse
 import database
 from llm_model.factory import LLMFactory
 from services import form_service
+from services import user_service
 from services import filing_service
 from services import chat_service
 from services import model_service
@@ -19,6 +20,7 @@ from services import filing_flow_service
 from services import bot_service
 from services import agent_service
 from services import context_sync_service
+from services import local_chat_fallback
 from services.auth import make_apikey_dependency
 
 logger = logging.getLogger(__name__)
@@ -318,6 +320,10 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
 
     snapshot = context_sync_service.build_snapshot(
         user, record_id=record['id'], flow_id=flow_id, client_state=client_state)
+    # 未发布版本的模板也要能聊天回填：用快照字段作为当前有效字段集
+    snapshot_fields = (snapshot.get('current') or {}).get('fields') or []
+    if snapshot_fields:
+        fields = snapshot_fields
     current_step_fields = [
         f for f in fields
         if (f.get('field_type') or f.get('type') or '') != 'step'
@@ -352,37 +358,54 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
                 logger.warning("记录用户消息失败: %s", e)
 
         raw_parts = []
+        fallback_used = not hermes.model_reachable(agent_name)
         try:
-            if not hermes_session_id:
-                conv = hermes.create_conversation(
-                    agent_name,
-                    title=(session or {}).get('title') or '填报助手对话',
-                    user_id=str(user['id']),
-                    role=user.get('role', ''),
-                    user_name=(user.get('display_name') or user.get('username') or ''),
-                    form_record_id=record['id'],
-                    hermes_source='app',
-                )
-                hermes_session_id = conv['session_id']
-                if session:
-                    chat_service.save_session_bindings(
-                        session['id'], {**bindings, 'hermes_session_id': hermes_session_id})
-                yield _sse({"type": "session", "session_id": session['id'] if session else 0,
-                            "hermes_session_id": hermes_session_id})
+            if not fallback_used:
+                if not hermes_session_id:
+                    conv = hermes.create_conversation(
+                        agent_name,
+                        title=(session or {}).get('title') or '填报助手对话',
+                        user_id=str(user['id']),
+                        role=user.get('role', ''),
+                        user_name=(user.get('display_name') or user.get('username') or ''),
+                        form_record_id=record['id'],
+                        hermes_source='app',
+                    )
+                    hermes_session_id = conv['session_id']
+                    if session:
+                        chat_service.save_session_bindings(
+                            session['id'], {**bindings, 'hermes_session_id': hermes_session_id})
+                    yield _sse({"type": "session", "session_id": session['id'] if session else 0,
+                                "hermes_session_id": hermes_session_id})
 
-            for kind, payload in hermes.chat_stream_gen(
-                    agent_name, hermes_session_id, user_message,
-                    user_id=str(user['id']),
-                    user_role=user.get('role', ''),
-                    user_name=(user.get('display_name') or user.get('username') or ''),
-                    system_message=system_prompt):
-                if kind == 'thinking':
-                    yield _sse({"type": "reasoning", "content": payload})
-                elif kind == 'text':
-                    raw_parts.append(payload or '')
-                    yield _sse({"type": "delta", "content": payload or '', "record_id": record['id']})
-                elif kind in ('tool_start', 'tool_result', 'clarify'):
-                    yield _sse({"type": kind, **payload})
+                try:
+                    for kind, payload in hermes.chat_stream_gen(
+                            agent_name, hermes_session_id, user_message,
+                            user_id=str(user['id']),
+                            user_role=user.get('role', ''),
+                            user_name=(user.get('display_name') or user.get('username') or ''),
+                            system_message=system_prompt):
+                        if kind == 'thinking':
+                            yield _sse({"type": "reasoning", "content": payload})
+                        elif kind == 'text':
+                            raw_parts.append(payload or '')
+                            yield _sse({"type": "delta", "content": payload or '', "record_id": record['id']})
+                        elif kind in ('tool_start', 'tool_result', 'clarify'):
+                            yield _sse({"type": kind, **payload})
+                except Exception as e:
+                    logger.warning('Hermes 填报失败，切换本地规则引擎: %s', e)
+                    fallback_used = True
+                    raw_parts = []
+            else:
+                raw_parts = []
+
+            if fallback_used:
+                yield _sse({"type": "tool_result", "tool_call_id": "local-fallback",
+                            "name": "本地填报规则引擎", "status": "done",
+                            "result": "已基于当前表单快照（字段值 / 必填项 / 校验规则）生成确定性答复"})
+                answer_text = local_chat_fallback.filling_answer(snapshot, user_message)
+                raw_parts = [answer_text]
+                yield _sse({"type": "delta", "content": answer_text, "record_id": record['id']})
 
             raw = ''.join(raw_parts).strip()
             parsed_sync = context_sync_service.parse_sync_directives(raw)
@@ -406,6 +429,7 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
                     'progress': (final_record or {}).get('progress', 0),
                     'flow_id': int(flow_id) if flow_id else None,
                     'context_sync': applied,
+                    'fallback': fallback_used,
                 })
             if any(applied.values()):
                 yield _sse({
@@ -431,6 +455,7 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
             "agent_name": agent_name,
             "hermes_session_id": hermes_session_id,
             "context_sync": applied,
+            "fallback": fallback_used,
         })
         yield "data: [DONE]\n\n"
 

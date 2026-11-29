@@ -138,9 +138,11 @@ export default function AnnualReportForm() {
           index: idx + 1,
           fields: flatFields.filter(f => f.parent_id === s.id || f.parent === s.code),
         }))
+        // 未归属任何步骤的字段多为历史模板残留（与分组合并后字段重复），
+        // 仅在模板完全没有分组时才兜底成「其他信息项」，避免同名字段被重复采集。
         const orphans = flatFields.filter(f =>
           !steps.some(s => f.parent_id === s.id || f.parent === s.code))
-        if (orphans.length) {
+        if (orphans.length && !builtGroups.some(g => g.fields.length)) {
           builtGroups.push({ id: 'other', code: 'OTHER', name: '其他信息项',
             index: builtGroups.length + 1, fields: orphans })
         }
@@ -201,7 +203,16 @@ export default function AnnualReportForm() {
     [linkage]
   )
 
-  const visibleGroups = useMemo(() => groups
+  // 模板版本里可能存在没有子字段的「占位步骤」（如 step_basic 等空壳节点），
+  // 这类空分组不应出现在填报页，否则会出现「0 项」的空卡片。
+  const candidateGroups = useMemo(() => {
+    const hasFields = groups.some(g => g.fields.length > 0)
+    if (!hasFields) return groups
+    return groups.filter(g => g.fields.length > 0
+      || templateLinkage.some(r => r.target_field === g.code))
+  }, [groups, templateLinkage])
+
+  const visibleGroups = useMemo(() => candidateGroups
     .filter((g) => {
       const rules = templateLinkage.filter(r => r.target_field === g.code)
       if (!rules.length) return true
@@ -212,13 +223,14 @@ export default function AnnualReportForm() {
         if (trigger === 'USER.companyTypeKey') current = companyType
         else if (trigger.startsWith('USER.')) current = String(user?.[trigger.slice(5)] ?? '')
         else current = String(values[trigger] ?? '')
-        return !allowed.length || allowed.some(a => current === a || current.includes(a))
+        // trigger_value 为空表示「无适用主体」，该步骤对当前主体不展示
+        return allowed.some(a => current === a || current.includes(a))
       })
     })
     // 步骤号按「当前实际可见的步骤」重新连续编号：企业类型/联动规则会隐藏
     // 部分步骤，若沿用模板原始序号会出现 1、5、9 这类跳跃。
     .map((g, i) => ({ ...g, index: i + 1 })),
-  [groups, templateLinkage, companyType, user, values])
+  [candidateGroups, templateLinkage, companyType, user, values])
 
   // ── 进度 / 校验 ────────────────────────────────────────────────────────
   const progressInfo = useMemo(() => {
@@ -408,7 +420,7 @@ export default function AnnualReportForm() {
     return (
       <div className={`af-field ${locked ? 'af-field-locked' : ''}`} key={f.code}>
         <label htmlFor={f.code}>
-          {f.required && <span className="af-required">*</span>}
+          {!!f.required && <span className="af-required">*</span>}
           {fieldName}
           {locked && <span className="af-auto-tag"><LockOutlined /> 自动带入</span>}
           {f.auto === 'auto-editable' && <span className="af-auto-tag af-auto-edit"><EditOutlined /> 自动带入</span>}

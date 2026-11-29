@@ -10,6 +10,7 @@ from services import chat_service
 from services import filing_service
 from services import agent_service
 from services import context_sync_service
+from services import local_chat_fallback
 from services.auth import make_apikey_dependency
 
 logger = logging.getLogger('cwai-platform.qa')
@@ -220,38 +221,56 @@ async def qa_chat_stream(request: Request, user: dict = Depends(_require_apikey)
                            "历史填报与当前状态，并作为系统提示词注入 Hermes Agent"),
             })
             hermes = agent_service.get_service()
-            if not hermes_session_id:
-                conv = hermes.create_conversation(
-                    agent_name,
-                    title=(session.get('title') or '智能问答'),
-                    user_id=str(user['id']),
-                    role=user.get('role', ''),
-                    user_name=(user.get('display_name') or user.get('username') or ''),
-                    hermes_source='app',
-                )
-                hermes_session_id = conv['session_id']
-                chat_service.save_session_bindings(
-                    session_id, {**bindings, 'hermes_session_id': hermes_session_id})
-                yield _sse({'type': 'session', 'session_id': session_id,
-                            'hermes_session_id': hermes_session_id})
+            fallback_used = not hermes.model_reachable(agent_name)
 
-            for kind, payload in hermes.chat_stream_gen(
-                    agent_name, hermes_session_id, question,
-                    user_id=str(user['id']),
-                    user_role=user.get('role', ''),
-                    user_name=(user.get('display_name') or user.get('username') or ''),
-                    system_message=system_prompt):
-                if kind == 'thinking':
-                    yield _sse({'type': 'thinking', 'content': payload})
-                elif kind == 'text':
-                    answer_parts.append(payload or '')
-                    yield _sse({'type': 'delta', 'content': payload or ''})
-                elif kind == 'tool_start':
-                    yield _sse({'type': 'tool_start', **payload})
-                elif kind == 'tool_result':
-                    yield _sse({'type': 'tool_result', **payload})
-                elif kind == 'clarify':
-                    yield _sse({'type': 'clarify', **payload})
+            if not fallback_used:
+                try:
+                    if not hermes_session_id:
+                        conv = hermes.create_conversation(
+                            agent_name,
+                            title=(session.get('title') or '智能问答'),
+                            user_id=str(user['id']),
+                            role=user.get('role', ''),
+                            user_name=(user.get('display_name') or user.get('username') or ''),
+                            hermes_source='app',
+                        )
+                        hermes_session_id = conv['session_id']
+                        chat_service.save_session_bindings(
+                            session_id, {**bindings, 'hermes_session_id': hermes_session_id})
+                        yield _sse({'type': 'session', 'session_id': session_id,
+                                    'hermes_session_id': hermes_session_id})
+
+                    for kind, payload in hermes.chat_stream_gen(
+                            agent_name, hermes_session_id, question,
+                            user_id=str(user['id']),
+                            user_role=user.get('role', ''),
+                            user_name=(user.get('display_name') or user.get('username') or ''),
+                            system_message=system_prompt):
+                        if kind == 'thinking':
+                            yield _sse({'type': 'thinking', 'content': payload})
+                        elif kind == 'text':
+                            answer_parts.append(payload or '')
+                            yield _sse({'type': 'delta', 'content': payload or ''})
+                        elif kind == 'tool_start':
+                            yield _sse({'type': 'tool_start', **payload})
+                        elif kind == 'tool_result':
+                            yield _sse({'type': 'tool_result', **payload})
+                        elif kind == 'clarify':
+                            yield _sse({'type': 'clarify', **payload})
+                except Exception as e:
+                    logger.warning('Hermes 问答失败，切换本地规则引擎: %s', e)
+                    fallback_used = True
+                    answer_parts = []
+
+            if fallback_used:
+                yield _sse({
+                    'type': 'tool_result', 'tool_call_id': 'local-fallback',
+                    'name': '年报业务规则引擎', 'status': 'done',
+                    'result': '已基于平台快照（企业画像 / 历年填报 / 当前状态）生成确定性答复',
+                })
+                answer = local_chat_fallback.qa_answer(snapshot, question)
+                answer_parts = [answer]
+                yield _sse({'type': 'delta', 'content': answer})
 
             raw_answer = ''.join(answer_parts).strip()
             parsed = context_sync_service.parse_sync_directives(raw_answer)
@@ -267,6 +286,7 @@ async def qa_chat_stream(request: Request, user: dict = Depends(_require_apikey)
                 'hermes_session_id': hermes_session_id,
                 'report_id': int(focus_report_id) if focus_report_id else None,
                 'context_sync': applied,
+                'fallback': fallback_used,
             }
             chat_service.add_message(session_id, 'assistant', answer or '（本次未生成文本回答）', '', metadata)
             if any(applied.values()):
@@ -283,6 +303,7 @@ async def qa_chat_stream(request: Request, user: dict = Depends(_require_apikey)
                 'hermes_session_id': hermes_session_id,
                 'report_id': metadata['report_id'],
                 'context_sync': applied,
+                'fallback': fallback_used,
             })
         except Exception as e:
             logger.error("hermes 流式问答失败 agent=%s: %s", agent_name, e)

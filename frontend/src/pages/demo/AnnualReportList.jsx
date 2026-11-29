@@ -175,8 +175,12 @@ export default function AnnualReportList() {
       title: '操作', key: 'actions', width: 130, fixed: 'right',
       render: (_, r) => (
         <Space size={4}>
-          <Button type="link" size="small" icon={<EditOutlined />} onClick={() => handleFill(r)}>
-            填写
+          <Button
+            type="link" size="small"
+            icon={r.status === 'published' ? <FileTextOutlined /> : <EditOutlined />}
+            onClick={() => handleFill(r)}
+          >
+            {r.status === 'published' ? '查看' : '填写'}
           </Button>
           <Popconfirm
             title="确定删除该年度报告？"

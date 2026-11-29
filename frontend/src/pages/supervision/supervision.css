@@ -1,0 +1,15 @@
+.supervision-page .supervision-stats { margin-bottom: 16px; }
+.supervision-page .supervision-filters { margin-bottom: 16px; }
+.supervision-page .supervision-section-title {
+  margin: 20px 0 12px;
+  font-weight: 600;
+  border-left: 3px solid #b8860b;
+  padding-left: 10px;
+}
+.supervision-page .risk-drawer p { margin: 8px 0; }
+.supervision-page .risk-rule {
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  background: #faf6ea;
+  border-left: 3px solid #d4a72c;
+}

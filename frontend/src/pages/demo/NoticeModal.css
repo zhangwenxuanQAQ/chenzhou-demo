@@ -101,6 +101,16 @@
   color: #9a8a68;
   font-size: 13px;
   text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.notice-read-end.ant-btn-link {
+  padding: 0;
+  height: auto;
+  font-size: 13px;
+  color: #b8860b;
 }
 
 .notice-scroll-tip {

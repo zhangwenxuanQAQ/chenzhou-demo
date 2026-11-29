@@ -442,22 +442,27 @@ def _upsert_form_item_raw(db, data):
     from datetime import datetime as _dt
     now = _dt.now().isoformat()
     options_json = json.dumps(data.get('options', []) or [], ensure_ascii=False)
-    db.execute(
+    # 兼容旧库：form_items.code 未必有唯一约束，不能用 ON CONFLICT(code)
+    row = db.execute("SELECT id FROM form_items WHERE code = ? ORDER BY id LIMIT 1", (data['code'],)).fetchone()
+    if row:
+        db.execute(
+            "UPDATE form_items SET name=?, field_type=?, required=?, placeholder=?, "
+            "default_value=?, options_json=?, category=?, verification=?, updated_at=? WHERE id=?",
+            (
+                data['name'], data.get('field_type', 'text'),
+                1 if data.get('required') else 0,
+                data.get('placeholder', ''), data.get('default_value', ''),
+                options_json, data.get('category', '基础信息'),
+                data.get('verification', ''), now, row['id'],
+            ),
+        )
+        return row['id']
+    cur = db.execute(
         """
         INSERT INTO form_items (name, code, field_type, required, placeholder, default_value,
                                 options_json, category, verification, description, is_active, sort_order,
                                 created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)
-        ON CONFLICT(code) DO UPDATE SET
-            name = excluded.name,
-            field_type = excluded.field_type,
-            required = excluded.required,
-            placeholder = excluded.placeholder,
-            default_value = excluded.default_value,
-            options_json = excluded.options_json,
-            category = excluded.category,
-            verification = excluded.verification,
-            updated_at = excluded.updated_at
         """,
         (
             data['name'], data['code'], data.get('field_type', 'text'),
@@ -468,8 +473,7 @@ def _upsert_form_item_raw(db, data):
             now, now,
         ),
     )
-    row = db.execute("SELECT id FROM form_items WHERE code = ?", (data['code'],)).fetchone()
-    return row['id']
+    return cur.lastrowid
 
 
 def _upsert_dept_forms(db):
@@ -672,7 +676,11 @@ def seed_data():
 
                 # Create bots
                 for b in SAMPLE_BOTS:
-                    agent_id = agent_ids[b['agent_id'] - 1] if b['agent_id'] <= len(agent_ids) else agent_ids[0]
+                    raw_agent = b.get('agent_id', 'default')
+                    if isinstance(raw_agent, int):
+                        agent_id = agent_ids[raw_agent - 1] if 0 < raw_agent <= len(agent_ids) else agent_ids[0]
+                    else:
+                        agent_id = str(raw_agent or 'default')
                     model_id = model_ids[b['model_id'] - 1] if b['model_id'] <= len(model_ids) else model_ids[0]
                     conn.execute(
                         "INSERT INTO bots (name, agent_id, model_id, config_json, greeting, is_published, created_at, updated_at) "

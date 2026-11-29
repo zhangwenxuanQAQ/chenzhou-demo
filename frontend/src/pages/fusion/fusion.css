@@ -1,0 +1,12 @@
+.fusion-page .fusion-form { max-height: 420px; overflow: auto; padding-right: 4px; }
+.fusion-page .fusion-field { margin-bottom: 8px; }
+.fusion-page .fusion-field label { display: block; margin-bottom: 3px; color: #555; font-size: 12px; }
+.fusion-page .fusion-field .ant-tag { margin-top: 4px; }
+.fusion-page .fusion-required { color: #c00; }
+.fusion-page .fusion-chat { height: 300px; overflow: auto; padding: 8px; background: #faf8f3; border: 1px solid #eee6d4; margin-bottom: 8px; }
+.fusion-page .fusion-msg { margin-bottom: 10px; font-size: 13px; line-height: 1.6; }
+.fusion-page .fusion-msg.user { color: #6b4b00; }
+.fusion-page .fusion-msg.assistant span { white-space: pre-wrap; }
+.fusion-page .fusion-empty { color: #999; text-align: center; margin-top: 120px; font-size: 12px; }
+.fusion-page .fusion-section { font-weight: 600; margin: 12px 0 6px; border-left: 3px solid #b8860b; padding-left: 8px; }
+.fusion-page .fusion-field-flash { background: #fff7d6; box-shadow: 0 0 0 2px #e6c15a inset; border-radius: 4px; transition: background .3s; }

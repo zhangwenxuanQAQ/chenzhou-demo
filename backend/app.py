@@ -21,6 +21,7 @@ import database
 from seed_data import seed_data
 from services.auth import ensure_default_admin
 from services import hermes_bootstrap
+from services import feature_seed
 from api import (
     routes_auth,
     routes_models,
@@ -30,6 +31,10 @@ from api import (
     routes_filling,
     routes_qa,
     routes_context,
+    routes_supervision,
+    routes_reports,
+    routes_integration,
+    routes_extensions,
     routes_knowledge,
     routes_roles,
     routes_annual_reports
@@ -60,6 +65,10 @@ try:
     seed_data()
 except Exception as e:
     logger.exception(f"seed_data failed: {e}")
+try:
+    feature_seed.seed_feature_data()
+except Exception as e:
+    logger.exception(f"feature_seed failed: {e}")
 # 兜底补偿：bots/form_templates/form_template_versions 没有 is_published 列则跳过，bots 已存在则补偿 is_published=1
 for _t, _col in (('bots', 'is_published'), ('form_templates', 'is_published'), ('form_template_versions', 'is_published')):
     try:
@@ -283,6 +292,10 @@ app.include_router(routes_forms.router)
 app.include_router(routes_filling.router)
 app.include_router(routes_qa.router)
 app.include_router(routes_context.router)
+app.include_router(routes_supervision.router)
+app.include_router(routes_reports.router)
+app.include_router(routes_integration.router)
+app.include_router(routes_extensions.router)
 app.include_router(routes_knowledge.router)
 app.include_router(routes_roles.router)
 app.include_router(routes_annual_reports.router)

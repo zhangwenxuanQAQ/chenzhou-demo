@@ -17,9 +17,14 @@ export default function NoticeModal({ open, firstTime = false, onConfirm, onCanc
     if (!open) return
     setReachedBottom(!firstTime)
     setAgreed(!firstTime)
-    // 打开时重置滚动位置
+    // 打开时重置滚动位置；正文不足一屏时直接视为已阅读完，避免无法确认
     requestAnimationFrame(() => {
-      if (bodyRef.current) bodyRef.current.scrollTop = 0
+      const el = bodyRef.current
+      if (!el) return
+      el.scrollTop = 0
+      if (firstTime && el.scrollHeight - el.clientHeight <= 8) {
+        setReachedBottom(true)
+      }
     })
   }, [open, firstTime])
 
@@ -29,6 +34,13 @@ export default function NoticeModal({ open, firstTime = false, onConfirm, onCanc
     if (el.scrollTop + el.clientHeight >= el.scrollHeight - 12) {
       setReachedBottom(true)
     }
+  }
+
+  // 一键阅读至文末：滚动到正文底部并解锁勾选/确认
+  const readToEnd = () => {
+    const el = bodyRef.current
+    if (el) el.scrollTop = el.scrollHeight
+    setReachedBottom(true)
   }
 
   const canConfirm = reachedBottom && agreed
@@ -55,6 +67,11 @@ export default function NoticeModal({ open, firstTime = false, onConfirm, onCanc
           <div className="notice-modal-hint">
             {firstTime && !reachedBottom && (
               <span className="notice-scroll-tip"><ArrowDownOutlined /> 请滚动阅读至文末后方可确认</span>
+            )}
+            {firstTime && !reachedBottom && (
+              <Button type="link" size="small" className="notice-read-end" onClick={readToEnd}>
+                一键阅读至文末
+              </Button>
             )}
             {reachedBottom && <span>您已阅读全部须知内容</span>}
           </div>

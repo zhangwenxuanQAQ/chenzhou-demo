@@ -1,0 +1,32 @@
+.extension-page .ext-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #b8860b;
+}
+.extension-page .ext-header h2 { margin: 0; font-size: 20px; }
+.extension-page .ext-header p { margin: 4px 0 0; color: #888; font-size: 12px; }
+.extension-page .ext-subtitle { color: #999; font-size: 12px; font-weight: normal; }
+.extension-page .ext-line { padding: 4px 0; border-bottom: 1px dashed #eee; font-size: 13px; }
+.extension-page .ext-metric {
+  background: #faf8f2;
+  border: 1px solid #eee6d4;
+  border-radius: 4px;
+  padding: 12px;
+  text-align: center;
+  margin-bottom: 8px;
+}
+.extension-page .ext-metric b { display: block; font-size: 18px; color: #9a6b12; }
+.extension-page .ext-json, .extension-page .ext-result {
+  background: #f7f7f7;
+  padding: 10px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 240px;
+  overflow: auto;
+}
+.extension-page .ext-generate { display: flex; flex-direction: column; align-items: flex-start; }
+.extension-page .ext-result { width: 100%; margin-top: 8px; background: #faf5e6; }

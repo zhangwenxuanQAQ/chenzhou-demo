@@ -194,12 +194,11 @@ api.interceptors.response.use(
     if (error.response?.status === 401) {
       localStorage.removeItem('apiKey')
       localStorage.removeItem('user')
-      const target = (window.location.hash && window.location.hash !== '#')
-        ? window.location.hash
-        : '#/login'
-      if (window.location.hash !== target) {
-        window.location.hash = target
-      }
+      const hash = window.location.hash || ''
+      const target = hash.startsWith('#/u/') || hash === '#/demo' || hash.startsWith('#/demo/')
+        ? '#/login'
+        : '#/system/login'
+      if (hash !== target) window.location.hash = target
     }
     return Promise.reject(error)
   }
@@ -379,6 +378,36 @@ export const apiClient = {
   // 平台数据双向同步
   getContextSnapshot: (params = {}) => api.get('/context/snapshot', { params }),
   syncContext: (data) => api.post('/context/sync', data),
+
+  // 分级分类监管
+  listSupervisionSubjects: (params = {}) => api.get('/supervision/subjects', { params }),
+  listSupervisionRules: () => api.get('/supervision/rules'),
+  listSupervisionTasks: () => api.get('/supervision/tasks'),
+  generateSupervisionTasks: (data) => api.post('/supervision/tasks/generate', data),
+  updateSupervisionTask: (id, data) => api.put(`/supervision/tasks/${id}`, data),
+  saveSupervisionFinding: (id, data) => api.post(`/supervision/tasks/${id}/finding`, data),
+  supervisionStats: () => api.get('/supervision/stats'),
+
+  // 报告中心
+  listReportTemplates: () => api.get('/reports/templates'),
+  generateReport: (data) => api.post('/reports/generate', data),
+  listReports: () => api.get('/reports/'),
+  getReport: (id) => api.get(`/reports/${id}`),
+  regenerateReportSection: (id, data) => api.put(`/reports/${id}/section`, data),
+  exportReport: (id, format = 'docx') => api.get(`/reports/${id}/export`, {
+    params: { format }, responseType: 'blob',
+  }),
+
+  // 部门接口取数
+  listIntegrationSources: () => api.get('/integration/sources'),
+  fetchIntegrationSources: (data) => api.post('/integration/fetch', data),
+  listIntegrationCalls: (params = {}) => api.get('/integration/calls', { params }),
+  integrationSuggestions: (params = {}) => api.get('/integration/suggestions', { params }),
+
+  // 六个扩展页
+  listExtensionPages: () => api.get('/extensions/pages'),
+  getExtensionPage: (page) => api.get(`/extensions/${page}`),
+  generateExtensionContent: (data) => api.post('/extensions/generate', data),
 
   // QA
   getSessions: (botId) => api.get('/qa/sessions', { params: { bot_id: botId } }),

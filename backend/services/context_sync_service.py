@@ -79,18 +79,48 @@ def _history(user_id: int, template_id: Optional[int] = None, limit: int = 5) ->
     return out
 
 
+def _reports(user_id: int) -> list:
+    """当前用户的年度报告清单（供智能体回答「哪些年度还没填」）。"""
+    conn = database.get_connection()
+    rows = conn.execute(
+        "SELECT id, year, status, progress, template_name FROM annual_reports "
+        "WHERE user_id=? ORDER BY year DESC",
+        (int(user_id),),
+    ).fetchall()
+    return [dict(r) for r in rows or []]
+
+
 def _compact_fields(record: Optional[dict]) -> list:
     if not record:
         return []
-    version = form_service.get_version_by_template(record.get('template_id') or 0) or {}
+    template_id = record.get('template_id') or 0
+    version = form_service.get_version_by_template(template_id) or {}
+    source_fields = version.get('fields') or []
+    if not source_fields and template_id:
+        # 兼容未发布版本但已维护信息项的模板（如「一件事」模板）
+        conn = database.get_connection()
+        rows = conn.execute(
+            "SELECT code, name, field_type, required, options_json FROM form_items "
+            "WHERE template_id=? AND is_active=1 ORDER BY sort_order, id",
+            (template_id,),
+        ).fetchall()
+        source_fields = []
+        for row in rows or []:
+            source_fields.append({
+                'code': row['code'],
+                'name': row['name'],
+                'type': row['field_type'],
+                'required': bool(row['required']),
+                'options': _loads(row['options_json'], []) if isinstance(row['options_json'], str) else [],
+            })
     fields = []
-    for f in version.get('fields', []) or []:
+    for f in source_fields:
         code = f.get('code')
         if not code or (f.get('field_type') or f.get('type')) == 'step':
             continue
         item = {
             'code': code,
-            'name': f.get('name') or code,
+            'name': f.get('name') or f.get('code') or code,
             'type': f.get('field_type') or f.get('type') or 'text',
             'required': bool(f.get('required')),
         }
@@ -141,6 +171,19 @@ def build_snapshot(user: dict, record_id=None, report_id=None, flow_id=None,
             (int(report_id), user_id),
         ).fetchone()
         report = dict(row) if row else None
+    if not report and not record:
+        # 未指定报告/记录时，默认聚焦用户最近一个未完成的年度报告，
+        # 避免问答页出现「当前报告：未选择」这类空上下文。
+        row = conn.execute(
+            "SELECT id, name, year, status, progress, template_id, template_name, record_id "
+            "FROM annual_reports WHERE user_id=? AND status NOT IN ('published','submitted') "
+            "ORDER BY year DESC, id DESC LIMIT 1",
+            (user_id,),
+        ).fetchone()
+        if row:
+            report = dict(row)
+            if report.get('record_id'):
+                record = form_service.get_record(int(report['record_id']))
     if not report and record:
         row = conn.execute(
             "SELECT id, name, year, status, progress, template_id, template_name, record_id "
@@ -182,6 +225,7 @@ def build_snapshot(user: dict, record_id=None, report_id=None, flow_id=None,
         'sync_time': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
         'user_id': user_id,
         'enterprise_profile': _profile(user_id, user),
+        'reports': _reports(user_id),
         'history': _history(user_id, (record or {}).get('template_id') or (report or {}).get('template_id'), history_limit),
         'current': {
             'report': report,

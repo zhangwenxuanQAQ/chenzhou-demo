@@ -50,6 +50,39 @@ const SCENES = [
     to: '/demo/qa',
     icon: <QuestionCircleOutlined />,
   },
+  {
+    title: '融合场景 · 边问边填',
+    desc: '向导、问答、税务社保取数同屏联动；接口超时可降级，答复可回填并留痕。',
+    tag: '不计分项',
+    action: '进入融合演示',
+    to: '/demo/fusion',
+    icon: <SwapOutlined />,
+  },
+  {
+    title: '场景三 · 分级分类监管',
+    desc: '按信用等级、异常率与行业风险查询，生成核查任务并录入结果形成闭环。',
+    tag: '监管演示',
+    action: '进入监管演示',
+    to: '/demo/supervision',
+    icon: <SafetyCertificateOutlined />,
+  },
+  {
+    title: '场景四 · 报告自动生成',
+    desc: '四类模板按层级与期间生成报告，支持段落重生成与 Word/PDF 导出。',
+    tag: '报告演示',
+    action: '进入报告演示',
+    to: '/demo/report',
+    icon: <FileDoneOutlined />,
+  },
+]
+
+const EXT_SCENES = [
+  ['intake', '数据归集与语义解析台'],
+  ['anomaly', '异常识别与归因'],
+  ['templates', '模板与规则版本治理'],
+  ['content', '内容生成工作台'],
+  ['analysis', '监管分析与任务分配'],
+  ['bigscreen', '大屏智能可视化适配'],
 ]
 
 export default function DemoIndex() {
@@ -126,6 +159,18 @@ export default function DemoIndex() {
               <h3>{s.title}</h3>
               <p>{s.desc}</p>
               <span className="gov-scene-go">{s.action} <ArrowRightOutlined /></span>
+            </div>
+          ))}
+        </div>
+
+        <GovSectionTitle>扩展演示入口（视频穿插镜头，不计入场景分项）</GovSectionTitle>
+        <div className="gov-scene-grid">
+          {EXT_SCENES.map(([key, name]) => (
+            <div key={key} className="gov-scene-card" onClick={() => nav(`/demo/ext/${key}`)}>
+              <div className="gov-scene-head"><span className="gov-tag">扩展</span></div>
+              <h3>{name}</h3>
+              <p>承载标书既有二级功能，使用同一套演示数据口径。</p>
+              <span className="gov-scene-go">进入扩展演示 <ArrowRightOutlined /></span>
             </div>
           ))}
         </div>

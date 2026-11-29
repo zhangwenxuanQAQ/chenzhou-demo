@@ -250,6 +250,9 @@ def _migrate(conn: sqlite3.Connection):
         if 'custom_fields' not in ucols:
             conn.execute("ALTER TABLE users ADD COLUMN custom_fields TEXT DEFAULT '{}'")
 
+    # 一次性迁移：移除老库 form_items.code 的全局唯一约束（否则同一字段无法挂到多个模板）
+    _transition_drop_form_items_code_unique(conn)
+
     # 一次性迁移：清理历史 form_items 重复项（PRAGMA user_version=1 标记完成）
     _transition_clean_form_items(conn)
 
@@ -272,6 +275,188 @@ def _ensure_extra_tables(conn: sqlite3.Connection):
             PRIMARY KEY (role_id, menu_key)
         )
     """)
+
+    # 分级分类监管
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS supervision_subjects (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            name          TEXT NOT NULL,
+            credit_code   TEXT DEFAULT '',
+            credit_level  TEXT DEFAULT '',
+            industry      TEXT DEFAULT '',
+            region        TEXT DEFAULT '',
+            anomaly_rate  REAL DEFAULT 0,
+            risk_level    TEXT DEFAULT 'low',
+            risk_score    INTEGER DEFAULT 0,
+            status        TEXT DEFAULT '待核查',
+            source        TEXT DEFAULT '演示数据',
+            tags_json     TEXT DEFAULT '[]',
+            updated_at    TEXT DEFAULT (datetime('now','localtime'))
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS supervision_rules (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            name          TEXT NOT NULL,
+            category      TEXT DEFAULT '',
+            condition_json TEXT DEFAULT '{}',
+            weight        INTEGER DEFAULT 0,
+            enabled       INTEGER DEFAULT 1,
+            version       TEXT DEFAULT 'v1.0',
+            updated_at    TEXT DEFAULT (datetime('now','localtime'))
+        )
+    """)
+    # 自愈：早期版本的 supervision_tasks 结构不含 subject_id/task_type，无法与主体关联，
+    # 直接重建（演示数据可由 feature_seed 重新生成），避免旧库整段种子回滚。
+    legacy_task_cols = [r[1] for r in conn.execute("PRAGMA table_info(supervision_tasks)")]
+    if legacy_task_cols and 'subject_id' not in legacy_task_cols:
+        conn.execute("DROP TABLE IF EXISTS supervision_tasks")
+    legacy_finding_cols = [r[1] for r in conn.execute("PRAGMA table_info(supervision_findings)")]
+    if legacy_finding_cols and 'evidence_json' not in legacy_finding_cols:
+        conn.execute("DROP TABLE IF EXISTS supervision_findings")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS supervision_tasks (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            subject_id    INTEGER NOT NULL,
+            task_type     TEXT DEFAULT '分类核查',
+            priority      TEXT DEFAULT 'normal',
+            status        TEXT DEFAULT '待派发',
+            assignee      TEXT DEFAULT '',
+            due_date      TEXT DEFAULT '',
+            reason        TEXT DEFAULT '',
+            result_json   TEXT DEFAULT '{}',
+            created_at    TEXT DEFAULT (datetime('now','localtime')),
+            updated_at    TEXT DEFAULT (datetime('now','localtime'))
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS supervision_findings (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            task_id       INTEGER NOT NULL,
+            conclusion    TEXT DEFAULT '',
+            description   TEXT DEFAULT '',
+            evidence_json TEXT DEFAULT '[]',
+            rectification_json TEXT DEFAULT '{}',
+            created_by    TEXT DEFAULT '',
+            created_at    TEXT DEFAULT (datetime('now','localtime'))
+        )
+    """)
+
+    # 报告中心
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS report_templates (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            name          TEXT NOT NULL,
+            category      TEXT DEFAULT '',
+            level         TEXT DEFAULT '',
+            description   TEXT DEFAULT '',
+            sections_json TEXT DEFAULT '[]',
+            enabled       INTEGER DEFAULT 1,
+            updated_at    TEXT DEFAULT (datetime('now','localtime'))
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS generated_reports (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            template_id   INTEGER,
+            title         TEXT NOT NULL,
+            level         TEXT DEFAULT '',
+            region        TEXT DEFAULT '',
+            period        TEXT DEFAULT '',
+            filters_json  TEXT DEFAULT '{}',
+            content_json  TEXT DEFAULT '{}',
+            created_by    TEXT DEFAULT '',
+            created_at    TEXT DEFAULT (datetime('now','localtime'))
+        )
+    """)
+
+    # 部门接口取数
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS integration_sources (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            code          TEXT NOT NULL UNIQUE,
+            name          TEXT NOT NULL,
+            department    TEXT DEFAULT '',
+            method        TEXT DEFAULT 'REST',
+            frequency     TEXT DEFAULT '',
+            fields_json   TEXT DEFAULT '[]',
+            enabled       INTEGER DEFAULT 1,
+            last_status   TEXT DEFAULT 'ready',
+            last_sync_at  TEXT DEFAULT '',
+            last_count    INTEGER DEFAULT 0,
+            updated_at    TEXT DEFAULT (datetime('now','localtime'))
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS integration_calls (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            trace_id      TEXT NOT NULL,
+            source_code   TEXT NOT NULL,
+            entity_id     TEXT DEFAULT '',
+            status        TEXT DEFAULT 'success',
+            duration_ms   INTEGER DEFAULT 0,
+            message       TEXT DEFAULT '',
+            value_json    TEXT DEFAULT '{}',
+            called_at     TEXT DEFAULT (datetime('now','localtime'))
+        )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_integration_calls_trace ON integration_calls (trace_id)")
+
+    # 扩展页数据
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS extension_items (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            page          TEXT NOT NULL,
+            kind          TEXT DEFAULT '',
+            title         TEXT NOT NULL,
+            subtitle      TEXT DEFAULT '',
+            content_json  TEXT DEFAULT '{}',
+            sort_order    INTEGER DEFAULT 0,
+            updated_at    TEXT DEFAULT (datetime('now','localtime'))
+        )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_extension_items_page ON extension_items (page, sort_order)")
+
+
+def _transition_drop_form_items_code_unique(conn: sqlite3.Connection):
+    """老库 form_items.code 带 UNIQUE 约束（早期 DDL 遗留），会让同一字段无法同时
+    挂到多个表单模板，_link_form_items 插入时会整段事务回滚。这里重建表去掉该约束。
+    幂等：DDL 中不再包含 UNIQUE 即跳过。"""
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='form_items'"
+    ).fetchone()
+    ddl = (row[0] if row else '') or ''
+    if 'UNIQUE' not in ddl.upper():
+        return
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(form_items)").fetchall()]
+    col_list = ', '.join(cols)
+    conn.execute("ALTER TABLE form_items RENAME TO _form_items_legacy")
+    conn.execute("""
+        CREATE TABLE form_items (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            name            TEXT NOT NULL,
+            code            TEXT NOT NULL,
+            field_type      TEXT DEFAULT 'text',
+            required        INTEGER DEFAULT 0,
+            placeholder     TEXT DEFAULT '',
+            default_value   TEXT DEFAULT '',
+            options_json    TEXT DEFAULT '[]',
+            category        TEXT DEFAULT '基础信息',
+            verification    TEXT DEFAULT '',
+            validation_rule TEXT DEFAULT '',
+            description     TEXT DEFAULT '',
+            parent_id       INTEGER DEFAULT NULL,
+            template_id     INTEGER DEFAULT NULL,
+            is_active       INTEGER DEFAULT 1,
+            sort_order      INTEGER DEFAULT 0,
+            created_at      TEXT DEFAULT (datetime('now','localtime')),
+            updated_at      TEXT DEFAULT (datetime('now','localtime'))
+        )
+    """)
+    conn.execute(f"INSERT INTO form_items ({col_list}) SELECT {col_list} FROM _form_items_legacy")
+    conn.execute("DROP TABLE _form_items_legacy")
+    conn.commit()
+    print('[migrate] form_items 已移除 code 全局唯一约束')
 
 
 def _transition_clean_form_items(conn: sqlite3.Connection):

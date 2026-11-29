@@ -6,6 +6,7 @@ import {
   ThunderboltOutlined, ToolOutlined,
 } from '@ant-design/icons'
 import apiClient from '../../services/api'
+import { DEMO_PASSWORD } from '../../data/enterpriseUsers'
 import './QaFloatBall.css'
 
 const { TextArea } = Input
@@ -178,15 +179,35 @@ export default function QaFloatBall() {
 
     let sid = sessionId
     if (!sid) {
+      const cachedUserRaw = localStorage.getItem('user') || localStorage.getItem('chenzhou-last-identity')
+      const sessionPayload = { bot_id: botId, title: '悬浮球智能问答' }
       try {
-        const created = await apiClient.createQaSession({
-          bot_id: botId, title: '悬浮球智能问答',
-        })
+        const created = await apiClient.createQaSession(sessionPayload)
         sid = created.data.id
         setSessionId(sid)
-      } catch {
-        message.error('创建问答会话失败，请重试')
-        return
+      } catch (err) {
+        // 兼容旧登录态：本地演示卡里的 Key 可能与服务端不一致，用主体账号重新登录修复
+        try {
+          const cached = JSON.parse(cachedUserRaw || 'null')
+          const account = cached?.unifiedCreditCode || cached?.username || cached?.regNo
+          if (account) {
+            const login = await apiClient.login({ username: account, password: DEMO_PASSWORD })
+            const freshKey = login?.data?.api_key
+            if (freshKey) {
+              localStorage.setItem('apiKey', freshKey)
+              localStorage.setItem('user', JSON.stringify({
+                ...(cached || {}), ...(login.data || {}), apiKey: freshKey, role: 'user',
+              }))
+              const created = await apiClient.createQaSession(sessionPayload)
+              sid = created.data.id
+              setSessionId(sid)
+            }
+          }
+        } catch { /* ignore */ }
+        if (!sid) {
+          message.error('创建问答会话失败，请重试')
+          return
+        }
       }
     }
 

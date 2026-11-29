@@ -13,9 +13,9 @@ services:
     environment:
       - TZ=Asia/Shanghai
       - PORT=8301
-      # 可选：不填时自动使用管理端「模型库」中的默认文本模型
-      - HERMES_MODEL=${HERMES_MODEL:-}
-      - HERMES_BASE_URL=${HERMES_BASE_URL:-}
+      # 模型配置从 deploy/.env 读取；填写 HERMES_API_KEY 后自动启用 DeepSeek
+      - HERMES_MODEL=${HERMES_MODEL:-deepseek-chat}
+      - HERMES_BASE_URL=${HERMES_BASE_URL:-https://api.deepseek.com/v1}
       - HERMES_API_KEY=${HERMES_API_KEY:-}
     restart: unless-stopped
     healthcheck:

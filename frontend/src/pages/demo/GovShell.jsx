@@ -1,4 +1,10 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import {
+  HomeOutlined, FormOutlined, QuestionCircleOutlined, FileDoneOutlined,
+  BookOutlined, SwapOutlined, SafetyCertificateOutlined, BarChartOutlined,
+  AppstoreOutlined, SettingOutlined, MenuFoldOutlined, MenuUnfoldOutlined,
+} from '@ant-design/icons'
 import dayjs from 'dayjs'
 import './gov.css'
 
@@ -8,6 +14,45 @@ import './gov.css'
    ──────────────────────────────────────────────────────────── */
 
 const STAR_PATH = 'M0,-10 L2.2,-3.1 L9.5,-3.1 L3.6,1.2 L5.9,8.1 L0,3.8 L-5.9,8.1 L-3.6,1.2 L-9.5,-3.1 L-2.2,-3.1 Z'
+
+const RAIL_ITEMS = [
+  { key: 'home', label: '首页', path: '/u/home', icon: <HomeOutlined /> },
+  { key: 'filling', label: '年报填写', path: '/u/filling', icon: <FormOutlined /> },
+  { key: 'qa', label: '智能问答', path: '/u/qa', icon: <QuestionCircleOutlined /> },
+  { key: 'reports', label: '年度报告', path: '/u/reports', icon: <FileDoneOutlined /> },
+  { key: 'notice', label: '填报须知', path: '/u/notice', icon: <BookOutlined /> },
+  { key: 'fusion', label: '边问边填', path: '/u/fusion', icon: <SwapOutlined /> },
+  { key: 'supervision', label: '分级监管', path: '/u/supervision', icon: <SafetyCertificateOutlined /> },
+  { key: 'report-center', label: '报告中心', path: '/u/report-center', icon: <BarChartOutlined /> },
+  { key: 'extensions', label: '扩展演示', path: '/u/ext/intake', icon: <AppstoreOutlined />, prefix: '/u/ext/' },
+  { key: 'admin', label: '后台管理', path: '/', icon: <SettingOutlined /> },
+]
+const RAIL_EXPAND_KEY = 'chenzhou-rail-expanded'
+
+/** 同一菜单在用户端 / 演示端 / 管理端各有路径，统一归一到菜单 key */
+function matchRailKey(pathname) {
+  const p = (pathname || '/').replace(/\/+$/, '') || '/'
+  for (const item of RAIL_ITEMS) {
+    if (item.key === 'admin') continue
+    if (item.prefix) {
+      const prefixes = [item.prefix, item.prefix.replace('/u/', '/demo/'), item.prefix.replace('/u/', '/')]
+      if (prefixes.some(prefix => p.startsWith(prefix.replace(/\/+$/, '')))) return item.key
+      continue
+    }
+    const candidates = [item.path]
+    if (item.path.startsWith('/u/')) {
+      const tail = item.path.slice(3)
+      candidates.push(`/demo/${tail}`)
+      // 管理端 /reports 是「报告中心」，用户端 /u/reports 才是「年度报告」
+      if (item.key !== 'reports') candidates.push(`/${tail}`)
+    }
+    if (item.key === 'report-center') candidates.push('/reports', '/demo/report')
+    if (candidates.some(c => c.replace(/\/+$/, '') === p)) return item.key
+  }
+  if (p === '/' || p === '/system' || p.startsWith('/system/')) return 'admin'
+  if (p === '/demo') return 'home'
+  return ''
+}
 
 /** 简化国徽（红底 + 五星 + 天安门 + 齿轮麦穗） */
 export function NationalEmblem({ size = 54 }) {
@@ -85,8 +130,50 @@ export default function GovShell({
     ? 'National Enterprise Credit Information Publicity System'
     : englishTitle
 
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [railExpanded, setRailExpanded] = useState(() => {
+    try { return localStorage.getItem(RAIL_EXPAND_KEY) !== '0' } catch { return true }
+  })
+  const currentKey = matchRailKey(location.pathname)
+
+  useEffect(() => {
+    try { localStorage.setItem(RAIL_EXPAND_KEY, railExpanded ? '1' : '0') } catch { /* 隐私模式下忽略 */ }
+  }, [railExpanded])
+
   return (
-    <div className="gov-shell">
+    <div className={`gov-shell ${railExpanded ? 'gov-rail-expanded' : 'gov-rail-collapsed'}`}>
+      {/* 左侧垂直吸附导航 */}
+      <nav className="gov-rail" aria-label="功能导航">
+        <div className="gov-rail-head">
+          <button
+            type="button"
+            className="gov-rail-toggle"
+            title={railExpanded ? '收起导航' : '展开导航'}
+            onClick={() => setRailExpanded(v => !v)}
+          >
+            {railExpanded ? <MenuFoldOutlined /> : <MenuUnfoldOutlined />}
+          </button>
+          {railExpanded && <span className="gov-rail-brand">功能导航</span>}
+        </div>
+        <div className="gov-rail-list">
+          {RAIL_ITEMS.map(item => (
+            <button
+              key={item.key}
+              type="button"
+              className={`gov-rail-item ${currentKey === item.key ? 'active' : ''}`}
+              title={item.label}
+              onClick={() => { if (location.pathname !== item.path) navigate(item.path) }}
+            >
+              <span className="gov-rail-icon">{item.icon}</span>
+              {railExpanded && <span className="gov-rail-label">{item.label}</span>}
+              {railExpanded && currentKey === item.key && <span className="gov-rail-current">当前</span>}
+            </button>
+          ))}
+        </div>
+        <div className="gov-rail-foot">{railExpanded ? '郴州AI年报平台' : '郴州'}</div>
+      </nav>
+
       <div className="gov-top-line" />
 
       {/* 白底品牌横幅 */}
