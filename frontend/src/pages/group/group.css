@@ -1,0 +1,63 @@
+/* ── 集团化申报（企业端） ────────────────────────────────────── */
+
+.group-page .gp-hero { border-top: 3px solid #7b61ff; }
+.group-page .gp-intro {
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: 1.8;
+  color: #666;
+  background: #faf8ff;
+  border-left: 3px solid #b3a4ff;
+  border-radius: 0 6px 6px 0;
+  padding: 8px 12px;
+}
+
+.group-page .gp-kpis { margin-bottom: 12px; }
+.group-page .gp-kpis .ant-card {
+  background: linear-gradient(160deg, #faf8ff 0%, #ffffff 70%);
+  border-color: #e9e3fb;
+}
+.group-page .gp-kpis .ant-statistic-title { font-size: 12px; }
+
+.gp-card { border-radius: 8px; }
+.gp-note { margin: 10px 0 0; font-size: 12px; color: #9a9a9a; line-height: 1.6; }
+.gp-issue { color: #d4380d; font-size: 12px; }
+.gp-issue .anticon { margin-right: 4px; }
+
+.gp-totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.gp-totals > div {
+  padding: 10px 12px;
+  background: #faf8ff;
+  border: 1px solid #eee7fb;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.gp-totals span { font-size: 12px; color: #8a8a8a; }
+.gp-totals strong { font-size: 20px; color: #3b2f63; line-height: 1.2; }
+.gp-totals em { font-style: normal; font-size: 11px; color: #9a9a9a; font-weight: 400; }
+
+.gp-analysis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+.gp-analysis > div {
+  padding: 12px 14px;
+  background: #fcfbff;
+  border: 1px solid #f0ecfa;
+  border-radius: 8px;
+}
+.gp-analysis h4 { margin: 0 0 6px; font-size: 13px; color: #5b4b8a; }
+.gp-analysis p { margin: 0; font-size: 12px; line-height: 1.65; color: #777; }
+
+.gp-modal-tip { margin: 0 0 12px; font-size: 12px; color: #999; line-height: 1.6; }
+
+@media (max-width: 1200px) {
+  .gp-analysis { grid-template-columns: repeat(2, 1fr); }
+}

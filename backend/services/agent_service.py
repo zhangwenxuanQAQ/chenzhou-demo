@@ -378,6 +378,24 @@ class HermesAgentService:
             return {}
         return data if isinstance(data, dict) else {}
 
+    def _read_model_credentials(self, name: str):
+        """读取 config.yaml 中的原始模型凭据（未脱敏）。
+
+        ``get_model_config`` 会把 api_key 替换成 ``sk-xxx***`` 占位符供前端展示，
+        任何真正要调用模型的路径都必须用本方法，否则模型侧会返回 401。
+        """
+        data = self._read_model_config(name)
+        model_cfg = data.get('model')
+        if isinstance(model_cfg, dict):
+            model = str(model_cfg.get('default') or '')
+            api_key = str(model_cfg.get('api_key') or '')
+            url = str(model_cfg.get('base_url') or model_cfg.get('api_base') or '')
+        else:
+            model = str(model_cfg or '')
+            api_key = ''
+            url = str(data.get('base_url') or data.get('api_base') or '')
+        return model, api_key, url
+
     def _read_model(self, name: str) -> str:
         data = self._read_model_config(name)
         if not data:
@@ -1337,17 +1355,13 @@ class HermesAgentService:
     def _resolve_agent_runtime(self, name: str) -> dict:
         """解析智能体运行时（provider/base_url/api_key/api_mode）"""
         from hermes_cli.runtime_provider import resolve_runtime_provider
-        model_cfg = self.get_model_config(name)
-        model = model_cfg.get('model') or ''
-        api_key = model_cfg.get('api_key') or ''
-        url = model_cfg.get('url') or ''
+        model, api_key, url = self._read_model_credentials(name)
         # 子 profile 缺少凭据时继承 default
         if (not api_key or not url) and name != DEFAULT_AGENT_NAME:
-            fallback = self.get_model_config(DEFAULT_AGENT_NAME)
-            api_key = api_key or fallback.get('api_key') or ''
-            url = url or fallback.get('url') or ''
-            if not model:
-                model = fallback.get('model') or ''
+            fb_model, fb_key, fb_url = self._read_model_credentials(DEFAULT_AGENT_NAME)
+            api_key = api_key or fb_key
+            url = url or fb_url
+            model = model or fb_model
         if not url or not api_key:
             raise HermesAgentError(f"智能体 {name} 未配置模型凭据（api_key/base_url），请先完成模型配置")
         with self._with_agent_home(self.get_agent_dir(name)):
@@ -1387,6 +1401,7 @@ class HermesAgentService:
         agent_dir = self.get_agent_dir(name)
 
         import queue as _queue
+        IDLE_TIMEOUT = 75  # 单帧最长等待（秒），超时切本地兜底答复
         chunk_queue: "_queue.Queue" = _queue.Queue()
         done_marker = object()
         error_box: list = []
@@ -1537,7 +1552,11 @@ class HermesAgentService:
 
             try:
                 while True:
-                    chunk = chunk_queue.get()
+                    try:
+                        chunk = chunk_queue.get(timeout=IDLE_TIMEOUT)
+                    except _queue.Empty:
+                        # 模型长时间无输出：抛给上层切本地兜底，避免前端一直停在"思考中"
+                        raise HermesAgentError(f'模型响应超时（{IDLE_TIMEOUT}s 无输出）') from None
                     if chunk is done_marker:
                         break
                     yield chunk

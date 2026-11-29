@@ -4,6 +4,7 @@ import {
   HomeOutlined, FormOutlined, QuestionCircleOutlined, FileDoneOutlined,
   BookOutlined, SwapOutlined, SafetyCertificateOutlined, BarChartOutlined,
   AppstoreOutlined, SettingOutlined, MenuFoldOutlined, MenuUnfoldOutlined,
+  DashboardOutlined, FundOutlined,
 } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import './gov.css'
@@ -15,39 +16,42 @@ import './gov.css'
 
 const STAR_PATH = 'M0,-10 L2.2,-3.1 L9.5,-3.1 L3.6,1.2 L5.9,8.1 L0,3.8 L-5.9,8.1 L-3.6,1.2 L-9.5,-3.1 L-2.2,-3.1 Z'
 
-const RAIL_ITEMS = [
-  { key: 'home', label: '首页', path: '/u/home', icon: <HomeOutlined /> },
-  { key: 'filling', label: '年报填写', path: '/u/filling', icon: <FormOutlined /> },
-  { key: 'qa', label: '智能问答', path: '/u/qa', icon: <QuestionCircleOutlined /> },
-  { key: 'reports', label: '年度报告', path: '/u/reports', icon: <FileDoneOutlined /> },
-  { key: 'notice', label: '填报须知', path: '/u/notice', icon: <BookOutlined /> },
-  { key: 'fusion', label: '边问边填', path: '/u/fusion', icon: <SwapOutlined /> },
-  { key: 'supervision', label: '分级监管', path: '/u/supervision', icon: <SafetyCertificateOutlined /> },
-  { key: 'report-center', label: '报告中心', path: '/u/report-center', icon: <BarChartOutlined /> },
-  { key: 'extensions', label: '扩展演示', path: '/u/ext/intake', icon: <AppstoreOutlined />, prefix: '/u/ext/' },
+/**
+ * 两套导航：企业端（经营主体自助）与监管端（市场监管部门）是两个系统，菜单互不混用。
+ * 企业端只保留 首页 / 年报填写 / 智能问答 / 年度报告 / 填报须知 / 边问边填；
+ * 分级分类监管 与 报告自动生成 属监管端，挂在 GOV_RAIL 上。
+ */
+const ENTERPRISE_RAIL = [
+  { key: 'home', label: '首页', path: '/u/home', match: ['/u/home', '/demo'], icon: <HomeOutlined /> },
+  { key: 'filling', label: '年报填写', path: '/u/filling', match: ['/u/filling', '/demo/filling'], icon: <FormOutlined /> },
+  { key: 'qa', label: '智能问答', path: '/u/qa', match: ['/u/qa', '/demo/qa'], icon: <QuestionCircleOutlined /> },
+  { key: 'reports', label: '年度报告', path: '/u/reports', match: ['/u/reports'], icon: <FileDoneOutlined /> },
+  { key: 'notice', label: '填报须知', path: '/u/notice', match: ['/u/notice'], icon: <BookOutlined /> },
+  { key: 'fusion', label: '边问边填', path: '/u/fusion', match: ['/u/fusion', '/demo/fusion'], icon: <SwapOutlined /> },
+  { key: 'extensions', label: '扩展演示', path: '/u/ext/intake', match: ['/u/ext/'], icon: <AppstoreOutlined /> },
   { key: 'admin', label: '后台管理', path: '/', icon: <SettingOutlined /> },
 ]
+
+const GOV_RAIL = [
+  { key: 'gov-home', label: '监管首页', path: '/gov', match: ['/gov'], icon: <DashboardOutlined /> },
+  { key: 'supervision', label: '分级分类监管', path: '/gov/supervision', match: ['/gov/supervision', '/u/supervision', '/supervision', '/demo/supervision'], icon: <SafetyCertificateOutlined /> },
+  { key: 'report-center', label: '报告自动生成', path: '/gov/reports', match: ['/gov/reports', '/u/report-center', '/report-center', '/reports', '/demo/report'], icon: <BarChartOutlined /> },
+  { key: 'bigscreen', label: '决策大屏', path: '/gov/bigscreen', match: ['/gov/bigscreen', '/demo/bigscreen'], icon: <FundOutlined /> },
+  { key: 'admin', label: '后台管理', path: '/', icon: <SettingOutlined /> },
+]
+
+const RAILS = { enterprise: ENTERPRISE_RAIL, gov: GOV_RAIL }
 const RAIL_EXPAND_KEY = 'chenzhou-rail-expanded'
 
 /** 同一菜单在用户端 / 演示端 / 管理端各有路径，统一归一到菜单 key */
-function matchRailKey(pathname) {
+function matchRailKey(pathname, items) {
   const p = (pathname || '/').replace(/\/+$/, '') || '/'
-  for (const item of RAIL_ITEMS) {
+  for (const item of items) {
     if (item.key === 'admin') continue
-    if (item.prefix) {
-      const prefixes = [item.prefix, item.prefix.replace('/u/', '/demo/'), item.prefix.replace('/u/', '/')]
-      if (prefixes.some(prefix => p.startsWith(prefix.replace(/\/+$/, '')))) return item.key
-      continue
-    }
-    const candidates = [item.path]
-    if (item.path.startsWith('/u/')) {
-      const tail = item.path.slice(3)
-      candidates.push(`/demo/${tail}`)
-      // 管理端 /reports 是「报告中心」，用户端 /u/reports 才是「年度报告」
-      if (item.key !== 'reports') candidates.push(`/${tail}`)
-    }
-    if (item.key === 'report-center') candidates.push('/reports', '/demo/report')
-    if (candidates.some(c => c.replace(/\/+$/, '') === p)) return item.key
+    const hit = (item.match || [item.path]).some(m => (
+      m.endsWith('/') ? p.startsWith(m.replace(/\/+$/, '')) : p === m.replace(/\/+$/, '')
+    ))
+    if (hit) return item.key
   }
   if (p === '/' || p === '/system' || p.startsWith('/system/')) return 'admin'
   if (p === '/demo') return 'home'
@@ -121,6 +125,7 @@ export default function GovShell({
   extraRight,
   children,
   wide = false,
+  rail = 'enterprise',
 }) {
   const today = dayjs().format('YYYY年M月D日')
   const displayName = user?.display_name || user?.username || user?.company || '经营主体'
@@ -135,7 +140,8 @@ export default function GovShell({
   const [railExpanded, setRailExpanded] = useState(() => {
     try { return localStorage.getItem(RAIL_EXPAND_KEY) !== '0' } catch { return true }
   })
-  const currentKey = matchRailKey(location.pathname)
+  const railItems = RAILS[rail] || ENTERPRISE_RAIL
+  const currentKey = matchRailKey(location.pathname, railItems)
 
   useEffect(() => {
     try { localStorage.setItem(RAIL_EXPAND_KEY, railExpanded ? '1' : '0') } catch { /* 隐私模式下忽略 */ }
@@ -157,7 +163,7 @@ export default function GovShell({
           {railExpanded && <span className="gov-rail-brand">功能导航</span>}
         </div>
         <div className="gov-rail-list">
-          {RAIL_ITEMS.map(item => (
+          {railItems.map(item => (
             <button
               key={item.key}
               type="button"

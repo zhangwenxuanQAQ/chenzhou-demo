@@ -228,6 +228,7 @@ const TabContext = createContext(null)
 
 export const TAB_ITEMS = [
   { key: '/', label: '工作台', icon: '⊡', title: '工作台' },
+  { key: '/bigscreen', label: '决策大屏', icon: '🖥', title: '监管决策大屏' },
   { key: '/filling', label: '智能填报', icon: '✍', title: '智能填报' },
   { key: '/qa', label: '智能问答', icon: '💬', title: '智能问答' },
   { key: '/forms', label: '填报表单', icon: '📋', title: '填报表单' },
@@ -246,6 +247,9 @@ export const TAB_ITEMS = [
   { key: '/ext/bigscreen', label: '大屏适配', icon: '🖥', title: '大屏智能可视化适配' },
   { key: '/users', label: '用户管理', icon: '👤', title: '用户管理' },
   { key: '/roles', label: '角色管理', icon: '🛡', title: '角色管理' },
+  { key: '/system/logs', label: '日志管理', icon: '📜', title: '日志管理' },
+  { key: '/system/config', label: '参数配置', icon: '⚙', title: '参数配置' },
+  { key: '/system/security', label: '数据与安全', icon: '🔐', title: '数据安全与共享' },
   { key: '/users/mine', label: '我的信息', icon: '👤', title: '我的信息' },
   { key: '/users/records', label: '历史填报', icon: '📄', title: '历史填报' },
   { key: '/demo', label: '演示中心', icon: '🎬', title: '演示中心' },

@@ -3,7 +3,7 @@ model:
   default: ""
   api_key: ""
   base_url: ""
-  context_length: 32768
+  context_length: 65536
 
 # 只开放年报咨询/填报所需工具，禁用与业务无关的高风险工具
 toolsets:

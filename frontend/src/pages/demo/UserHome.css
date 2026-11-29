@@ -67,7 +67,48 @@
   font-size: 12px; font-weight: 700; color: #a67c00;
 }
 .u-feature-go .anticon { margin-left: 4px; }
-@media (max-width: 760px) { .u-feature-grid { grid-template-columns: 1fr; } }
+
+/* 企业端主功能只有两项：智能填报 / 智能问答 */
+.u-feature-grid-main {
+  grid-template-columns: repeat(2, 1fr);
+}
+.u-feature-grid-main .u-feature-card {
+  padding: 20px 22px 18px;
+  border-top-width: 4px;
+}
+.u-feature-grid-main .u-feature-card h3 { font-size: 17px; }
+.u-feature-grid-main .u-feature-card p { min-height: 44px; }
+
+.u-feature-points {
+  display: flex; flex-wrap: wrap; gap: 8px;
+  margin: 0 0 14px;
+}
+.u-feature-points span {
+  font-size: 11.5px; line-height: 1; padding: 5px 10px;
+  border-radius: 999px; color: #7a5a12;
+  background: #fbf3df; border: 1px solid #efe0bd;
+}
+
+/* 辅助入口：轻量一行，不与主功能争注意力 */
+.u-aux-links {
+  display: flex; flex-wrap: wrap; gap: 10px;
+  margin: -8px 0 22px;
+}
+.u-aux-link {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 8px 14px; cursor: pointer;
+  font-size: 12.5px; color: #5b4a1e;
+  background: #fff; border: 1px solid #e6d8b4;
+  transition: border-color .18s, color .18s, background .18s;
+}
+.u-aux-link:hover { border-color: #c9a45c; background: #fffdf6; color: #a67c00; }
+.u-aux-icon { font-size: 14px; color: #a67c00; display: inline-flex; }
+.u-aux-arrow { font-size: 10px; opacity: .55; }
+
+@media (max-width: 760px) {
+  .u-feature-grid,
+  .u-feature-grid-main { grid-template-columns: 1fr; }
+}
 
 .gov-shell .gov-table-wrap + .gov-section-title { margin-top: 22px; }
 

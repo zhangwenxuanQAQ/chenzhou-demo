@@ -2,10 +2,11 @@ import React, { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { Menu, Dropdown, Avatar, Space } from 'antd'
 import {
-  DashboardOutlined, FormOutlined, MessageOutlined,
-  TableOutlined,
-  RobotOutlined, SettingOutlined, UserOutlined,
-  LogoutOutlined, MenuOutlined, SafetyOutlined
+  AlertOutlined, AppstoreOutlined, BarChartOutlined, BookOutlined, CloudDownloadOutlined,
+  ControlOutlined, DashboardOutlined, EditOutlined, FileSearchOutlined, FileTextOutlined,
+  FormOutlined, FundOutlined, LogoutOutlined, MenuOutlined, MessageOutlined, PieChartOutlined,
+  RobotOutlined, SafetyCertificateOutlined, SafetyOutlined, SettingOutlined, SwapOutlined,
+  TableOutlined, UserOutlined,
 } from '@ant-design/icons'
 import { useAuth, useTabContext } from '../context'
 import { apiClient } from '../services/api'
@@ -24,11 +25,29 @@ const KEY_ICONS = {
   '/roles': <SafetyOutlined />,
   '/users/mine': <UserOutlined />,
   '/users/records': <TableOutlined />,
+  '/bigscreen': <FundOutlined />,
+  '/supervision': <SafetyCertificateOutlined />,
+  '/reports': <BarChartOutlined />,
+  '/kb': <BookOutlined />,
+  '/fusion': <SwapOutlined />,
+  '/ext/intake': <CloudDownloadOutlined />,
+  '/ext/anomaly': <AlertOutlined />,
+  '/ext/templates': <FileTextOutlined />,
+  '/ext/content': <EditOutlined />,
+  '/ext/analysis': <PieChartOutlined />,
+  '/system/logs': <FileSearchOutlined />,
+  '/system/config': <ControlOutlined />,
+  '/system/security': <SafetyCertificateOutlined />,
 }
 
 const GROUP_ICONS = {
+  '运营总览': <FundOutlined />,
   '场景体验': <DashboardOutlined />,
-  '系统配置': <MenuOutlined />,
+  '监管应用': <SafetyCertificateOutlined />,
+  '业务运营': <TableOutlined />,
+  '智能体与模型': <RobotOutlined />,
+  '扩展演示': <AppstoreOutlined />,
+  '系统管理': <ControlOutlined />,
   '用户画像': <UserOutlined />,
 }
 

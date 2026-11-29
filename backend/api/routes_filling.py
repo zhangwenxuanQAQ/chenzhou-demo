@@ -3,6 +3,7 @@ API routes - Smart Filling (智能填报：表单选择 / 进度 / 流式对话)
 """
 import json
 import os
+import re
 import uuid
 import logging
 from datetime import datetime
@@ -51,6 +52,52 @@ def _assert_record_owner(record: dict, user: dict):
 def _sse(payload: dict) -> str:
     """构造一条 SSE 数据帧。"""
     return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
+_JSON_ESC = {'n': '\n', 't': '\t', 'r': '\r', 'b': '\b', 'f': '\f', '"': '"', '\\': '\\', '/': '/'}
+_ANSWER_KEY = re.compile(r'"answer"\s*:\s*"')
+
+
+def _answer_prefix(raw: str) -> str:
+    """从模型 JSON 流里抽出 answer 字段目前已到位的文本（已反转义）。
+
+    填报助手要求模型返回 {"answer": ..., "field_fills": ...}，直接把原始 chunk
+    透给前端会让气泡里出现大段 JSON。这里只取 answer 的文本前缀，边生成边推。
+    模型若直接输出纯文本，则原样返回，保证两种输出都能正常显示。
+    """
+    if not raw:
+        return ''
+    head = raw.lstrip()
+    if not head.startswith('{'):
+        return raw if not head.startswith('"') else ''
+    m = _ANSWER_KEY.search(raw)
+    if not m:
+        return ''
+    buf = raw[m.end():]
+    out, i, n = [], 0, len(buf)
+    while i < n:
+        ch = buf[i]
+        if ch == '\\':
+            if i + 1 >= n:
+                break  # 转义序列还没收全，等下一帧
+            nxt = buf[i + 1]
+            if nxt == 'u':
+                if i + 6 > n:
+                    break
+                try:
+                    out.append(chr(int(buf[i + 2:i + 6], 16)))
+                except ValueError:
+                    pass
+                i += 6
+                continue
+            out.append(_JSON_ESC.get(nxt, nxt))
+            i += 2
+            continue
+        if ch == '"':
+            break  # answer 已结束
+        out.append(ch)
+        i += 1
+    return ''.join(out)
 
 
 def _resolve_filling_agent(body: dict, session: dict = None):
@@ -358,6 +405,7 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
                 logger.warning("记录用户消息失败: %s", e)
 
         raw_parts = []
+        pushed_len = 0  # 已经推给前端的 answer 字符数（用于增量下发）
         fallback_used = not hermes.model_reachable(agent_name)
         try:
             if not fallback_used:
@@ -389,13 +437,18 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
                             yield _sse({"type": "reasoning", "content": payload})
                         elif kind == 'text':
                             raw_parts.append(payload or '')
-                            yield _sse({"type": "delta", "content": payload or '', "record_id": record['id']})
+                            view = _answer_prefix(''.join(raw_parts))
+                            if len(view) > pushed_len:
+                                yield _sse({"type": "delta", "content": view[pushed_len:],
+                                            "record_id": record['id']})
+                                pushed_len = len(view)
                         elif kind in ('tool_start', 'tool_result', 'clarify'):
                             yield _sse({"type": kind, **payload})
                 except Exception as e:
                     logger.warning('Hermes 填报失败，切换本地规则引擎: %s', e)
                     fallback_used = True
                     raw_parts = []
+                    pushed_len = 0
             else:
                 raw_parts = []
 
@@ -405,11 +458,18 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
                             "result": "已基于当前表单快照（字段值 / 必填项 / 校验规则）生成确定性答复"})
                 answer_text = local_chat_fallback.filling_answer(snapshot, user_message)
                 raw_parts = [answer_text]
-                yield _sse({"type": "delta", "content": answer_text, "record_id": record['id']})
+                if len(answer_text) > pushed_len:
+                    yield _sse({"type": "delta", "content": answer_text[pushed_len:],
+                                "record_id": record['id']})
+                    pushed_len = len(answer_text)
 
             raw = ''.join(raw_parts).strip()
             parsed_sync = context_sync_service.parse_sync_directives(raw)
             parsed = filing_service.parse_filling_response(parsed_sync['answer'])
+            # 兜底：模型没给出可读答复时，至少在气泡里留下明确结论，避免前端空白
+            if not (parsed.get('answer') or '').strip():
+                parsed['answer'] = (_answer_prefix(raw).strip() or raw.strip()
+                                    or '已根据当前表单快照给出处理建议，可继续追问具体字段。')
             combines = list(parsed.get('field_fills') or [])
             combines.extend(parsed_sync.get('field_fills') or [])
             parsed_sync['field_fills'] = combines

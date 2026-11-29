@@ -67,6 +67,52 @@
   line-height: 1.7;
 }
 
+/* 场景一链路：核验 → 归集 → 匹配 → 生成 */
+.demo-verify {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.demo-verify-cell {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  background: #fff;
+  border: 1px solid #eae3d2;
+  border-top: 2px solid var(--gov-gold, #c9a45c);
+  padding: 10px 12px;
+}
+.demo-verify-step {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fdf8e9;
+  border: 1px solid #e6d2a2;
+  color: #a67c00;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.demo-verify-cell b {
+  display: block;
+  font-size: 12.5px;
+  color: #3b2f13;
+  margin-bottom: 3px;
+}
+.demo-verify-cell p {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: #8a7a55;
+}
+@media (max-width: 1280px) {
+  .demo-verify { grid-template-columns: repeat(2, 1fr); }
+}
+
 /* 步骤条：金色节点 */
 .demo-stepbar {
   display: flex;
@@ -233,6 +279,108 @@
 .demo-page .ant-card:hover { box-shadow: 0 3px 10px rgba(122, 90, 18, .1); }
 .demo-page .ant-card-body { color: #444; }
 .demo-page .ant-btn-link { color: var(--gov-link); }
+
+/* 智能问答：多模态附件与知识库维护 */
+.qa-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.qa-file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 210px;
+  padding: 3px 8px;
+  font-size: 11.5px;
+  color: #7a5a12;
+  background: #fdf8e9;
+  border: 1px solid #e6d2a2;
+  border-radius: 3px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.qa-file-chip i {
+  cursor: pointer;
+  font-style: normal;
+  color: #b08a3c;
+  margin-left: 2px;
+}
+
+.qa-kb-docs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.qa-kb-doc {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: #fff;
+  border: 1px solid #eee6d5;
+  padding: 6px 9px;
+}
+.qa-kb-doc-body {
+  flex: 1;
+  min-width: 0;
+}
+.qa-kb-doc-body b {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #3b2f13;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.qa-kb-doc-body i {
+  font-style: normal;
+  font-size: 10.5px;
+  color: #9a8a66;
+}
+.qa-kb-status {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  padding: 2px 6px;
+  border-radius: 2px;
+  color: #a2803a;
+  background: #fdf3dc;
+  border: 1px solid #efdcb2;
+}
+.qa-kb-status.ok {
+  color: #2f7a4c;
+  background: #eef8f1;
+  border-color: #cbe7d6;
+}
+
+/* 演示中心：四场景对照说明与场景要点 */
+.demo-notice {
+  font-size: 12px;
+  line-height: 1.8;
+  color: #7a5a12;
+  background: #fdf8e9;
+  border: 1px solid #e6d2a2;
+  border-left: 3px solid var(--gov-gold);
+  padding: 9px 13px;
+  margin-bottom: 12px;
+}
+.demo-points {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+.demo-points span {
+  font-size: 11px;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 3px;
+  color: #7a5a12;
+  background: #fdf8e9;
+  border: 1px solid #efe0bd;
+}
 .demo-page .ant-input:focus,
 .demo-page .ant-input-affix-wrapper-focused {
   border-color: #c9a45c !important;

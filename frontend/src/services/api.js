@@ -387,6 +387,26 @@ export const apiClient = {
   updateSupervisionTask: (id, data) => api.put(`/supervision/tasks/${id}`, data),
   saveSupervisionFinding: (id, data) => api.post(`/supervision/tasks/${id}/finding`, data),
   supervisionStats: () => api.get('/supervision/stats'),
+  supervisionModel: () => api.get('/supervision/model'),
+  supervisionSubject: (id) => api.get(`/supervision/subjects/${id}`),
+  supervisionStatistics: () => api.get('/supervision/statistics'),
+  batchSupervisionTasks: (data) => api.post('/supervision/tasks/batch', data),
+
+  // 集团化申报
+  groupOverview: () => api.get('/group/overview'),
+  groupBatchSubmit: (ids) => api.post('/group/batch-submit', { ids }),
+  groupBatchWithdraw: (ids) => api.post('/group/batch-withdraw', { ids }),
+  groupBatchUpdate: (data) => api.post('/group/batch-update', data),
+
+  // 决策大屏
+  dashboardOverview: (params = {}) => api.get('/dashboard/overview', { params }),
+  dashboardBrief: () => api.get('/dashboard/brief'),
+
+  // 系统管理：日志 / 参数 / 数据安全
+  systemLogs: (params = {}) => api.get('/system/logs', { params }),
+  systemParams: () => api.get('/system/params'),
+  updateSystemParam: (key, value) => api.put(`/system/params/${key}`, { value }),
+  dataSecurity: () => api.get('/system/data-security'),
 
   // 报告中心
   listReportTemplates: () => api.get('/reports/templates'),

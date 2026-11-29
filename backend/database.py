@@ -232,6 +232,17 @@ def _migrate(conn: sqlite3.Connection):
     if cscols and 'metadata_json' not in cscols:
         conn.execute("ALTER TABLE chat_sessions ADD COLUMN metadata_json TEXT DEFAULT '{}'")
 
+    # audit_logs 旧库补列：日志类型 / 模块 / 来源 IP / 结果（后台「日志管理」按此筛选）
+    acols = {r[1] for r in conn.execute("PRAGMA table_info(audit_logs)").fetchall()}
+    for col, ddl in (
+        ('log_type', "TEXT DEFAULT '操作日志'"),
+        ('module', "TEXT DEFAULT ''"),
+        ('client_ip', "TEXT DEFAULT ''"),
+        ('result', "TEXT DEFAULT '成功'"),
+    ):
+        if acols and col not in acols:
+            conn.execute(f"ALTER TABLE audit_logs ADD COLUMN {col} {ddl}")
+
     # users 表补列：user_type / 个人扩展 / 企业扩展
     ucols = {r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
     if ucols:
@@ -306,6 +317,47 @@ def _ensure_extra_tables(conn: sqlite3.Connection):
             updated_at    TEXT DEFAULT (datetime('now','localtime'))
         )
     """)
+    # 集团化申报：集团成员与分支机构年报进度
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS group_members (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            group_name    TEXT DEFAULT '',
+            name          TEXT NOT NULL,
+            credit_code   TEXT DEFAULT '',
+            level         TEXT DEFAULT '子公司',
+            region        TEXT DEFAULT '',
+            industry      TEXT DEFAULT '',
+            status        TEXT DEFAULT '未报',
+            progress      INTEGER DEFAULT 0,
+            assets        REAL DEFAULT 0,
+            revenue       REAL DEFAULT 0,
+            tax           REAL DEFAULT 0,
+            employees     INTEGER DEFAULT 0,
+            issues        TEXT DEFAULT '',
+            account_status TEXT DEFAULT '启用',
+            contact       TEXT DEFAULT '',
+            phone         TEXT DEFAULT '',
+            declared_at   TEXT DEFAULT '',
+            updated_at    TEXT DEFAULT (datetime('now','localtime'))
+        )
+    """)
+    # 分级分类监管扩展列：信用得分、规则命中数、历史核查、企业画像与监管建议
+    scols = {r[1] for r in conn.execute("PRAGMA table_info(supervision_subjects)").fetchall()}
+    for col, ddl in (
+        ('credit_score', "INTEGER DEFAULT 0"),
+        ('rule_hits', "INTEGER DEFAULT 0"),
+        ('last_check_at', "TEXT DEFAULT ''"),
+        ('check_count', "INTEGER DEFAULT 0"),
+        ('owner_name', "TEXT DEFAULT ''"),
+        ('address', "TEXT DEFAULT ''"),
+        ('phone', "TEXT DEFAULT ''"),
+        ('annual_status', "TEXT DEFAULT '未申报'"),
+        ('employee_cnt', "INTEGER DEFAULT 0"),
+        ('reg_capital', "REAL DEFAULT 0"),
+        ('risk_types', "TEXT DEFAULT '[]'"),
+    ):
+        if col not in scols:
+            conn.execute(f"ALTER TABLE supervision_subjects ADD COLUMN {col} {ddl}")
     # 自愈：早期版本的 supervision_tasks 结构不含 subject_id/task_type，无法与主体关联，
     # 直接重建（演示数据可由 feature_seed 重新生成），避免旧库整段种子回滚。
     legacy_task_cols = [r[1] for r in conn.execute("PRAGMA table_info(supervision_tasks)")]
@@ -749,7 +801,22 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     action          TEXT NOT NULL,
     resource        TEXT DEFAULT '',
     detail          TEXT DEFAULT '',
+    log_type        TEXT DEFAULT '操作日志',
+    module          TEXT DEFAULT '',
+    client_ip       TEXT DEFAULT '',
+    result          TEXT DEFAULT '成功',
     created_at      TEXT DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS system_params (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    scope           TEXT DEFAULT '通用',
+    key             TEXT NOT NULL UNIQUE,
+    value           TEXT DEFAULT '',
+    value_type      TEXT DEFAULT 'string',
+    description     TEXT DEFAULT '',
+    updated_by      TEXT DEFAULT '',
+    updated_at      TEXT DEFAULT (datetime('now','localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS agent_config_history (

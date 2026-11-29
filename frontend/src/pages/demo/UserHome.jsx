@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Tag, Button } from 'antd'
 import {
   FormOutlined, QuestionCircleOutlined, BookOutlined, ArrowRightOutlined,
-  SwapOutlined, SafetyCertificateOutlined, BarChartOutlined, AppstoreOutlined,
+  SwapOutlined, AppstoreOutlined,
 } from '@ant-design/icons'
 import { useAuth } from '../../context'
 import GovShell, { GovSectionTitle } from './GovShell'
@@ -13,62 +13,35 @@ import NoticeModal from './NoticeModal'
 import QaFloatBall from './QaFloatBall'
 import './UserHome.css'
 
-const FEATURES = [
+/**
+ * 企业端只面向经营主体：智能填报 + 智能问答为主。
+ * 分级分类监管、报告自动生成属监管端系统（/gov），不在此菜单出现。
+ */
+const PRIMARY_FEATURES = [
   {
     key: 'filling',
-    title: '年度报告填写',
-    desc: '创建并管理年度报告，按企业类型自动加载需填报的信息项。',
+    title: '智能填报',
+    desc: '核验主体身份后自动归集部门数据，与年报字段智能匹配，已有数据自动带出，一键生成填报结果。',
     icon: <FormOutlined />,
     to: '/u/reports',
-    tag: '在线填报',
+    tag: '场景一',
+    points: ['身份核验', '数据自动归集', '字段智能匹配'],
   },
   {
     key: 'qa',
     title: '智能问答',
-    desc: '自然语言咨询年报政策、字段口径与填报要求，随问随答。',
+    desc: '基于年报知识库，支持文字、图片、文件提问，结合主体画像给出个性化答复并附政策依据。',
     icon: <QuestionCircleOutlined />,
     to: '/u/qa',
-    tag: 'AI 助手',
+    tag: '场景二',
+    points: ['知识库问答', '多模态提问', '个性化答复'],
   },
-  {
-    key: 'notice',
-    title: '填报须知',
-    desc: '查看年报填报时限、责任声明、智能导办与需提交的附加信息。',
-    icon: <BookOutlined />,
-    tag: '办事指南',
-  },
-  {
-    key: 'fusion',
-    title: '边问边填',
-    desc: '向导、问答与税务社保取数同屏联动，答复可直接落入表单字段。',
-    icon: <SwapOutlined />,
-    to: '/u/fusion',
-    tag: '融合场景',
-  },
-  {
-    key: 'supervision',
-    title: '分级分类监管',
-    desc: '按信用等级、异常率与行业风险查询监管对象，生成核查任务。',
-    icon: <SafetyCertificateOutlined />,
-    to: '/u/supervision',
-    tag: '监管场景',
-  },
-  {
-    key: 'reports',
-    title: '报告自动生成',
-    desc: '选择模板与层级生成分析报告，支持段落重生成与导出。',
-    icon: <BarChartOutlined />,
-    to: '/u/report-center',
-    tag: '报告场景',
-  },
-  {
-    key: 'extensions',
-    title: '扩展演示',
-    desc: '数据归集、异常归因、模板治理、内容生成、监管分析与大屏适配。',
-    icon: <AppstoreOutlined />,
-    to: '/u/ext/intake',
-    tag: '六个扩展页',
-  },
+]
+
+const AUX_FEATURES = [
+  { key: 'notice', title: '填报须知', icon: <BookOutlined /> },
+  { key: 'fusion', title: '边问边填', icon: <SwapOutlined />, to: '/u/fusion' },
+  { key: 'extensions', title: '扩展演示', icon: <AppstoreOutlined />, to: '/u/ext/intake' },
 ]
 
 export default function UserHome() {
@@ -127,10 +100,10 @@ export default function UserHome() {
           </div>
         </div>
 
-        {/* 顶部功能：年度报告填写 / 智能问答 / 填报须知 */}
-        <GovSectionTitle>办事功能</GovSectionTitle>
-        <div className="u-feature-grid">
-          {FEATURES.map(f => (
+        {/* 主功能：智能填报 / 智能问答 */}
+        <GovSectionTitle extra="面向经营主体，两项主功能">核心服务</GovSectionTitle>
+        <div className="u-feature-grid u-feature-grid-main">
+          {PRIMARY_FEATURES.map(f => (
             <div key={f.key} className="u-feature-card" onClick={() => handleFeature(f)}>
               <div className="u-feature-card-top">
                 <span className="u-feature-icon">{f.icon}</span>
@@ -138,8 +111,22 @@ export default function UserHome() {
               </div>
               <h3>{f.title}</h3>
               <p>{f.desc}</p>
+              <div className="u-feature-points">
+                {f.points.map(p => <span key={p}>{p}</span>)}
+              </div>
               <span className="u-feature-go">立即进入 <ArrowRightOutlined /></span>
             </div>
+          ))}
+        </div>
+
+        {/* 辅助入口：填报须知 / 边问边填 / 扩展演示 */}
+        <div className="u-aux-links">
+          {AUX_FEATURES.map(f => (
+            <button key={f.key} type="button" className="u-aux-link" onClick={() => handleFeature(f)}>
+              <span className="u-aux-icon">{f.icon}</span>
+              <span>{f.title}</span>
+              <ArrowRightOutlined className="u-aux-arrow" />
+            </button>
           ))}
         </div>
 

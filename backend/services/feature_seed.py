@@ -3,7 +3,7 @@
 全部使用明确虚构主体，标识为「演示数据」，幂等写入。
 """
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from database import get_connection, write_lock
 
@@ -32,6 +32,22 @@ SUPERVISION_RULES = [
     ('社保人数差异', '数据异常', {'field': 'social_diff', 'op': '>', 'value': 30}, 12, 'v1.1'),
     ('短时集中填报', '行为异常', {'field': 'fill_minutes', 'op': '<', 'value': 8}, 10, 'v1.0'),
     ('同IP多户填报', '行为异常', {'field': 'same_ip_count', 'op': '>=', 'value': 3}, 16, 'v1.2'),
+]
+
+GROUP_NAME = '郴州鑫盛电子集团有限公司'
+
+# (名称, 信用代码, 层级, 区域, 行业, 状态, 进度, 资产, 营收, 纳税, 人数, 异常, 联络人, 电话, 申报日期)
+GROUP_MEMBERS = [
+    ('郴州鑫盛电子集团有限公司', '91431000MA4L1ABC2K', '总部', '北湖区', '电子制造', '已审核', 100, 38600, 52800, 1860, 620, '', '陈志远', '13800001234', '2026-05-06'),
+    ('郴州鑫盛电子科技有限公司', '91431000MA4L2B7D3H', '子公司', '北湖区', '电子制造', '已提交', 96, 12800, 17600, 620, 210, '', '林书仪', '13900005678', '2026-05-08'),
+    ('郴州鑫盛精密制造有限公司', '91431000MA4L3C8E4J', '子公司', '苏仙区', '精密制造', '暂存', 68, 9600, 12400, 420, 168, '', '周敏', '13700002345', ''),
+    ('郴州鑫盛供应链有限公司', '91431000MA4L4D9F5K', '子公司', '北湖区', '供应链服务', '未报', 0, 4200, 8600, 180, 46, '', '吴昊', '13600003456', ''),
+    ('长沙鑫盛电子分公司', '91430100MA4L5E1G6L', '分公司', '长沙市', '电子制造', '已提交', 92, 6800, 11200, 310, 96, '', '刘洋', '13500004567', '2026-05-09'),
+    ('广州鑫盛贸易分公司', '91440100MA4L6F2H7M', '分公司', '广州市', '批发零售', '异常', 84, 5300, 15800, 210, 58, '营收与税务申报差异 8.6%，跨部门比对不一致', '黄婷', '13400005678', '2026-05-07'),
+    ('郴州鑫盛新能源有限公司', '91431000MA4L7G3J8N', '子公司', '资兴市', '新能源', '逾期', 41, 15200, 9800, 260, 132, '逾期未申报，已触发风险预警', '邓超', '13300006789', ''),
+    ('桂阳鑫盛电子有限公司', '91431021MA4L8H4K9P', '子公司', '桂阳县', '电子制造', '已审核', 100, 7600, 10200, 350, 118, '', '罗静', '13200007890', '2026-05-05'),
+    ('宜章鑫盛材料有限公司', '91431022MA4L9J5L1Q', '子公司', '宜章县', '新材料', '未报', 0, 3100, 4200, 96, 38, '', '彭伟', '13100008901', ''),
+    ('永兴鑫盛电工有限公司', '91431023MA4L0K6M2R', '分公司', '永兴县', '电工器材', '暂存', 55, 2800, 5600, 120, 42, '联系电话失效，需更新联络员信息', '曹颖', '13000009012', ''),
 ]
 
 REPORT_TEMPLATES = [
@@ -462,6 +478,108 @@ def _seed_generated_reports(conn):
         )
 
 
+# 监管对象画像：信用得分 / 规则命中数 / 联络人 / 地址 / 电话 / 年报状态 / 员工数 / 注册资本 / 风险类型
+SUBJECT_PROFILES = {
+    '郴州示例餐饮店': (52, 5, '刘某某', '北湖区人民路 88 号', '138****2011', '已申报', 18, 120.0, ['申报异常', '数据异常']),
+    '郴州示例科技有限公司': (74, 3, '陈某某', '苏仙区青年大道 12 号', '139****3368', '已申报', 46, 500.0, ['登记异常']),
+    '郴州示例商贸有限公司': (91, 0, '周某某', '北湖区国庆南路 6 号', '137****8820', '已申报', 23, 300.0, []),
+    '郴州示例制造有限公司': (55, 4, '黄某某', '资兴市东江工业园 3 号', '135****7192', '已申报', 168, 2000.0, ['数据异常', '登记异常']),
+    '郴州示例农产品合作社': (68, 2, '李某某', '桂阳县正和镇 15 号', '136****4471', '已申报', 32, 180.0, ['登记异常']),
+    '郴州示例物流有限公司': (88, 0, '罗某某', '郴江街道物流园 B2', '138****6603', '已申报', 55, 800.0, []),
+    '郴州示例教育培训机构': (41, 6, '张某某', '宜章县玉溪路 21 号', '133****9157', '未申报', 12, 100.0, ['申报异常', '登记异常', '行为异常']),
+    '郴州示例医疗器械店': (70, 2, '王某某', '汝城县卢阳大道 9 号', '139****2284', '已申报', 8, 150.0, ['许可临期']),
+    '郴州示例建筑公司': (58, 3, '欧阳某某', '永兴县便江大道 77 号', '137****5509', '已申报', 96, 1200.0, ['数据异常']),
+    '郴州示例文化传媒公司': (86, 0, '曹某某', '临武县武水大道 5 号', '135****1176', '已申报', 15, 200.0, []),
+    '郴州示例大酒店': (67, 2, '邓某某', '嘉禾县晋屏大道 18 号', '136****9042', '已申报', 64, 900.0, ['数据异常']),
+    '郴州示例进出口公司': (60, 3, '谭某某', '郴州高新区创新创业园 4 栋', '138****7735', '未申报', 38, 600.0, ['申报异常', '数据异常']),
+}
+
+# 系统参数：作用域 / 键 / 值 / 类型 / 说明
+SYSTEM_PARAMS = [
+    ('申报', 'annual.deadline', '2026-06-30', 'date', '年度报告申报截止日期'),
+    ('申报', 'annual.remind_days', '30', 'int', '截止前提醒天数（短信/站内信）'),
+    ('申报', 'annual.reuse_history', 'true', 'bool', '是否允许复用上一年度历史数据'),
+    ('核验', 'verify.address_strict', 'true', 'bool', '经营地址是否强制与登记地址一致'),
+    ('核验', 'verify.revenue_diff_threshold', '5', 'int', '营收差异告警阈值（%）'),
+    ('监管', 'supervision.credit_weight', '40', 'int', '信用维度权重（%）'),
+    ('监管', 'supervision.data_weight', '35', 'int', '数据异常维度权重（%）'),
+    ('监管', 'supervision.industry_weight', '25', 'int', '行业风险维度权重（%）'),
+    ('监管', 'supervision.task_due_days', '7', 'int', '核查任务默认办理时限（天）'),
+    ('智能体', 'agent.fallback_rules', 'true', 'bool', '大模型不可用时启用年报规则引擎兜底'),
+    ('智能体', 'agent.max_tools_per_turn', '6', 'int', '单轮最多调用工具数'),
+    ('接口', 'api.rate_limit_qps', '20', 'int', '对外接口单租户限流（QPS）'),
+    ('接口', 'api.sync_window', '02:00-05:00', 'string', '跨部门数据同步窗口'),
+    ('安全', 'security.mask_phone', 'true', 'bool', '页面与导出是否默认脱敏手机号'),
+    ('安全', 'security.log_retention_days', '180', 'int', '审计日志保留天数'),
+]
+
+# 日志模板：类型 / 模块 / 动作 / 资源 / 明细 / 结果 / IP
+LOG_SAMPLES = [
+    ('登录日志', '登录认证', '登录成功', '账号 admin', '账号密码登录，验证码校验通过', '成功', '10.210.6.31'),
+    ('登录日志', '登录认证', '登录失败', '账号 test01', '密码错误（连续第 2 次）', '失败', '10.210.6.88'),
+    ('操作日志', '年报填报', '保存年报', '郴州鑫盛电子有限公司 2025 年度', '保存 85 个信息项，必填校验通过', '成功', '10.210.6.31'),
+    ('操作日志', '年报填报', '提交年报', '郴州鑫盛电子有限公司 2025 年度', '提交并生成一致性校验摘要', '成功', '10.210.6.31'),
+    ('操作日志', '智能问答', '知识库检索', '年报填报口径知识库', '命中 3 个分片，引用《企业信息公示暂行条例》第九条', '成功', '10.210.6.31'),
+    ('操作日志', '知识库', '重建索引', '政策法规库', '重建 412 个分片，耗时 6.8s', '成功', '10.210.6.31'),
+    ('操作日志', '智能体', '更新配置', 'agent: annual-assistant', '调整工具白名单，新增 gov_flow_start', '成功', '10.210.6.31'),
+    ('操作日志', '模型库', '切换默认模型', 'qwen2.5-72b-instruct', '默认模型由 qwen2.5-32b 切换为 72b', '成功', '10.210.6.31'),
+    ('审计日志', '监管核查', '生成核查任务', '郴州示例餐饮店 等 3 户', '命中分级规则 4 条，批量派发至北湖区', '成功', '10.210.6.44'),
+    ('审计日志', '监管核查', '录入核查结论', '任务 #12', '结论：异常属实，生成整改任务（15 日）', '成功', '10.210.6.44'),
+    ('审计日志', '报告生成', '生成报告', '辖区年报监管报告（北湖区）', '按 2026 年度、县区级参数生成，含 6 章 12 图', '成功', '10.210.6.44'),
+    ('审计日志', '系统配置', '修改参数', 'supervision.credit_weight', '权重由 35% 调整为 40%（v2026.11）', '成功', '10.210.6.31'),
+    ('审计日志', '数据共享', '导出数据', '监管对象清单', '导出 126 条，手机号按规则脱敏', '成功', '10.210.6.44'),
+    ('审计日志', '数据共享', '接口越权访问', '接口 /api/integration/calls', '角色缺少 integration:read 权限，已拦截', '失败', '10.210.6.88'),
+]
+
+
+def _seed_governance(conn):
+    """主体画像 / 审计日志 / 系统参数（幂等）。"""
+    for name, (score, hits, owner, addr, phone, annual, emp, capital, types) in SUBJECT_PROFILES.items():
+        conn.execute(
+            "UPDATE supervision_subjects SET credit_score=?, rule_hits=?, owner_name=?, address=?, phone=?, "
+            "annual_status=?, employee_cnt=?, reg_capital=?, risk_types=? WHERE name=?",
+            (score, hits, owner, addr, phone, annual, emp, capital,
+             json.dumps(types, ensure_ascii=False), name),
+        )
+    # 历史核查时间与次数按风险等级确定性生成
+    for row in conn.execute("SELECT id, risk_level FROM supervision_subjects").fetchall():
+        count = {'high': 5, 'medium': 3, 'low': 1}.get(row['risk_level'], 2)
+        last = {'high': '2026-10-28', 'medium': '2026-08-16', 'low': '2026-05-22'}.get(row['risk_level'], '')
+        conn.execute("UPDATE supervision_subjects SET check_count=?, last_check_at=? WHERE id=?",
+                     (count, last, row['id']))
+
+    if conn.execute("SELECT COUNT(*) AS c FROM audit_logs").fetchone()['c'] == 0:
+        base = datetime.now()
+        rows = []
+        for i in range(42):
+            sample = LOG_SAMPLES[i % len(LOG_SAMPLES)]
+            ts = base - timedelta(hours=i * 5 + (i % 4), minutes=(i * 13) % 60)
+            rows.append((sample[0], sample[1], sample[2], sample[3], sample[4],
+                         sample[5], sample[6], ts.strftime('%Y-%m-%d %H:%M:%S')))
+        conn.executemany(
+            "INSERT INTO audit_logs (log_type, module, action, resource, detail, result, client_ip, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows,
+        )
+
+    conn.executemany(
+        "INSERT OR IGNORE INTO system_params (scope, key, value, value_type, description, updated_by, updated_at) "
+        "VALUES (?, ?, ?, ?, ?, 'admin', ?)",
+        [(scope, key, value, vtype, desc, NOW) for scope, key, value, vtype, desc in SYSTEM_PARAMS],
+    )
+
+
+def _seed_group(conn):
+    """集团化申报：集团成员台账（幂等）。"""
+    _insert_if_empty(
+        conn, 'group_members',
+        "INSERT INTO group_members (group_name, name, credit_code, level, region, industry, status, progress, "
+        "assets, revenue, tax, employees, issues, contact, phone, declared_at, updated_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [(GROUP_NAME, n, code, lvl, reg, ind, st, prog, assets, rev, tax, emp, issues, contact, phone, declared, NOW)
+         for n, code, lvl, reg, ind, st, prog, assets, rev, tax, emp, issues, contact, phone, declared in GROUP_MEMBERS],
+    )
+
+
 def seed_feature_data():
     """幂等写入演示功能数据。"""
     conn = get_connection()
@@ -526,3 +644,5 @@ def seed_feature_data():
             _seed_annual_history(conn)
             _seed_findings(conn)
             _seed_generated_reports(conn)
+            _seed_governance(conn)
+            _seed_group(conn)

@@ -159,7 +159,39 @@ export default function FillingDemo() {
             <div style={{ flex: 1 }}>
               <div className="demo-banner-title">智能填报 —— 长表单变形填 158 项</div>
               <div className="demo-banner-desc">
-                营业执照 OCR 识别 → 在线工商数据联动 → 财务数据自动带入 → 信用状态核查 → 归档一致性校验 → 年报自动摘要
+                特定条件身份核验 → 部门数据自动归集 → 与系统字段智能匹配 → 已有数据自动带出 → 生成填报结果 → 一致性校验与摘要归档
+              </div>
+            </div>
+          </div>
+
+          {/* 场景一必备链路：身份核验 → 数据归集 → 字段匹配 → 生成结果 */}
+          <div className="demo-verify">
+            <div className="demo-verify-cell">
+              <span className="demo-verify-step">1</span>
+              <div>
+                <b>身份核验</b>
+                <p>统一社会信用代码 + 联络员手机号 + 电子营业执照扫码，核验通过可填报</p>
+              </div>
+            </div>
+            <div className="demo-verify-cell">
+              <span className="demo-verify-step">2</span>
+              <div>
+                <b>数据自动归集</b>
+                <p>已归集 5 个部门 / 12 类数据：工商、税务、社保、许可、信用</p>
+              </div>
+            </div>
+            <div className="demo-verify-cell">
+              <span className="demo-verify-step">3</span>
+              <div>
+                <b>字段智能匹配</b>
+                <p>归集数据与年报信息项自动映射，匹配 154 / 158 项，差异项高亮待补</p>
+              </div>
+            </div>
+            <div className="demo-verify-cell">
+              <span className="demo-verify-step">4</span>
+              <div>
+                <b>生成填报结果</b>
+                <p>已有数据字段直接生成填报结果，确认后一键提交公示</p>
               </div>
             </div>
           </div>

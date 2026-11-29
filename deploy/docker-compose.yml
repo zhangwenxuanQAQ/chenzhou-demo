@@ -17,6 +17,8 @@ services:
       - HERMES_MODEL=${HERMES_MODEL:-deepseek-chat}
       - HERMES_BASE_URL=${HERMES_BASE_URL:-https://api.deepseek.com/v1}
       - HERMES_API_KEY=${HERMES_API_KEY:-}
+      # Hermes Agent 要求模型上下文 ≥ 64K，deepseek-chat 官方为 64K
+      - HERMES_CONTEXT_LENGTH=${HERMES_CONTEXT_LENGTH:-65536}
     restart: unless-stopped
     healthcheck:
       # python:3.11-slim 未内置 curl，使用 python 标准库探测

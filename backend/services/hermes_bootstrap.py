@@ -108,7 +108,15 @@ def _ensure_config(agent_dir: Path, runtime: dict, env_runtime: dict = None):
                              ('HERMES_BASE_URL', 'base_url')):
         if env_runtime and env_key in env_runtime:
             model_cfg[cfg_key] = env_runtime[env_key]
-    model_cfg.setdefault('context_length', 32768)
+    # Hermes Agent 要求模型上下文 ≥ 64K；默认值按 DeepSeek 官方 64K 设定，
+    # 仍可用 HERMES_CONTEXT_LENGTH 覆盖（如换用长上下文模型）。
+    try:
+        ctx_len = int(os.environ.get('HERMES_CONTEXT_LENGTH') or 0)
+    except ValueError:
+        ctx_len = 0
+    if ctx_len < 64000:
+        ctx_len = 65536
+    model_cfg['context_length'] = ctx_len
     merged['model'] = model_cfg
 
     path.write_text(

@@ -24,3 +24,8 @@ deploy/.env
 .tmp_*
 backend/logs/
 .playwright-cli/
+
+# 录屏流水线中间素材与成片（体积大，不入库）
+docs/video/_work/
+docs/*.mp4
+docs/*.zip

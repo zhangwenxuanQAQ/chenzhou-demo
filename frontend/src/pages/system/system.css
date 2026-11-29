@@ -1,0 +1,92 @@
+/* ── 系统管理：日志 / 参数配置 / 数据与安全 ─────────────────────── */
+
+.sys-page .sys-kpis { margin-bottom: 12px; }
+.sys-page .sys-kpis .ant-card {
+  background: linear-gradient(160deg, #f7faff 0%, #ffffff 70%);
+  border-color: #e6eefb;
+}
+.sys-page .sys-kpis .ant-statistic-title { font-size: 12px; }
+
+.sys-card { border-radius: 8px; }
+.sys-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.sys-toolbar-note { font-size: 12px; color: #9a9a9a; }
+
+.sys-side {
+  background: #fafbfd;
+  border: 1px solid #eef1f6;
+  border-radius: 8px;
+  padding: 12px;
+}
+.sys-side h4 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: #8a8a8a;
+  font-weight: 600;
+}
+.sys-side h4:not(:first-child) { margin-top: 14px; }
+.sys-modlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sys-modlist li {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #555;
+  padding: 4px 6px;
+  background: #fff;
+  border-radius: 4px;
+}
+.sys-modlist li b { color: #2f7cf6; }
+
+.sys-scope-tab { display: inline-flex; align-items: center; gap: 6px; }
+.sys-scope-tab em {
+  font-style: normal;
+  font-size: 11px;
+  color: #999;
+  background: #f2f4f8;
+  border-radius: 8px;
+  padding: 0 6px;
+}
+.sys-scope-desc { margin: 0 0 10px; font-size: 12px; color: #8a8a8a; }
+
+.sys-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: #1d39c4;
+  background: #f3f6ff;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.sys-modal-desc { margin: 0 0 12px; font-size: 13px; color: #555; }
+.sys-modal-tip { margin: 12px 0 0; font-size: 12px; color: #999; }
+
+.sys-release { display: flex; flex-direction: column; gap: 8px; }
+.sys-release-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #eef1f6;
+  border-radius: 8px;
+  background: #fcfdff;
+}
+.sys-release-item > div { display: flex; flex-direction: column; gap: 2px; }
+.sys-release-item strong { font-size: 13px; color: #333; }
+.sys-release-item em { font-style: normal; font-size: 12px; color: #8a8a8a; }
+
+.sys-policy { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.sys-policy li { display: flex; gap: 10px; }
+.sys-policy li > .anticon { color: #13b5a6; margin-top: 3px; }
+.sys-policy strong { font-size: 13px; color: #333; display: flex; align-items: center; }
+.sys-policy p { margin: 3px 0 0; font-size: 12px; color: #777; line-height: 1.55; }
+
+.sys-audit { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.sys-audit strong { font-size: 13px; color: #333; }
+.sys-audit span { color: #999; }
+.sys-audit em { font-style: normal; color: #666; }

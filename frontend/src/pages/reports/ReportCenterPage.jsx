@@ -154,7 +154,11 @@ function StatisticLike({ title, value }) {
   return <div className="report-mini-stat"><div>{title}</div><strong>{value}</strong></div>
 }
 
-export default function ReportCenterPage({ standalone = false }) {
+export default function ReportCenterPage({ standalone = false, rail = 'enterprise' }) {
   if (!standalone) return <ReportContent />
-  return <GovShell subtitle="场景四 · 报告自动生成"><ReportContent /></GovShell>
+  return (
+    <GovShell rail={rail} subtitle="场景四 · 报告自动生成 · 监管端">
+      <ReportContent />
+    </GovShell>
+  )
 }

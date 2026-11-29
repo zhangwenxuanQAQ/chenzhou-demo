@@ -37,7 +37,10 @@ from api import (
     routes_extensions,
     routes_knowledge,
     routes_roles,
-    routes_annual_reports
+    routes_annual_reports,
+    routes_dashboard,
+    routes_system,
+    routes_group
 )
 
 # Setup logging
@@ -299,6 +302,9 @@ app.include_router(routes_extensions.router)
 app.include_router(routes_knowledge.router)
 app.include_router(routes_roles.router)
 app.include_router(routes_annual_reports.router)
+app.include_router(routes_dashboard.router)
+app.include_router(routes_system.router)
+app.include_router(routes_group.router)
 
 # 挂载前端静态资源
 # 优先 ./frontend-dist (Docker 构建产物), 回退 ../frontend/dist (本地开发)

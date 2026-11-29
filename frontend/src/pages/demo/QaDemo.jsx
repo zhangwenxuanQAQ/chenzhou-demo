@@ -1,10 +1,12 @@
 import React, { useState, useMemo } from 'react'
 import {
-  Card, Typography, Button, Space, Input,
+  Card, Typography, Button, Space, Input, Upload, message,
 } from 'antd'
 import {
   QuestionCircleOutlined, RobotOutlined, SendOutlined,
   TeamOutlined, CheckCircleFilled, LeftOutlined,
+  PictureOutlined, FileTextOutlined, DatabaseOutlined,
+  CloudUploadOutlined, SyncOutlined, PaperClipOutlined,
 } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import GovShell from './GovShell'
@@ -90,11 +92,22 @@ const KNOWLEDGE_CARDS = [
   { title: '社保参保人数', body: '≥ 从业人数 × 95%',              tag: '联动' },
 ]
 
+/** 知识库建设与维护：文档入库 → 解析分片 → 建索引 → 可被召回 */
+const KB_DOCS = [
+  { name: '企业信息公示暂行条例.pdf', type: 'PDF', chunks: 214, status: '已索引' },
+  { name: '湖南省年报填报指引（2026）.docx', type: 'DOCX', chunks: 128, status: '已索引' },
+  { name: '年报常见问题问答集.xlsx', type: 'XLSX', chunks: 96, status: '已索引' },
+  { name: '许可事项字段口径说明.md', type: 'MD', chunks: 41, status: '待重建' },
+]
+
+const KB_STATS = { bases: 3, docs: 126, chunks: 1842 }
+
 export default function QaDemo() {
   const nav = useNavigate()
   const [dialogs, setDialogs] = useState([BOT_DIALOGS[0]])
   const [input, setInput] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
+  const [files, setFiles] = useState([])
 
   const allHints = useMemo(() => [
     { k: '当前会话：2026-02-03 会话 38281', v: true },
@@ -104,21 +117,42 @@ export default function QaDemo() {
 
   const active = dialogs[activeIndex]
 
+  /** 附件只做演示：不上传后端，仅用于展示多模态提问链路 */
+  const handlePickFile = (kind) => (file) => {
+    setFiles(prev => [...prev, { name: file.name, kind }])
+    message.success(`已添加${kind === 'image' ? '图片' : '文件'}：${file.name}（演示）`)
+    return Upload.LIST_IGNORE
+  }
+
   const handleSend = () => {
-    if (!input.trim()) return
+    if (!input.trim() && !files.length) return
+    const hasImage = files.some(f => f.kind === 'image')
+    const hasDoc = files.some(f => f.kind === 'file')
+    const parsed = [
+      hasImage ? `已调用 OCR 识别图片「${files.find(f => f.kind === 'image').name}」，提取 3 项字段` : '',
+      hasDoc ? `已解析文件「${files.find(f => f.kind === 'file').name}」，抽取 5 段正文` : '',
+    ].filter(Boolean)
     const next = {
       key: `q${Date.now()}`,
       tag: `Q${dialogs.length + 1}`,
       contextHints: allHints.map(h => h.k),
-      user: input,
-      bot: '已检索到相关条款，请在 2026-06-30 前完成年报填报。\n\n（在线调用 regulation_lookup 完成合规检查）',
+      user: input || '（仅上传附件提问）',
+      files: [...files],
+      parsed,
+      bot: [
+        parsed.length ? `${parsed.join('；')}。` : '',
+        '已检索到相关条款，请在 2026-06-30 前完成年报填报。',
+        '',
+        '（在线调用 regulation_lookup 完成合规检查）',
+      ].filter(Boolean).join('\n'),
       tokens: 980,
       latency: '0.7s',
-      toolHints: ['regulation_lookup'],
+      toolHints: [...(hasImage ? ['ocr_extract'] : []), ...(hasDoc ? ['document_parse'] : []), 'regulation_lookup'],
     }
     setDialogs((prev) => [...prev, next])
     setActiveIndex(dialogs.length)
     setInput('')
+    setFiles([])
   }
 
   const addDialog = (i) => {
@@ -152,7 +186,7 @@ export default function QaDemo() {
             <div style={{ flex: 1 }}>
               <div className="demo-banner-title">智能问答 —— 老板问，AI 答</div>
               <div className="demo-banner-desc">
-                基于知识库 + 工商在线 + 信用库三类数据源，调用 regulation_lookup / capital_flow_lookup / violation_registry 三个内置工具，回答年报填报相关问题。
+                知识库可建设可维护（上传 → 解析分片 → 建索引 → 召回），提问支持文字、图片、文件多模态，结合主体画像与知识片段生成个性化答复。
               </div>
             </div>
           </div>
@@ -224,6 +258,16 @@ export default function QaDemo() {
                     <Text strong style={{ color: '#7a5a12' }}>郴州鑫盛电子 · 张三（老板）</Text>
                   </div>
                   {active?.user}
+                  {!!active?.files?.length && (
+                    <div className="qa-files">
+                      {active.files.map((f, i) => (
+                        <span key={i} className="qa-file-chip">
+                          {f.kind === 'image' ? <PictureOutlined /> : <PaperClipOutlined />}
+                          {f.name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -253,9 +297,26 @@ export default function QaDemo() {
                 </div>
               </div>
 
+              {!!files.length && (
+                <div className="qa-files" style={{ marginBottom: 8 }}>
+                  {files.map((f, i) => (
+                    <span key={i} className="qa-file-chip">
+                      {f.kind === 'image' ? <PictureOutlined /> : <PaperClipOutlined />}
+                      {f.name}
+                      <i onClick={() => setFiles(prev => prev.filter((_, idx) => idx !== i))}>×</i>
+                    </span>
+                  ))}
+                </div>
+              )}
               <div style={{ display: 'flex', gap: 8 }}>
+                <Upload showUploadList={false} beforeUpload={handlePickFile('image')} accept="image/*">
+                  <Button icon={<PictureOutlined />}>图片</Button>
+                </Upload>
+                <Upload showUploadList={false} beforeUpload={handlePickFile('file')}>
+                  <Button icon={<FileTextOutlined />}>文件</Button>
+                </Upload>
                 <Input
-                  placeholder="继续向小郴提问（演示模拟）…"
+                  placeholder="继续向小郴提问，可文字 / 图片 / 文件（演示模拟）…"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onPressEnter={handleSend}
@@ -267,10 +328,39 @@ export default function QaDemo() {
               </div>
             </div>
 
-            {/* 右：知识库卡片 */}
+            {/* 右：知识库建设与维护 + 召回卡片 */}
             <div className="demo-scroll">
-              <div style={{ marginBottom: 12 }}>
-                <Text strong style={{ fontSize: 13, color: '#7a5a12' }}>知识卡片（自动召回）</Text>
+              <div style={{ marginBottom: 10 }}>
+                <Text strong style={{ fontSize: 13, color: '#7a5a12' }}>知识库建设与维护</Text>
+                <Paragraph type="secondary" style={{ fontSize: 12, margin: '4px 0 8px' }}>
+                  {KB_STATS.bases} 个知识库 · {KB_STATS.docs} 篇文档 · {KB_STATS.chunks.toLocaleString()} 个分片
+                </Paragraph>
+                <Space size={6} style={{ marginBottom: 8 }}>
+                  <Upload showUploadList={false} beforeUpload={() => { message.success('文档已上传，进入解析队列（演示）'); return Upload.LIST_IGNORE }}>
+                    <Button size="small" icon={<CloudUploadOutlined />}>上传文档</Button>
+                  </Upload>
+                  <Button size="small" icon={<SyncOutlined />} onClick={() => message.success('已触发增量索引重建（演示）')}>
+                    重建索引
+                  </Button>
+                </Space>
+                <div className="qa-kb-docs">
+                  {KB_DOCS.map(d => (
+                    <div key={d.name} className="qa-kb-doc">
+                      <span className="gov-tag">{d.type}</span>
+                      <div className="qa-kb-doc-body">
+                        <b title={d.name}>{d.name}</b>
+                        <i>{d.chunks} 个分片</i>
+                      </div>
+                      <span className={`qa-kb-status ${d.status === '已索引' ? 'ok' : ''}`}>{d.status}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ margin: '14px 0 12px', borderTop: '1px dashed #e6d2a2', paddingTop: 12 }}>
+                <Text strong style={{ fontSize: 13, color: '#7a5a12' }}>
+                  <DatabaseOutlined style={{ marginRight: 5 }} />知识卡片（自动召回）
+                </Text>
                 <Paragraph type="secondary" style={{ fontSize: 12, margin: '4px 0 8px' }}>
                   当前问题命中以下结构化知识，机器人答案置信度由这些卡片加权。
                 </Paragraph>
