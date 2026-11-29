@@ -29,3 +29,5 @@ backend/logs/
 docs/video/_work/
 docs/*.mp4
 docs/*.zip
+.trae/scratch/backend.err.log
+.trae/scratch/backend.out.log
