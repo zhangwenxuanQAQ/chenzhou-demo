@@ -250,6 +250,7 @@ export default function AnnualReportForm() {
   })
   const dockDragRef = useRef(null)
   const dockMovedRef = useRef(false)
+  const dockBtnRef = useRef(null)
 
   // 回填字段高亮：code -> 时间戳，2.6 秒后自动移除
   const [flashFields, setFlashFields] = useState({})
@@ -490,6 +491,11 @@ export default function AnnualReportForm() {
     return byName?.code || item?.code || null
   }
 
+  // 拖拽上限按按钮实际高度计算（内容自适应，缩放/小屏下高度会变，不能写死）
+  const dockMaxTop = useCallback(() => {
+    const btnH = dockBtnRef.current?.offsetHeight || 120
+    return Math.max(12, (window.innerHeight || 800) - btnH - 12)
+  }, [])
   // 悬浮按钮上下拖拽：只改位置，位移超过 3px 不视为点击
   const onDockDrag = useCallback((e) => {
     const start = dockDragRef.current
@@ -497,9 +503,9 @@ export default function AnnualReportForm() {
     if (Math.abs(e.clientY - start.y) > 3) dockMovedRef.current = true
     if (!dockMovedRef.current) return
     // 悬浮按钮相对视口定位，拖拽范围按视口高度计算
-    const max = Math.max(12, (window.innerHeight || 800) - 130)
+    const max = dockMaxTop()
     setDockTop(Math.max(12, Math.min(start.top + e.clientY - start.y, max)))
-  }, [])
+  }, [dockMaxTop])
   const stopDockDrag = useCallback(() => {
     dockDragRef.current = null
     window.removeEventListener('mousemove', onDockDrag)
@@ -514,16 +520,18 @@ export default function AnnualReportForm() {
   }
   useEffect(() => {
     const onResize = () => {
-      const max = Math.max(12, (window.innerHeight || 800) - 130)
+      const max = dockMaxTop()
       setDockTop(t => Math.max(12, Math.min(t, max)))
     }
+    // 挂载时按按钮真实高度 clamp 一次，保证首屏（尤其笔记本小屏）不越界
+    onResize()
     window.addEventListener('resize', onResize)
     return () => {
       window.removeEventListener('resize', onResize)
       window.removeEventListener('mousemove', onDockDrag)
       window.removeEventListener('mouseup', stopDockDrag)
     }
-  }, [onDockDrag, stopDockDrag])
+  }, [onDockDrag, stopDockDrag, dockMaxTop])
 
   // ── 实时保存（含状态与进度） ───────────────────────────────────────────
   const saveNow = useCallback(async (nextValues = values, nextStatus = null, options = {}) => {
@@ -1252,6 +1260,7 @@ export default function AnnualReportForm() {
 
       {/* 悬浮按钮挂在内容容器外，相对视口固定，页面滚动时始终可见 */}
       <button
+        ref={dockBtnRef}
         type="button"
         className={`af-source-dock ${sourceOpen ? 'af-source-dock-active' : ''}`}
         style={{ top: dockTop }}
@@ -1261,7 +1270,10 @@ export default function AnnualReportForm() {
       >
         <HolderOutlined className="af-source-dock-grip" />
         <DatabaseOutlined className="af-source-dock-icon" />
-        <span className="af-source-dock-text">取数来源</span>
+        {/* 逐字堆叠渲染，不用 writing-mode：笔记本高缩放下竖排文字行高度量取整不稳会折列错位 */}
+        <span className="af-source-dock-text" aria-label="取数来源">
+          {'取数来源'.split('').map((ch, i) => <i key={i}>{ch}</i>)}
+        </span>
       </button>
 
       <Modal
