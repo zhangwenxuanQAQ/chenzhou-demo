@@ -940,17 +940,24 @@ def _render_skill_md(plan: dict, index_md: str) -> str:
         top_keywords = ['知识库', '资料查询']
     keywords_text = '、'.join(top_keywords)
 
+    # Hermes 把技能清单注入 LLM 时，会把 description 截断到前 57 个字符
+    # （agent/skill_utils.py::extract_skill_description: len>60 → desc[:57]+"..."）。
+    # 因此真实问法关键词（市监局接口 / 企业数据填报 / 接口清单）必须放在最前面，
+    # 否则 LLM 在「选技能」阶段根本看不到这些词，容易不加载本技能。
     description = (
-        '查询后台管理端「知识库」中的业务资料并严格基于原文回答。适用于任何需要检索平台资料的问题：'
-        '政策法规、办事指南、年报填报、表单字段、系统接口、数据填报、接口清单、数据对接、常见问题、操作手册、文件原文等。'
-        f'用户提到具体文件名/文件名片段，或问题包含关键词（{keywords_text}）时应优先使用本技能。'
-        '先读 knowledge/INDEX.md 与下方文件路由表定位文件，再读取原文或同名 .txt 提取文本，依据原文作答并标注来源。'
+        '市监局接口有哪些、企业数据填报-市监接口、省市监局接口清单、企业数据填报、市监接口、'
+        'API 接口、数据对接、接口地址等知识库资料查询，以及政策法规、办事指南、年报填报要求、'
+        '表单字段说明、常见问题、操作手册、文件原文的检索，都必须使用本技能：'
+        '先读 knowledge/INDEX.md 与「问题 → 文件路由表」定位文件，'
+        '再读取原文或同名 .txt 提取文本，严格依据原文作答并标注来源。'
+        f'用户提到文件名/文件名片段，或问题包含关键词（{keywords_text}），'
+        '或使用「有哪些 / 清单 / 是什么 / 怎么填 / 依据 / 接口地址」等基于资料的问法时应优先使用。'
     )
     frontmatter = '\n'.join([
         '---',
         f'name: {SKILL_DIR_NAME}',
         f'description: {json.dumps(description, ensure_ascii=False)}',
-        'version: 1.1.0',
+        'version: 1.2.0',
         'platforms: [linux, windows, macos]',
         'metadata:',
         '  hermes:',
@@ -972,12 +979,28 @@ def _render_skill_md(plan: dict, index_md: str) -> str:
     body = f"""
 # {SKILL_DISPLAY_NAME}
 
-## 何时使用（命中任一条即应使用本技能）
+> 本技能是「平台知识库」的唯一权威检索入口。凡用户问题涉及平台业务资料（接口、政策、指南、表单、年报口径、常见问题、操作手册、文件原文/文件名），**必须使用本技能**，不得凭记忆或常识作答。
 
-- 用户询问平台业务资料的内容，而不是让智能体自由创作：政策法规、办事指南、表单字段、系统接口、数据填报、常见问题、操作手册等。
-- 用户提到具体文件名或文件名片段（如「企业数据填报-市监接口（0905）」）、目录名或下方关键词。
-- 用户使用「查一下」「有哪些」「怎么填」「依据是什么」「原文/条款/字段/接口地址」等基于资料的表述。
-- 示例：「省市监局的接口有哪些」→ 检索含「市监 / 接口 / 企业数据填报」的文件，读取提取文本后逐项回答接口名称与用途。
+## 强制使用规则（命中任一条，必须立即加载并检索本技能）
+
+1. **接口类**：市政府/省市监局/市监局接口、接口有哪些、接口清单、接口地址、API、数据对接、报送接口、预检接口、保存接口。（如「市监局接口有哪些」「省市监局的接口有哪些」「企业数据填报的接口地址」）
+2. **资料类**：政策法规、办事指南、填报要求、表单字段说明、字段编码、对照表、常见问题/FAQ、操作手册、异常名录、公示条例。
+3. **文件类**：用户提到任意文件名或文件名片段（如「企业数据填报-市监接口（0905）.docx」）或目录名。
+4. **问法特征**：包含「有哪些 / 有什么 / 清单 / 是什么 / 怎么填 / 如何 / 依据 / 原文 / 条款 / 字段 / 接口地址 / 要求」且对象是平台业务资料。
+
+> 判断原则：**只要答案可能来自平台上传的资料文件，就先用本技能检索，再回答。** 宁可检索后确认「未收录」，也不要凭记忆编造。
+
+## 真实问法 → 检索动作（示例）
+
+| 用户问法 | 必须执行 |
+| --- | --- |
+| 市监局接口有哪些 / 省市监局的接口有哪些 | 读 `knowledge/INDEX.md`，定位 `表单说明/企业数据填报-市监接口（0905）.docx.txt` 与根目录同名 `.txt`，读取后逐项列出接口名称、地址、方法、用途 |
+| 企业数据填报接口清单 / 接口地址 | 同上，重点提取「接口清单」章节 |
+| 年报什么时候报 / 填报期限 | 读 `法规政策/年度报告公示暂行条例.md`、`办事指南/年报填报办事指南.md` |
+| 某字段怎么填 / 字段编码 | 读 `表单说明/市监年报表单字段说明.md`、`字段编码对照表.csv` |
+| 操作步骤 / 常见问题 | 读 `办事指南/操作手册/操作步骤与常见问题.txt`、`常见问题/常见问题FAQ.md` |
+| 提到具体文件名 | 直接在 `knowledge/` 下按文件名定位，二进制文件读同名 `.txt` |
+
 - 当前资料关键词：{keywords_text}
 
 ## 知识库位置（后台自动同步，不要手工修改）
@@ -1148,3 +1171,106 @@ def ensure_skill() -> dict:
     except Exception as exc:  # 技能同步失败不应阻断业务接口
         logger.warning('知识库技能初始化失败: %s', exc)
         return {'synced': False, 'error': str(exc)}
+
+
+# ==================== 本地检索（模型不可达时的兜底） ====================
+
+def _read_synced_text(rel: str, limit: int = 3200) -> str:
+    """读取已同步到技能目录的检索文本（相对 knowledge/）。"""
+    root = (_skill_root() / 'knowledge').resolve()
+    try:
+        target = (root / rel).resolve()
+        target.relative_to(root)
+    except (OSError, ValueError):
+        return ''
+    if not target.is_file():
+        return ''
+    try:
+        text = target.read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return ''
+    text = re.sub(r'\n{3,}', '\n\n', text).strip()
+    return text[:limit] + ('…' if len(text) > limit else '')
+
+
+def search(question: str, limit: int = 2) -> list:
+    """按问题在已同步的知识库中匹配文件，返回命中文件及原文片段。
+
+    仅用于「模型不可达 / Hermes 异常」时的确定性兜底，保证用户问「市监局接口
+    有哪些」这类问题时，即使走不到 LLM，也能读到知识库里的文件内容。
+    """
+    q = (question or '').strip()
+    if not q:
+        return []
+    root = _skill_root() / 'knowledge'
+    manifest_path = root / 'manifest.json'
+    if not manifest_path.is_file():
+        return []
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding='utf-8')) or {}
+    except Exception:
+        return []
+    files = manifest.get('files') or []
+    if not files:
+        return []
+
+    tokens = _keywords_of(q)
+    scored = []
+    for f in files:
+        name = str(f.get('name') or '')
+        stem = name.rsplit('.', 1)[0]
+        kws = [str(k) for k in (f.get('keywords') or [])]
+        summary = str(f.get('summary') or '')
+        score = 0
+        # 文件名/文件名片段直接出现在问题里 → 强命中
+        if stem and stem in q:
+            score += 10
+        for kw in kws:
+            if len(kw) >= 2 and kw in q:
+                score += 4
+        for t in tokens:
+            if t in name:
+                score += 3
+            if t in summary:
+                score += 1
+        if score > 0:
+            scored.append((score, f))
+    if not scored:
+        return []
+    scored.sort(key=lambda x: (-x[0], str(x[1].get('name') or '')))
+
+    hits = []
+    for score, f in scored[:limit]:
+        read_rel = f.get('read_path') or f.get('extract_path') or f.get('path') or ''
+        text = _read_synced_text(read_rel) if read_rel else ''
+        if not text:
+            continue
+        hits.append({
+            'name': f.get('name') or '',
+            'path': f'knowledge/{read_rel}',
+            'text': text,
+            'summary': f.get('summary') or '',
+            'score': score,
+        })
+    return hits
+
+
+def build_fallback_answer(question: str) -> Optional[dict]:
+    """模型不可达时，基于知识库文件原文生成确定性回答。
+
+    返回 {'answer': str, 'sources': [...], 'files': [...]} 或 None（未命中）。
+    """
+    hits = search(question, limit=2)
+    if not hits:
+        return None
+    parts = []
+    for i, h in enumerate(hits, 1):
+        parts.append(f"【{i}】{h['name']}\n{h['text']}")
+    body = '\n\n'.join(parts)
+    sources = '、'.join(f"knowledge/{h['path'].split('knowledge/', 1)[-1]}" for h in hits)
+    answer = (
+        '根据平台知识库检索到以下资料原文（已按问题自动匹配文件）：\n\n'
+        f'{body}\n\n'
+        f'来源：{sources}'
+    )
+    return {'answer': answer, 'sources': sources, 'files': [h['name'] for h in hits]}

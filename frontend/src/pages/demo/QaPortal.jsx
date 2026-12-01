@@ -64,6 +64,54 @@ const humanReply = (question) => {
 const visibleSteps = (steps) => (steps || []).filter(
   (s) => !/读取年度报告与表单信息项|系统提示词注入|ctx-load/.test(s.name || ''))
 
+/** 工具编码名 → 中文展示名兜底（后端已下发 label，这里兼容历史事件/旧数据） */
+const TOOL_LABELS = {
+  skill_view: '查看技能内容', skills_list: '获取技能列表', skill_list: '获取技能列表',
+  skill_load: '加载技能', skill: '加载技能', read_file: '读取文件', write_file: '写入文件',
+  edit_file: '编辑文件', list_dir: '浏览目录', list_files: '浏览目录', create_dir: '创建目录',
+  delete_file: '删除文件', search_files: '搜索文件', memory: '记忆检索', memory_add: '写入记忆',
+  memory_search: '记忆检索', clarify: '澄清提问', vision: '图像识别', web_search: '联网搜索',
+  web_extract: '网页解析', file: '文件操作', knowledge_base_search: '检索知识库',
+  report_business_rules: '年报业务规则引擎', 'local-fallback': '年报业务规则引擎',
+}
+const toolLabel = (ev) => ev?.label || TOOL_LABELS[ev?.name] || ev?.name || '工具调用'
+
+/** 工具参数/结果安全转文本，避免对象被渲染成 [object Object] */
+const formatStepValue = (v) => {
+  if (v === null || v === undefined) return ''
+  if (typeof v === 'string') return v
+  try { return JSON.stringify(v, null, 2) } catch { return String(v) }
+}
+
+/** 按 tool_call_id 合并工具事件：start 建步骤、result 回填同一步骤，避免「一直调用中」 */
+const upsertToolStep = (steps, ev) => {
+  const list = [...(steps || [])]
+  const callId = ev.tool_call_id || ''
+  const label = toolLabel(ev)
+  const idx = callId ? list.findIndex((s) => s.callId === callId) : -1
+  if (ev.type === 'tool_start') {
+    const step = {
+      callId, name: label, status: 'running',
+      args: formatStepValue(ev.arguments),
+    }
+    if (idx >= 0) list[idx] = { ...list[idx], ...step }
+    else list.push(step)
+    return list
+  }
+  const step = {
+    callId, name: label, status: 'done',
+    args: formatStepValue(ev.arguments),
+    result: formatStepValue(ev.result),
+  }
+  if (idx >= 0) list[idx] = { ...list[idx], ...step }
+  else list.push(step)
+  return list
+}
+
+/** 结束时把仍处于 running 的步骤收尾，避免残留「调用中…」 */
+const finalizeSteps = (steps) => (steps || []).map(
+  (s) => (s.status === 'running' ? { ...s, status: 'done' } : s))
+
 export default function QaPortal() {
   const nav = useNavigate()
   const { user, logout } = useAuth()
@@ -233,7 +281,7 @@ export default function QaPortal() {
   }
 
   /** 按消息 id 定位流式回答，避免用“最后一条”导致重新回答时改错消息 */
-  const runAnswer = async ({ sid, question, fileId, answerId }) => {
+  const runAnswer = async ({ sid, question, fileId, answerId, userId, replaceFromId }) => {
     setLoading(true)
     let filledCount = 0
     try {
@@ -242,6 +290,7 @@ export default function QaPortal() {
         question,
         file_id: fileId || '',
         report_id: reportId || undefined,
+        replace_from_message_id: replaceFromId || undefined,
         context: {
           report_id: reportId || undefined,
           status: selectedReport?.status,
@@ -249,7 +298,13 @@ export default function QaPortal() {
         },
       }, {
         onEvent: (ev) => {
-          if (ev.type === 'session') return
+          if (ev.type === 'session') {
+            // 回填后端消息 id，编辑重答时用它精确定位要截断的位置
+            if (ev.user_message_id) {
+              setChatList(prev => patchById(prev, userId, m => ({ ...m, dbId: ev.user_message_id })))
+            }
+            return
+          }
           if (ev.type === 'context_sync') {
             const applied = ev.applied || {}
             const count = (applied.field_fills || []).length
@@ -270,10 +325,7 @@ export default function QaPortal() {
               return { ...m, thinking: (m.thinking || '') + (ev.content || '') }
             }
             if (ev.type === 'tool_start' || ev.type === 'tool_result') {
-              const step = ev.type === 'tool_start'
-                ? { kind: 'tool', name: ev.name || '工具调用', status: 'running', args: ev.arguments }
-                : { kind: 'tool', name: ev.name || '工具调用', status: 'done', result: ev.result }
-              return { ...m, steps: [...(m.steps || []), step] }
+              return { ...m, steps: upsertToolStep(m.steps, ev) }
             }
             if (ev.type === 'clarify') {
               return { ...m, content: stripSyncLines((m.content || '') + `\n\n${ev.question || ''}`) }
@@ -291,6 +343,8 @@ export default function QaPortal() {
             + Object.keys(sync.current_filling?.data || {}).length
           setChatList(prev => patchById(prev, answerId, m => ({
             ...m, content: answer || '（本次未生成文本回答）', streaming: false, time: nowTime(),
+            steps: finalizeSteps(m.steps),
+            dbId: payload?.assistant_message_id || m.dbId,
             applied: filledCount ? { count: filledCount } : null,
             fillSaved: filledCount ? `${filledCount} 项已写入平台` : null,
           })))
@@ -303,7 +357,7 @@ export default function QaPortal() {
         },
         onError: (err) => setChatList(prev => patchById(prev, answerId, m => ({
           ...m, content: `出错了：${err?.message || err || '请重试'}`, streaming: false,
-          time: nowTime(), error: true,
+          time: nowTime(), error: true, steps: finalizeSteps(m.steps),
         }))),
       })
     } catch (e) {
@@ -325,7 +379,9 @@ export default function QaPortal() {
     return null
   }
 
-  /** 重新回答：可选新的问题内容，编辑问题后也走这里 */
+  /** 重新回答：可选新的问题内容，编辑问题后也走这里。
+   *  重要：编辑 / 重答时，把该问题“之后”的问答记录一并删除（像对话分支回退），
+   *  避免旧回答残留在下方。 */
   const regenerate = async (answerId, nextQuestion) => {
     if (loading || !answerId) return
     const idx = chatList.findIndex(m => m.id === answerId)
@@ -339,14 +395,25 @@ export default function QaPortal() {
     if (!q) { message.warning('请输入问题'); return }
     setEditingId(null)
 
+    // 截断点：保留到被编辑的用户消息为止（含），删除其后的所有问答记录
+    const cutIndex = userIdx >= 0 ? userIdx : idx
+    const keptList = chatList.slice(0, cutIndex + 1)
+    // 重新生成用的新回答 id（旧回答记录已随截断丢弃）
+    const newAnswerId = newId()
+    const nextList = [
+      ...keptList.map(m => (m.id === userMsg?.id ? { ...m, content: q, question: q } : m)),
+      {
+        id: newAnswerId, role: 'assistant', question: q, time: nowTime(),
+        content: '', thinking: '', steps: [], streaming: true,
+      },
+    ]
+
     if (humanMode) {
-      setChatList(prev => prev.map(m => {
-        if (m.id === userMsg?.id) return { ...m, content: q, question: q }
-        if (m.id === answerId) {
-          return { ...m, content: humanReply(q), question: q, time: nowTime(), streaming: false }
-        }
-        return m
-      }))
+      nextList[nextList.length - 1] = {
+        ...nextList[nextList.length - 1],
+        content: humanReply(q), streaming: false, time: nowTime(),
+      }
+      setChatList(nextList)
       return
     }
     if (!botId) { message.warning('请先在聊天左上角选择机器人'); return }
@@ -364,17 +431,11 @@ export default function QaPortal() {
       }
     }
 
-    setChatList(prev => prev.map(m => {
-      if (m.id === userMsg?.id) return { ...m, content: q, question: q }
-      if (m.id === answerId) {
-        return {
-          ...m, content: '', thinking: '', steps: [], streaming: true, question: q,
-          time: nowTime(), error: false, applied: null, fillSaved: null,
-        }
-      }
-      return m
-    }))
-    await runAnswer({ sid, question: q, fileId: userMsg?.file_id, answerId })
+    setChatList(nextList)
+    await runAnswer({
+      sid, question: q, fileId: userMsg?.file_id, answerId: newAnswerId,
+      userId: userMsg?.id, replaceFromId: userMsg?.dbId,
+    })
   }
 
   const send = async (text = input, fileMeta = pendingFile) => {

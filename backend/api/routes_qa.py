@@ -176,6 +176,18 @@ async def qa_chat_stream(request: Request, user: dict = Depends(_require_apikey)
     bindings = (session.get('metadata') or {}).get('bindings') or {}
     hermes_session_id = bindings.get('hermes_session_id') or ''
 
+    # 编辑问题 / 重新回答：先删除该条用户消息及其后的全部历史，避免旧问答残留
+    replace_from_id = body.get('replace_from_message_id')
+    if replace_from_id:
+        try:
+            chat_service.delete_messages_since(session_id, int(replace_from_id))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning('截断会话历史失败 session=%s from=%s: %s',
+                           session_id, replace_from_id, exc)
+        # 历史已被截断，重置 Hermes 会话，避免模型看到已删除的旧问答
+        hermes_session_id = ''
+        chat_service.save_session_bindings(session_id, {**bindings, 'hermes_session_id': ''})
+
     # 用户上传文件：解析为文本并拼入问题，保证 hermes 能看到材料内容
     if file_id:
         file_name, file_text = filing_service.file_to_text(file_id)
@@ -187,7 +199,8 @@ async def qa_chat_stream(request: Request, user: dict = Depends(_require_apikey)
         user, report_id=focus_report_id, client_state=client_state)
     system_prompt = context_sync_service.build_system_prompt(snapshot, mode='qa')
 
-    chat_service.add_message(session_id, 'user', question, file_id)
+    user_message = chat_service.add_message(session_id, 'user', question, file_id)
+    user_message_id = user_message.get('id')
 
     def _sse(payload: dict) -> str:
         return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
@@ -195,10 +208,12 @@ async def qa_chat_stream(request: Request, user: dict = Depends(_require_apikey)
     def gen():
         nonlocal hermes_session_id
         answer_parts = []
+        assistant_message_id = None
         try:
             yield _sse({
                 'type': 'session',
                 'session_id': session_id,
+                'user_message_id': user_message_id,
                 'hermes_session_id': hermes_session_id,
                 'bot_id': session.get('bot_id'),
                 'bot_name': (bot or {}).get('name', ''),
@@ -247,12 +262,34 @@ async def qa_chat_stream(request: Request, user: dict = Depends(_require_apikey)
                     answer_parts = []
 
             if fallback_used:
-                yield _sse({
-                    'type': 'tool_result', 'tool_call_id': 'local-fallback',
-                    'name': '年报业务规则引擎', 'status': 'done',
-                    'result': '已基于平台快照（企业画像 / 历年填报 / 当前状态）生成确定性答复',
-                })
-                answer = local_chat_fallback.qa_answer(snapshot, question)
+                # 模型不可达时：先尝试从知识库文件原文作答（保证「市监局接口有哪些」
+                # 这类资料类问题仍能读到文件内容），未命中再退回平台规则引擎。
+                kb_hit = None
+                try:
+                    from services import knowledge_base
+                    kb_hit = knowledge_base.build_fallback_answer(question)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning('知识库兜底检索失败: %s', exc)
+                if kb_hit:
+                    yield _sse({
+                        'type': 'tool_start', 'tool_call_id': 'kb-fallback',
+                        'name': 'knowledge_base_search',
+                        'arguments': {'question': question},
+                    })
+                    yield _sse({
+                        'type': 'tool_result', 'tool_call_id': 'kb-fallback',
+                        'name': 'knowledge_base_search', 'status': 'done',
+                        'arguments': {'question': question},
+                        'result': {'命中文件': kb_hit['files'], '来源': kb_hit['sources']},
+                    })
+                    answer = kb_hit['answer']
+                else:
+                    yield _sse({
+                        'type': 'tool_result', 'tool_call_id': 'local-fallback',
+                        'name': 'report_business_rules', 'status': 'done',
+                        'result': '已基于平台快照（企业画像 / 历年填报 / 当前状态）生成确定性答复',
+                    })
+                    answer = local_chat_fallback.qa_answer(snapshot, question)
                 answer_parts = [answer]
                 yield _sse({'type': 'delta', 'content': answer})
 
@@ -272,7 +309,9 @@ async def qa_chat_stream(request: Request, user: dict = Depends(_require_apikey)
                 'context_sync': applied,
                 'fallback': fallback_used,
             }
-            chat_service.add_message(session_id, 'assistant', answer or '（本次未生成文本回答）', '', metadata)
+            assistant_message = chat_service.add_message(
+                session_id, 'assistant', answer or '（本次未生成文本回答）', '', metadata)
+            assistant_message_id = assistant_message.get('id')
             if any(applied.values()):
                 yield _sse({
                     'type': 'context_sync',
@@ -284,6 +323,8 @@ async def qa_chat_stream(request: Request, user: dict = Depends(_require_apikey)
                 'type': 'done',
                 'answer': answer,
                 'session_id': session_id,
+                'user_message_id': user_message_id,
+                'assistant_message_id': assistant_message_id,
                 'hermes_session_id': hermes_session_id,
                 'report_id': metadata['report_id'],
                 'context_sync': applied,

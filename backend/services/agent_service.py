@@ -32,6 +32,55 @@ logger = logging.getLogger(__name__)
 # 默认智能体名称（hermes_home 根目录即 default，不可删除）
 DEFAULT_AGENT_NAME = "default"
 
+# 工具名 → 中文展示名（问答页工具步骤用，避免暴露 skill_view / read_file 这类编码）
+TOOL_LABELS = {
+    'skill_view': '查看技能内容',
+    'skills_list': '获取技能列表',
+    'skill_list': '获取技能列表',
+    'skill_load': '加载技能',
+    'skill': '加载技能',
+    'read_file': '读取文件',
+    'write_file': '写入文件',
+    'edit_file': '编辑文件',
+    'list_dir': '浏览目录',
+    'list_files': '浏览目录',
+    'create_dir': '创建目录',
+    'delete_file': '删除文件',
+    'search_files': '搜索文件',
+    'memory': '记忆检索',
+    'memory_add': '写入记忆',
+    'memory_search': '记忆检索',
+    'clarify': '澄清提问',
+    'vision': '图像识别',
+    'web_search': '联网搜索',
+    'web_extract': '网页解析',
+    'file': '文件操作',
+    'knowledge_base_search': '检索知识库',
+    'report_business_rules': '年报业务规则引擎',
+    'local-fallback': '年报业务规则引擎',
+}
+
+
+def tool_label(name: str) -> str:
+    """把工具编码名转换成中文展示名；未知工具保留原名。"""
+    key = (name or '').strip()
+    if not key:
+        return '工具调用'
+    return TOOL_LABELS.get(key, key)
+
+
+def _stringify_tool_value(value):
+    """把工具参数/结果规范为可安全展示的字符串（避免前端渲染成 [object Object]）。"""
+    if value is None:
+        return ''
+    if isinstance(value, str):
+        return value
+    try:
+        import json as _json
+        return _json.dumps(value, ensure_ascii=False, default=str)
+    except Exception:
+        return str(value)
+
 # hermes profile create 的名称规则：小写字母、数字、连字符
 PROFILE_NAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 # 技能目录名规则（与 hermes CLI 的 VALID_NAME_RE 一致）
@@ -1483,21 +1532,29 @@ class HermesAgentService:
                 return "[交互模式：已向用户抛出澄清问题。请等待用户答复后再继续。]"
 
             def _on_tool_start(tool_call_id, function_name, function_args):
+                args_text = _stringify_tool_value(function_args)
+                if len(args_text) > 1200:
+                    args_text = args_text[:1200] + f"...（已截断 {len(args_text) - 1200} 字符）"
                 chunk_queue.put(('tool_start', _safe({
                     'tool_call_id': tool_call_id,
                     'name': function_name,
-                    'arguments': function_args,
+                    'label': tool_label(function_name),
+                    'arguments': args_text,
                 })))
 
             def _on_tool_complete(tool_call_id, function_name, function_args, function_result):
-                result = function_result
-                if isinstance(result, str) and len(result) > 4000:
-                    result = result[:4000] + f"...（已截断 {len(function_result) - 4000} 字符）"
+                result_text = _stringify_tool_value(function_result)
+                if len(result_text) > 4000:
+                    result_text = result_text[:4000] + f"...（已截断 {len(result_text) - 4000} 字符）"
+                args_text = _stringify_tool_value(function_args)
+                if len(args_text) > 1200:
+                    args_text = args_text[:1200] + f"...（已截断 {len(args_text) - 1200} 字符）"
                 chunk_queue.put(('tool_result', _safe({
                     'tool_call_id': tool_call_id,
                     'name': function_name,
-                    'arguments': function_args,
-                    'result': result,
+                    'label': tool_label(function_name),
+                    'arguments': args_text,
+                    'result': result_text,
                 })))
 
             agent = AIAgent(

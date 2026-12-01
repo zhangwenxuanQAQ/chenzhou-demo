@@ -1,36 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Alert, Badge, Button, Card, Col, Empty, Form, Input,
+  Alert, Button, Card, Col, Empty, Form, Input,
   Modal, Progress, Row, Select, Space, Statistic, Table, Tabs, Tag, Tooltip, message,
 } from 'antd'
 import {
   ApartmentOutlined, AuditOutlined, CheckCircleOutlined, FileSearchOutlined,
-  SafetyCertificateOutlined, SearchOutlined, ThunderboltOutlined, WarningOutlined,
+  SafetyCertificateOutlined, ThunderboltOutlined, WarningOutlined,
 } from '@ant-design/icons'
 import { apiClient } from '../../services/api'
 import GovShell from '../demo/GovShell'
-import SubjectDrawer from './SubjectDrawer'
-import StatisticsBoard from './StatisticsBoard'
+import CreditRiskQuery from './CreditRiskQuery'
+import CreditRiskStats from './CreditRiskStats'
+import { SCOPE, getStats } from './creditRiskData'
 import './supervision.css'
 
-const RISK_COLORS = { high: 'red', medium: 'orange', low: 'green' }
-const RISK_TEXTS = { high: '高风险', medium: '中风险', low: '低风险' }
-const GRADE_COLOR = { A: 'green', B: 'blue', C: 'gold', D: 'red' }
-const GRADE_CATEGORY = { A: '无事不扰', B: '常规监管', C: '重点监管', D: '严格监管' }
 const TASK_STATUS_COLOR = {
   待派发: 'gold', 已派发: 'blue', 待核查: 'cyan', 核查中: 'geekblue',
   已完成: 'green', 逾期未完成: 'red', 整改中: 'orange',
 }
 const CONCLUSION_OPTIONS = ['正常', '异常属实', '部分属实', '不属实', '已整改完成', '未整改']
-
-function GradeTag({ grade, showCategory = false }) {
-  if (!grade) return <span className="sp-muted">—</span>
-  return (
-    <Tag color={GRADE_COLOR[grade]}>
-      {grade} 类{showCategory ? ` · ${GRADE_CATEGORY[grade]}` : ''}
-    </Tag>
-  )
-}
 
 function SupervisionContent() {
   const [filters, setFilters] = useState({})
@@ -41,10 +29,12 @@ function SupervisionContent() {
   const [model, setModel] = useState(null)
   const [loading, setLoading] = useState(false)
 
-  const [activeTab, setActiveTab] = useState('list')
-  const [selectedSubjects, setSelectedSubjects] = useState([])
+  // 支持通过 hash 参数直达指定 Tab（如 #/demo/supervision?tab=board）
+  const [activeTab, setActiveTab] = useState(() => {
+    const hit = window.location.hash.match(/[?&]tab=(list|board|tasks|rules|model)/)
+    return hit ? hit[1] : 'list'
+  })
   const [selectedTasks, setSelectedTasks] = useState([])
-  const [detailSubject, setDetailSubject] = useState(null)
   const [findingTask, setFindingTask] = useState(null)
   const [batch, setBatch] = useState({ status: undefined, assignee: '', priority: undefined })
   const [form] = Form.useForm()
@@ -73,12 +63,11 @@ function SupervisionContent() {
 
   useEffect(() => { load() }, [load])
 
-  const generate = async () => {
-    if (!selectedSubjects.length) { message.warning('请先勾选监管对象'); return }
+  const generate = async (subjectIds) => {
+    if (!subjectIds?.length) { message.warning('请先勾选监管对象'); return }
     try {
-      const res = await apiClient.generateSupervisionTasks({ subject_ids: selectedSubjects })
+      const res = await apiClient.generateSupervisionTasks({ subject_ids: subjectIds })
       message.success(`已按风险模型自动生成 ${res.data.created.length} 个核查任务，任务优先级已按评分排序`)
-      setSelectedSubjects([])
       setActiveTab('tasks')
       load()
     } catch (e) { message.error('任务生成失败') }
@@ -127,65 +116,9 @@ function SupervisionContent() {
     } catch (e) { message.error('录入失败') }
   }
 
-  const gradeCount = useMemo(() => {
-    const acc = { A: 0, B: 0, C: 0, D: 0 }
-    subjects.forEach(s => { if (acc[s.grade] !== undefined) acc[s.grade] += 1 })
-    return acc
-  }, [subjects])
-
-  const riskCount = useMemo(() => {
-    const acc = { high: 0, medium: 0, low: 0 }
-    subjects.forEach(s => { if (acc[s.risk_level] !== undefined) acc[s.risk_level] += 1 })
-    return acc
-  }, [subjects])
-
-  const subjectColumns = useMemo(() => [
-    {
-      title: '监管对象', dataIndex: 'name', width: 220, fixed: 'left',
-      render: (v, r) => <a onClick={() => setDetailSubject(r)}>{v}</a>,
-    },
-    { title: '统一社会信用代码', dataIndex: 'credit_code', width: 176 },
-    { title: '行业', dataIndex: 'industry', width: 92 },
-    { title: '辖区', dataIndex: 'region', width: 92 },
-    {
-      title: '信用等级', dataIndex: 'credit_level', width: 88,
-      render: v => <Tag color={v === 'A' ? 'green' : v === 'D' ? 'red' : 'gold'}>{v} 级</Tag>,
-    },
-    {
-      title: '异常率', dataIndex: 'anomaly_rate', width: 96,
-      sorter: (a, b) => a.anomaly_rate - b.anomaly_rate,
-      render: v => <span className={v >= 20 ? 'sp-danger' : ''}>{v}%</span>,
-    },
-    {
-      title: '命中规则', dataIndex: 'rule_hits', width: 92,
-      render: v => (v ? <Badge count={v} size="small" color="#f2a33c" /> : <span className="sp-muted">0</span>),
-    },
-    {
-      title: '综合得分', dataIndex: 'total_score', width: 148,
-      sorter: (a, b) => a.total_score - b.total_score,
-      defaultSortOrder: 'descend',
-      render: v => (
-        <Progress percent={v} size="small" strokeColor={v >= 85 ? '#13b5a6' : v >= 70 ? '#2f7cf6' : v >= 55 ? '#f2a33c' : '#ef5f5f'}
-          format={p => <span className="sp-score">{p}</span>} />
-      ),
-    },
-    {
-      title: '监管分级', dataIndex: 'grade', width: 120,
-      filters: ['A', 'B', 'C', 'D'].map(g => ({ text: `${g} 类`, value: g })),
-      onFilter: (v, r) => r.grade === v,
-      render: v => <GradeTag grade={v} showCategory />,
-    },
-    {
-      title: '风险等级', dataIndex: 'risk_level', width: 96,
-      render: v => <Tag color={RISK_COLORS[v]}>{RISK_TEXTS[v]}</Tag>,
-    },
-    { title: '最近核查', dataIndex: 'last_check_at', width: 116, render: v => v || <span className="sp-muted">未开展</span> },
-    { title: '状态', dataIndex: 'status', width: 92 },
-    {
-      title: '操作', key: 'op', width: 116, fixed: 'right',
-      render: (_, r) => <a onClick={() => setDetailSubject(r)}><FileSearchOutlined /> 画像溯源</a>,
-    },
-  ], [])
+  /* 全量口径：辖区主体 14,860 / 应报 11,240 / 已报 8,706，与两个 Tab 内数据同源 */
+  const scopeStats = useMemo(() => getStats(), [])
+  const gradeCount = scopeStats.levelCounts
 
   const taskColumns = useMemo(() => [
     { title: '监管对象', dataIndex: 'subject_name', width: 220 },
@@ -229,58 +162,6 @@ function SupervisionContent() {
       ),
     },
   ], [form]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const listTab = (
-    <>
-      <div className="sp-toolbar">
-        <Space wrap>
-          <Select allowClear placeholder="信用等级" style={{ width: 112 }} onChange={v => setFilters(f => ({ ...f, credit_level: v }))}
-            options={['A', 'B', 'C', 'D'].map(v => ({ label: `${v} 级`, value: v }))} />
-          <Select allowClear placeholder="风险等级" style={{ width: 120 }} onChange={v => setFilters(f => ({ ...f, risk_level: v }))}
-            options={Object.keys(RISK_TEXTS).map(v => ({ label: RISK_TEXTS[v], value: v }))} />
-          <Select allowClear placeholder="行业" style={{ width: 130 }} onChange={v => setFilters(f => ({ ...f, industry: v }))}
-            options={[...new Set(subjects.map(s => s.industry))].map(v => ({ label: v, value: v }))} />
-          <Select allowClear placeholder="辖区" style={{ width: 120 }} onChange={v => setFilters(f => ({ ...f, region: v }))}
-            options={[...new Set(subjects.map(s => s.region))].map(v => ({ label: v, value: v }))} />
-          <Select allowClear placeholder="异常率≥" style={{ width: 120 }} onChange={v => setFilters(f => ({ ...f, anomaly_min: v }))}
-            options={[5, 10, 20, 30].map(v => ({ label: `${v}% 以上`, value: v }))} />
-          <Input prefix={<SearchOutlined />} allowClear placeholder="名称 / 信用代码" style={{ width: 200 }}
-            onChange={e => setFilters(f => ({ ...f, keyword: e.target.value }))} />
-          <Button type="primary" icon={<SearchOutlined />} onClick={load}>查询</Button>
-          <Button icon={<ThunderboltOutlined />} onClick={generate} disabled={!selectedSubjects.length}>
-            生成核查任务{selectedSubjects.length ? `（${selectedSubjects.length}）` : ''}
-          </Button>
-        </Space>
-        <span className="sp-toolbar-note">
-          评分模型：信用状况 40% + 数据质量 35% + 行业风险 25% · {model?.version || 'v2026.11'}
-        </span>
-      </div>
-
-      <Table
-        rowKey="id"
-        className="sp-table"
-        columns={subjectColumns}
-        dataSource={subjects}
-        loading={loading}
-        size="small"
-        scroll={{ x: 1480 }}
-        pagination={{ pageSize: 10, showSizeChanger: true, showTotal: t => `共 ${t} 户监管对象` }}
-        rowSelection={{ selectedRowKeys: selectedSubjects, onChange: setSelectedSubjects }}
-        expandable={{
-          expandedRowRender: r => (
-            <div className="sp-expand">
-              <span><b>风险标签：</b>{(r.tags || []).map(t => <Tag key={t} color="orange">{t}</Tag>)}</span>
-              <span><b>风险类型：</b>{(r.risk_types || []).map(t => <Tag key={t} color="volcano">{t}</Tag>)}</span>
-              <span><b>数据来源：</b>{r.source_label || '—'}</span>
-              <span><b>检查次数：</b>{r.check_count || 0} 次</span>
-              <span><b>联络人：</b>{r.owner_name || '—'} {r.phone || ''}</span>
-            </div>
-          ),
-        }}
-        onRow={r => ({ onDoubleClick: () => setDetailSubject(r) })}
-      />
-    </>
-  )
 
   const taskTab = (
     <>
@@ -406,12 +287,30 @@ function SupervisionContent() {
         extra={<Space><Tag color="blue">模型 {model?.version || 'v2026.11'}</Tag></Space>}
       >
         <Row gutter={12} className="sp-kpis">
-          <Col span={4}><Card size="small"><Statistic title="监管对象" value={subjects.length} suffix="户" /></Card></Col>
-          <Col span={4}><Card size="small"><Statistic title="A 类 · 无事不扰" value={gradeCount.A} suffix="户" valueStyle={{ color: '#13b5a6' }} /></Card></Col>
-          <Col span={4}><Card size="small"><Statistic title="C/D 类 · 重点严管" value={gradeCount.C + gradeCount.D} suffix="户" valueStyle={{ color: '#ef5f5f' }} /></Card></Col>
-          <Col span={4}><Card size="small"><Statistic title="高风险主体" value={riskCount.high} suffix="户" valueStyle={{ color: '#f2a33c' }} /></Card></Col>
-          <Col span={4}><Card size="small"><Statistic title="核查任务" value={board.total_tasks || 0} suffix="条" /></Card></Col>
-          <Col span={4}>
+          <Col xs={12} sm={8} md={6} lg={3}>
+            <Card size="small"><Statistic title="辖区经营主体" value={SCOPE.total} suffix="户" /></Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={3}>
+            <Card size="small"><Statistic title="应报主体" value={SCOPE.shouldReport} suffix="户" /></Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={3}>
+            <Card size="small"><Statistic title="已报主体" value={SCOPE.reported} suffix="户" valueStyle={{ color: '#2f7cf6' }} /></Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={3}>
+            <Card size="small">
+              <Statistic title="年报报送率" value={SCOPE.reportRate} suffix="%" prefix={<CheckCircleOutlined />} valueStyle={{ color: '#13b5a6' }} />
+            </Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={3}>
+            <Card size="small"><Statistic title="A 类 · 无事不扰" value={gradeCount.A} suffix="户" valueStyle={{ color: '#13b5a6' }} /></Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={3}>
+            <Card size="small"><Statistic title="C/D 类 · 重点严管" value={gradeCount.C + gradeCount.D} suffix="户" valueStyle={{ color: '#ef5f5f' }} /></Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={3}>
+            <Card size="small"><Statistic title="核查任务" value={board.total_tasks || 0} suffix="条" /></Card>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={3}>
             <Card size="small">
               <Statistic title="任务完成率" value={board.done_rate || 0} suffix="%" prefix={<CheckCircleOutlined />} />
             </Card>
@@ -453,16 +352,22 @@ function SupervisionContent() {
           onChange={setActiveTab}
           className="sp-tabs"
           items={[
-            { key: 'list', label: <span><FileSearchOutlined /> 监管对象清单</span>, children: listTab },
-            { key: 'board', label: <span><AuditOutlined /> 统计看板</span>, children: <StatisticsBoard stats={board} /> },
+            {
+              key: 'list',
+              label: <span><FileSearchOutlined /> 经营主体信用风险分类查询</span>,
+              children: <CreditRiskQuery onGoStats={() => setActiveTab('board')} onGenerate={generate} />,
+            },
+            {
+              key: 'board',
+              label: <span><AuditOutlined /> 信用风险分类统计分析</span>,
+              children: <CreditRiskStats onGoQuery={() => setActiveTab('list')} />,
+            },
             { key: 'tasks', label: <span><ThunderboltOutlined /> 核查任务（{tasks.length}）</span>, children: taskTab },
             { key: 'rules', label: <span><SafetyCertificateOutlined /> 分级规则库</span>, children: rulesTab },
             { key: 'model', label: <span><ApartmentOutlined /> 模型说明</span>, children: modelTab || <Empty description="模型信息加载中" /> },
           ]}
         />
       </Card>
-
-      <SubjectDrawer subject={detailSubject} open={!!detailSubject} onClose={() => setDetailSubject(null)} />
 
       <Modal
         title={`录入核查结果 · ${findingTask?.subject_name || ''}`}

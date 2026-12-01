@@ -132,6 +132,31 @@ def get_messages(session_id: int) -> list:
     return result
 
 
+def delete_messages_since(session_id: int, from_message_id: int) -> int:
+    """删除会话中 id >= from_message_id 的所有消息（编辑问题重新回答时截断后续记录）。"""
+    if not from_message_id:
+        return 0
+    conn = get_connection()
+    with write_lock():
+        with conn:
+            cur = conn.execute(
+                "DELETE FROM chat_messages WHERE session_id = ? AND id >= ?",
+                (session_id, int(from_message_id)),
+            )
+            deleted = cur.rowcount or 0
+            row = conn.execute(
+                "SELECT MAX(id) AS max_id FROM chat_messages WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()
+            if row and row['max_id']:
+                conn.execute(
+                    "UPDATE chat_sessions SET last_message_at = "
+                    "(SELECT created_at FROM chat_messages WHERE id = ?) WHERE id = ?",
+                    (row['max_id'], session_id),
+                )
+    return deleted
+
+
 def add_message(session_id: int, role: str, content: str, file_id: str = '', metadata: dict = None) -> dict:
     """Add a message to a session."""
     conn = get_connection()
