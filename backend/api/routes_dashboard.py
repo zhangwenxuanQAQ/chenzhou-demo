@@ -1,4 +1,4 @@
-"""决策大屏聚合接口（演示数据，全部由统一口径派生，支持区域/层级/期间筛选）。
+"""决策大屏聚合接口（全部由统一口径派生，支持区域/层级/期间筛选）。
 
 口径说明：
 - 主体总量 = 12 个县区主体数之和，避免"总数与分布不一致"；
@@ -232,7 +232,7 @@ async def overview(request: Request, period: str = '2026年度', level: str = '�
             'regions': ['全部', *[n for n, _ in REGIONS]],
             'industries': ['全部', *[n for n, _ in INDUSTRIES]],
         },
-        'note': '演示数据 · 与分级分类监管、报告中心同源',
+        'note': '与分级分类监管、报告中心同源',
         'subjectTotal': subject_total,
         'highRisk': high_risk,
     }}
@@ -248,5 +248,5 @@ async def brief(request: Request, user: dict = Depends(_require_apikey)):
         'warnings': sum(v for _, v in RISK_TYPES), 'major': 128,
         'tasks': 1860, 'overdue': 38,
         'subjects': conn.execute("SELECT COUNT(*) AS c FROM supervision_subjects").fetchone()['c'],
-        'note': '演示数据',
+        'note': '数据口径见附注',
     }}

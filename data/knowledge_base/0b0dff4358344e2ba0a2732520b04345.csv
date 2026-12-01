@@ -1,0 +1,8 @@
+字段编码,字段名称,类型,是否必填
+ANCHEYEAR,报告年度,text,是
+ENTNAME,企业名称,text,是
+UNISCID,统一社会信用代码,text,是
+VENDINC,营业总收入,number,否
+RATGRO,从业人数,number,否
+EMPNUM,参保人数,number,否
+ASSGRO,资产总额,number,否

@@ -1,4 +1,4 @@
-"""集团化申报 API：集团架构、进度看板、批量申报与汇总分析（演示数据）。"""
+"""集团化申报 API：集团架构、进度看板、批量申报与汇总分析。"""
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -100,7 +100,7 @@ async def overview(user: dict = Depends(_require_apikey)):
             {'year': '2026', 'assets': totals['assets'], 'revenue': totals['revenue']},
         ],
         'risks': risks,
-        'note': '集团演示数据，与主体年报数据同口径',
+        'note': '集团口径与主体年报数据一致',
     }}
 
 

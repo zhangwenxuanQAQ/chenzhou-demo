@@ -1,6 +1,6 @@
 """演示功能种子数据：监管 / 报告 / 接口取数 / 六个扩展页。
 
-全部使用明确虚构主体，标识为「演示数据」，幂等写入。
+全部使用明确虚构主体，幂等写入。
 """
 import json
 from datetime import datetime, timedelta

@@ -45,7 +45,27 @@ export default function SkillDetailModal({
     let cancelled = false
     setLoadingTree(true)
     apiClient.getAgentSkillTree(agentName, category, dirName)
-      .then((res) => { if (!cancelled) setTree(res.data || []) })
+      .then(async (res) => {
+        if (cancelled) return
+        const items = res.data || []
+        setTree(items)
+        // 技能详情默认展示 SKILL.md（技能元数据与使用说明）
+        if (items.some((n) => n.type === 'file' && n.path === 'SKILL.md')) {
+          setLoadingFile(true)
+          try {
+            const fileRes = await apiClient.getAgentSkillFile(agentName, category, dirName, 'SKILL.md')
+            if (cancelled) return
+            setSelected({ path: 'SKILL.md', type: 'file' })
+            setFileContent(fileRes.data?.content || '')
+            setFileEncoding(fileRes.data?.encoding || 'utf-8')
+            setDirty(false)
+          } catch (e) {
+            if (!cancelled) message.error(e?.message || '读取 SKILL.md 失败')
+          } finally {
+            if (!cancelled) setLoadingFile(false)
+          }
+        }
+      })
       .catch(() => { if (!cancelled) setTree([]) })
       .finally(() => !cancelled && setLoadingTree(false))
     return () => { cancelled = true }
@@ -53,10 +73,8 @@ export default function SkillDetailModal({
 
   // 切换文件时加载内容
   const loadFile = async (path) => {
-    if (!agentName || !category || !dirName || !path || selected?.path === path && fileContent) {
-      if (selected?.path === path) return
-    }
     if (!agentName || !category || !dirName || !path) return
+    if (selected?.path === path) return
     let cancelled = false
     setLoadingFile(true)
     try {
@@ -113,7 +131,7 @@ export default function SkillDetailModal({
   // 扁平 tree → antd tree data
   const treeData = useMemo(() => {
     const dirs = new Map()
-    const nodes = tree.map((n) => ({ ...n, key: n.path }))
+    const nodes = tree.filter((n) => !!n.path).map((n) => ({ ...n, key: n.path }))
     // 构建层级
     const byParent = new Map()
     nodes.forEach((n) => {
@@ -177,12 +195,16 @@ export default function SkillDetailModal({
       width={1100}
       className="skill-detail-modal"
       destroyOnClose
+      styles={{ body: { overflow: 'hidden' } }}
     >
-      <div style={{ display: 'grid', gridTemplateColumns: '280px 1fr', gap: 16, height: '65vh' }}>
+      <div style={{
+        display: 'grid', gridTemplateColumns: '280px 1fr', gap: 16,
+        height: '65vh', minHeight: 0, overflow: 'hidden',
+      }}>
         {/* 左：目录树 */}
         <div style={{
           borderRight: '1px solid #e8eaed', paddingRight: 12, display: 'flex',
-          flexDirection: 'column', minWidth: 0,
+          flexDirection: 'column', minWidth: 0, minHeight: 0, overflow: 'hidden',
         }}>
           <div style={{ fontSize: 12, color: '#8f959e', marginBottom: 8 }}>文件目录</div>
           <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
@@ -247,7 +269,8 @@ export default function SkillDetailModal({
                 <MarkdownEditorWrapper
                   value={fileContent}
                   onChange={(v) => { setFileContent(v); setDirty(true) }}
-                  minHeight={480}
+                  minHeight={240}
+                  fill
                 />
               </div>
             )}

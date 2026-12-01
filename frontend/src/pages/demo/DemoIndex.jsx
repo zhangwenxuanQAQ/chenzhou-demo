@@ -231,7 +231,7 @@ export default function DemoIndex() {
             <div key={key} className="gov-scene-card" onClick={() => nav(`/demo/ext/${key}`)}>
               <div className="gov-scene-head"><span className="gov-tag">扩展</span></div>
               <h3>{name}</h3>
-              <p>承载标书既有二级功能，使用同一套演示数据口径。</p>
+              <p>承载标书既有二级功能。</p>
               <span className="gov-scene-go">进入扩展演示 <ArrowRightOutlined /></span>
             </div>
           ))}

@@ -365,11 +365,15 @@ def apply_sync_directives(user: dict, parsed: dict, *,
             continue
         if fill.get('value') not in (None, ''):
             data[code] = fill.get('value')
-            applied['field_fills'].append({
+            applied_fill = {
                 'code': code,
                 'value': fill.get('value'),
                 'field_name': fill.get('field_name') or '',
-            })
+            }
+            for key in ('source_label', 'source'):
+                if fill.get(key):
+                    applied_fill[key] = fill[key]
+            applied['field_fills'].append(applied_fill)
     if valid_codes:
         data = {k: v for k, v in data.items() if k in valid_codes}
 

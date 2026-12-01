@@ -590,48 +590,47 @@ class HermesAgentService:
         return self._normalize_skill_names(skills_cfg.get('disabled'))
 
     def get_skill_tree(self, name: str, category: str, skill_dir: str) -> list:
-        """递归遍历技能目录，返回文件树
+        """遍历技能目录，返回扁平节点列表（不含技能根目录本身）
 
-        节点结构：{name, path, size, type: 'file'|'dir'}
-        排序：目录在前，按名称字母序。
+        节点结构：{name, path, size?, type: 'file'|'dir'}
+        ``path`` 为相对技能根目录的正斜杠路径，例如 ``SKILL.md``、
+        ``knowledge/表单说明/字段说明.md``，可直接用于读写文件接口。
+        排序：先目录后文件，同类按名称字母序。
         """
         skill_root = self.get_agent_dir(name) / 'skills' / category / skill_dir
         if not skill_root.is_dir():
             raise AgentNotFoundError(f"技能 {category}/{skill_dir} 不存在")
 
-        def _walk(node: Path, rel: str) -> dict:
-            node_name = node.name
-            full_rel = '' if not rel else f'{rel}/{node_name}'
-            children = []
-            if node.is_dir():
-                entries = []
-                for child in sorted(node.iterdir(), key=lambda p: p.name.lower()):
-                    if child.name.startswith('.'):
-                        continue
-                    if child.is_dir():
-                        entries.append(_walk(child, full_rel))
-                    else:
-                        try:
-                            size = child.stat().st_size
-                        except OSError:
-                            size = 0
-                        entries.append({
-                            'name': child.name,
-                            'path': f'{full_rel}/{child.name}',
-                            'size': size,
-                            'type': 'file',
-                        })
-                # 目录在前
-                entries.sort(key=lambda x: (0 if x['type'] == 'dir' else 1, x['name']))
-                children = entries
-            return {
-                'name': node_name,
-                'path': full_rel,
-                'type': 'dir',
-                'children': children,
-            }
+        nodes = []
 
-        return [_walk(p, '') for p in [skill_root]]
+        def _walk(folder: Path, prefix: str) -> None:
+            entries = []
+            for child in sorted(folder.iterdir(), key=lambda p: p.name.lower()):
+                if child.name.startswith('.'):
+                    continue
+                if child.is_dir():
+                    entries.append((0, child))
+                elif child.is_file():
+                    entries.append((1, child))
+            for _, child in sorted(entries, key=lambda x: (x[0], x[1].name.lower())):
+                rel = f'{prefix}/{child.name}' if prefix else child.name
+                if child.is_dir():
+                    nodes.append({'name': child.name, 'path': rel, 'type': 'dir'})
+                    _walk(child, rel)
+                else:
+                    try:
+                        size = child.stat().st_size
+                    except OSError:
+                        size = 0
+                    nodes.append({
+                        'name': child.name,
+                        'path': rel,
+                        'size': size,
+                        'type': 'file',
+                    })
+
+        _walk(skill_root, '')
+        return nodes
 
     def read_skill_file(self, name: str, category: str, skill_dir: str, path: str) -> dict:
         """读取技能目录下的单个文件文本内容

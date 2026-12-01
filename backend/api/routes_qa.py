@@ -186,7 +186,6 @@ async def qa_chat_stream(request: Request, user: dict = Depends(_require_apikey)
     snapshot = context_sync_service.build_snapshot(
         user, report_id=focus_report_id, client_state=client_state)
     system_prompt = context_sync_service.build_system_prompt(snapshot, mode='qa')
-    report_stats = filing_service.get_qa_reports_stats(user['id'], focus_report_id)
 
     chat_service.add_message(session_id, 'user', question, file_id)
 
@@ -204,22 +203,7 @@ async def qa_chat_stream(request: Request, user: dict = Depends(_require_apikey)
                 'bot_id': session.get('bot_id'),
                 'bot_name': (bot or {}).get('name', ''),
             })
-            # 真实发生的上下文加载步骤：把当前用户全部报告与信息项注入 Hermes
-            yield _sse({
-                'type': 'tool_start',
-                'tool_call_id': 'ctx-load',
-                'name': '读取年度报告与表单信息项',
-                'arguments': (f"user_id={user['id']}, "
-                              f"report_id={focus_report_id or '全部报告'}"),
-            })
-            yield _sse({
-                'type': 'tool_result',
-                'tool_call_id': 'ctx-load',
-                'name': '读取年度报告与表单信息项',
-                'result': (f"已加载 {report_stats['report_count']} 份年度报告、"
-                           f"{report_stats['fields_count']} 个信息项，以及企业画像、"
-                           "历史填报与当前状态，并作为系统提示词注入 Hermes Agent"),
-            })
+            # 上下文加载与系统提示词注入属于内部步骤，不向前端推送展示
             hermes = agent_service.get_service()
             fallback_used = not hermes.model_reachable(agent_name)
 

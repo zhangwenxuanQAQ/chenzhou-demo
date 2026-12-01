@@ -8,13 +8,14 @@ const API_BASE = '/api'
  * 与后端 hermes_agent.service.chat_stream 的 openai 风格帧兼容。
  */
 async function streamChat(base, path, body, {
-  onDelta, onReason, onEvent, onToolStart, onToolEnd, onCorrect, onDone, onError,
+  onDelta, onReason, onEvent, onToolStart, onToolEnd, onCorrect, onDone, onError, signal,
 }) {
   const apiKey = localStorage.getItem('apiKey') || ''
   const resp = await fetch(base + path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-API-Key': apiKey },
     body: JSON.stringify(body),
+    signal,
   })
   if (!resp.ok) {
     let detail = `HTTP ${resp.status}`
@@ -417,6 +418,7 @@ export const apiClient = {
   exportReport: (id, format = 'docx') => api.get(`/reports/${id}/export`, {
     params: { format }, responseType: 'blob',
   }),
+  deleteReport: (id) => api.delete(`/reports/${id}`),
 
   // 部门接口取数
   listIntegrationSources: () => api.get('/integration/sources'),
@@ -452,12 +454,29 @@ export const apiClient = {
   getQaFlowSessionMessages: (id) => api.get(`/qa/flow/sessions/${id}/messages`),
   deleteQaFlowSession: (id) => api.delete(`/qa/flow/sessions/${id}`),
 
-  // Knowledge Base
+  // Knowledge Base（旧版扁平文档接口，保留兼容）
   getKbDocuments: (category) => api.get('/kb', { params: { category } }),
   searchKb: (q) => api.get('/kb/search', { params: { q } }),
   addKbDoc: (data) => api.post('/kb', data),
   uploadKbFile: (formData) => api.post('/kb/upload', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
   deleteKbDoc: (id) => api.delete(`/kb/${id}`),
+
+  // ── 知识库（目录树 + 文件 + 技能同步） ─────────────────────────────
+  kbTree: () => api.get('/knowledge/tree'),
+  kbFiles: (params = {}) => api.get('/knowledge/files', { params }),
+  kbFileContent: (id) => api.get(`/knowledge/files/${id}/content`),
+  kbDownloadFile: (id) => api.get(`/knowledge/files/${id}/download`, { responseType: 'blob' }),
+  kbCreateDir: (data) => api.post('/knowledge/dirs', data),
+  kbRenameDir: (id, data) => api.put(`/knowledge/dirs/${id}/rename`, data),
+  kbMoveDir: (id, data) => api.put(`/knowledge/dirs/${id}/move`, data),
+  kbDeleteDir: (id) => api.delete(`/knowledge/dirs/${id}`),
+  kbUploadDir: (formData) => api.post('/knowledge/dirs/upload', formData, { timeout: 120000 }),
+  kbUploadFiles: (formData) => api.post('/knowledge/files/upload', formData, { timeout: 120000 }),
+  kbCreateTextFile: (data) => api.post('/knowledge/files/text', data),
+  kbUpdateFile: (id, data) => api.put(`/knowledge/files/${id}`, data),
+  kbDeleteFile: (id) => api.delete(`/knowledge/files/${id}`),
+  kbSkillStatus: () => api.get('/knowledge/skill'),
+  kbSync: () => api.post('/knowledge/sync'),
   // ── 智能体 config.yaml ─────────────────────────────
   getConfigYaml: (name) => api.get(`/agents/${name}/config`),
   saveConfigYaml: (name, content, label = '', note = '') =>

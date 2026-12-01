@@ -271,7 +271,7 @@ function SupervisionContent() {
             <div className="sp-expand">
               <span><b>风险标签：</b>{(r.tags || []).map(t => <Tag key={t} color="orange">{t}</Tag>)}</span>
               <span><b>风险类型：</b>{(r.risk_types || []).map(t => <Tag key={t} color="volcano">{t}</Tag>)}</span>
-              <span><b>数据来源：</b>{r.source_label || '演示数据'}</span>
+              <span><b>数据来源：</b>{r.source_label || '—'}</span>
               <span><b>检查次数：</b>{r.check_count || 0} 次</span>
               <span><b>联络人：</b>{r.owner_name || '—'} {r.phone || ''}</span>
             </div>
@@ -403,7 +403,7 @@ function SupervisionContent() {
       <Card
         className="sp-hero"
         title={<span><SafetyCertificateOutlined /> 分级分类监管</span>}
-        extra={<Space><Tag color="blue">模型 {model?.version || 'v2026.11'}</Tag><Tag color="gold">演示数据</Tag></Space>}
+        extra={<Space><Tag color="blue">模型 {model?.version || 'v2026.11'}</Tag></Space>}
       >
         <Row gutter={12} className="sp-kpis">
           <Col span={4}><Card size="small"><Statistic title="监管对象" value={subjects.length} suffix="户" /></Card></Col>

@@ -54,6 +54,16 @@ const QR_IMAGE = (() => {
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg)
 })()
 
+// 联络员登录：短信验证码，每次点击「获取验证码」随机生成（演示环境自动填入）
+const randomSmsCode = () => {
+  const digits = new Uint8Array(6)
+  if (window.crypto?.getRandomValues) {
+    window.crypto.getRandomValues(digits)
+    return Array.from(digits, d => String(d % 10)).join('')
+  }
+  return Array.from({ length: 6 }, () => Math.floor(Math.random() * 10)).join('')
+}
+
 // 经营者登录：数字 + 字母图形验证码
 const CAPTCHA_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const randomCaptcha = () =>
@@ -78,6 +88,7 @@ export default function UserLogin() {
   const [lContact, setLContact] = useState('')
   const [lPhone,   setLPhone]   = useState('')
   const [lSms,     setLSms]     = useState('')
+  const [smsCode,  setSmsCode]  = useState('')   // 本次随机生成的短信验证码
   const [countdown, setCountdown] = useState(0)
   const countdownRef = useRef(null)
 
@@ -103,11 +114,14 @@ export default function UserLogin() {
 
   const sendSms = () => {
     if (!/^1[3-9]\d{9}$/.test(lPhone)) { message.warning('请输入正确的手机号'); return }
-    // 演示环境：验证码自动填入，无需真实短信
-    setLSms('123456')
-    message.success('验证码已发送，请注意查收')
+    // 演示环境：每次随机生成 6 位验证码并自动填入，无需真实短信
+    const code = randomSmsCode()
+    setSmsCode(code)
+    setLSms(code)
+    message.success(`验证码已发送，本次演示验证码：${code}`)
     if (countdown <= 0) {
-      setCountdown(60)
+      // 重发等待时间：30 秒
+      setCountdown(30)
       countdownRef.current = setInterval(() => {
         setCountdown(c => {
           if (c <= 1) { clearInterval(countdownRef.current); return 0 }
@@ -121,8 +135,9 @@ export default function UserLogin() {
     if (!lCredit.trim())     { message.warning('请输入统一社会信用代码/注册号'); return }
     if (!lName.trim())       { message.warning('请输入企业（个体、农专）名称'); return }
     if (!/^1[3-9]\d{9}$/.test(lPhone)) { message.warning('请输入联络员手机号码'); return }
+    if (!smsCode)            { message.warning('请先点击「获取验证码」'); return }
     if (!lSms)               { message.warning('请输入验证码'); return }
-    if (lSms !== '123456')   { message.error('验证码错误，请重新输入'); return }
+    if (lSms !== smsCode)    { message.error('验证码错误，请重新输入或重新获取'); return }
     // 按统一社会信用代码/注册号精确匹配经营主体（验证码登录，不校验密码）。
     // 匹配到即用该主体自己的 API Key，确保报告/历史数据按账号隔离。
     const res = findEnterpriseUserByAccount(lCredit.trim())

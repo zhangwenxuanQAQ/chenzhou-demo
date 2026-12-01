@@ -120,7 +120,8 @@ textarea / number / date / select），options 为下拉选项（label 为显示
   "answer": "对用户问题的简洁回答（如需反问放在这里）",
   "follow_up_options": ["后续操作或关联问题1", "后续操作或关联问题2", "后续操作或关联问题3"],
   "field_fills": [
-    {{"code": "字段编码", "value": "提取到的值", "field_name": "字段中文名"}}
+    {{"code": "字段编码", "value": "提取到的值", "field_name": "字段中文名",
+      "source_label": "数据来源（仅当值来自接口取数建议时填写，必须原样取自工具返回）"}}
   ],
   "field_options": [
     {{"code": "字段编码", "field_name": "字段中文名",
@@ -137,6 +138,8 @@ textarea / number / date / select），options 为下拉选项（label 为显示
   value。
 - field_fills 的 value 同理，必须与 field_options 里该字段的 option
   `value` 对应（不是写中文 label）。
+- 当 field_fills 的值来自「工具返回数据」中的 `interface_suggestions` 时，
+  source_label 必须原样拷贝该建议项的 source_label；其它来源不要编造来源。
 - 「next_step」是**可选**的：当前步骤必填项未全 filled 时**必须**为
   ""；全部 filled 后返回下一步 title；整个表单最后一步返回 "提交"。
 - 严格合法 JSON，不要带尾逗号、不要中文引号、不要注释。
@@ -210,6 +213,11 @@ FILLING_TOOL_SYSTEM_PROMPT = """\
   当用户问"我的单位信息？""我们公司的统一社会信用代码""我刚填的联
   系电话是多少"等关于**当前操作用户**的问题时，优先从这里取值写入
   field_fills，**禁止编造**。
+- `get_interface_suggestions`：**返回「接口取数建议」**（字段编码 code / 中文名 field /
+  建议值 suggested / 来源 source_label / 差异说明 advice）。当用户询问「根据接口数据
+  推荐填写值」「税务/社保数据怎么填」「能否用接口值回填」时，优先从这里取值写入
+  field_fills，并**必须**把该建议的 source_label 原样写入 field_fills.source_label，
+  禁止编造来源；没有匹配到当前表单字段的建议必须丢弃。
 - `get_history_submissions`：**返回「相同模板的历史填报记录」**，
   按 update_time 倒序，最多 N 条，字段含 `user` / `template_name` /
   `fields`（code->value）/ `status` / `progress`。当用户问"上次我填
@@ -223,7 +231,8 @@ FILLING_TOOL_SYSTEM_PROMPT = """\
   等动作时，你可以在 field_fills 里**一次性**输出多个 code 的值，
   前端会以表格区形式展示回填内容，让用户可一键确认。
 - 仅当数据确实来自工具时，才在 answer 末尾附加「已为您回填 N 个已有
-  数据（来源：当前用户资料 / 历史填报）」。
+  数据（来源：当前用户资料 / 历史填报 / 具体接口来源）」；接口建议必须在
+  field_fills.source_label 中标注来源。
 - 工具输出数据为空时，明确告知用户"暂无可复用数据，请告诉我具体值"。
 
 ## 关键约束（防止回填错误编码）

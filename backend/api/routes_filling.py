@@ -204,11 +204,15 @@ def _filter_fills(field_fills: list, fields: list) -> list:
         if code in seen:
             continue
         seen.add(code)
-        out.append({
+        item = {
             'code': code,
             'value': value,
             'field_name': f.get('field_name') or '',
-        })
+        }
+        for key in ('source_label', 'source'):
+            if f.get(key):
+                item[key] = f[key]
+        out.append(item)
     return out
 
 
@@ -472,6 +476,17 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
                                     or '已根据当前表单快照给出处理建议，可继续追问具体字段。')
             combines = list(parsed.get('field_fills') or [])
             combines.extend(parsed_sync.get('field_fills') or [])
+            # 模型漏写来源时，按接口建议表补齐，保证推荐值可追溯
+            try:
+                from api.routes_integration import build_suggestions
+                sug_by_code = {s.get('code'): s for s in build_suggestions() if s.get('code')}
+                for _f in combines:
+                    if isinstance(_f, dict) and not (_f.get('source_label') or _f.get('source')):
+                        _s = sug_by_code.get(_f.get('code'))
+                        if _s:
+                            _f['source_label'] = _s.get('source_label') or _s.get('source')
+            except Exception:
+                pass
             parsed_sync['field_fills'] = combines
             applied = context_sync_service.apply_sync_directives(
                 user, parsed_sync, record_id=record['id'],

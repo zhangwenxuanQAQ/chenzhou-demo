@@ -1,9 +1,9 @@
 """报告正文生成。
 
 把库内的经营主体、年报填报、分级监管、核查任务等数据聚合成公文体例段落，
-供「报告中心」在线生成与演示数据初始化共用，避免正文与真实数据脱节。
+供「报告中心」在线生成与初始化共用，避免正文与真实数据脱节。
 
-所有段落结尾标注「（演示数据）」，数字均来自本地演示库实时聚合。
+数字均来自本地库实时聚合，段落不再附加演示标注。
 """
 import json
 import re
@@ -23,7 +23,9 @@ ENTERPRISE_METRICS = [
 RISK_LABEL = {'high': '高风险（重点监管）', 'medium': '中风险（常规监管）', 'low': '低风险（宽松监管）'}
 CREDIT_LABEL = {'A': '优秀', 'B': '良好', 'C': '合格', 'D': '不合格/失信'}
 
-NOTE = '（演示数据）'
+NOTE = ''
+# 生成参数「等级」→ 库内监管等级映射，用于按所选等级组织正文重点
+RISK_PARAM_MAP = {'高风险': 'high', '中风险': 'medium', '低风险': 'low'}
 
 
 def _loads(value, default=None):
@@ -334,14 +336,23 @@ def _supervision_sections(conn, names, payload, snapshot):
         f'{CREDIT_LABEL.get(k, k)} {snapshot["by_credit"][k]} 户'
         for k in sorted(snapshot['by_credit']) if snapshot['by_credit'][k]
     ) or '暂无信用等级数据'
-    top_high = [r for r in conn.execute(
-        "SELECT name, risk_score, credit_level FROM supervision_subjects WHERE risk_level='high' "
-        "ORDER BY risk_score DESC LIMIT 3").fetchall()]
-    high_text = '、'.join(f'{r["name"]}（风险分 {r["risk_score"]}）' for r in top_high) or '暂无高风险主体'
+    # 「生成参数」所选等级决定重点监管对象的筛选口径
+    focus_label = (payload.get('risk') or '').strip() or '全部等级'
+    focus_level = RISK_PARAM_MAP.get(focus_label)
+    if focus_level:
+        focus_rows = [dict(r) for r in conn.execute(
+            "SELECT name, risk_score, credit_level FROM supervision_subjects WHERE risk_level=? "
+            "ORDER BY risk_score DESC LIMIT 3", (focus_level,)).fetchall()]
+    else:
+        focus_rows = [dict(r) for r in conn.execute(
+            "SELECT name, risk_score, credit_level FROM supervision_subjects "
+            "ORDER BY risk_score DESC LIMIT 3").fetchall()]
+    focus_text = '、'.join(f'{r["name"]}（风险分 {r["risk_score"]}）' for r in focus_rows) or '暂无符合条件主体'
     facts['分级分类结果'] = (
         f'按「信用等级 + 数据异常率 + 行业风险」三维评分，{total} 户中高风险 {high} 户'
         f'（占 {round(high / total * 100, 1) if total else 0}%）、中风险 {medium} 户、低风险 {low} 户；'
-        f'信用分布为 {credit_dist}。重点监管对象：{high_text}。{NOTE}'
+        f'信用分布为 {credit_dist}。本次生成参数等级为「{focus_label}」，'
+        f'该等级重点监管对象：{focus_text}。{NOTE}'
     )
 
     facts['异常分布与归因'] = (
@@ -364,7 +375,7 @@ def _supervision_sections(conn, names, payload, snapshot):
         f'加密提醒与属地催报；二是对 {high} 户高风险主体实行「一户一档」跟踪，压减逾期未完成任务；'
         f'三是持续扩充跨部门归集字段，提升规则命中精度。{NOTE}'
     )
-    return [(n, facts.get(n, f'{n}相关情况详见数据来源说明{NOTE}')) for n in names]
+    return [(n, facts.get(n, f'{n}相关情况详见数据来源说明。')) for n in names]
 
 
 def _city_sections(conn, names, payload, snapshot):
@@ -399,7 +410,7 @@ def _city_sections(conn, names, payload, snapshot):
         f'二是围绕 {industry_rows[0]["industry"] if industry_rows else "重点行业"} 等集中行业开展专项数据核验；'
         f'三是将核查结论回流信用评价，形成「发现—提醒—整改—校验」闭环。{NOTE}'
     )
-    return [(n, facts.get(n, f'{n}相关情况详见数据来源说明{NOTE}')) for n in names]
+    return [(n, facts.get(n, f'{n}相关情况详见数据来源说明。')) for n in names]
 
 
 def _industry_sections(conn, names, payload, snapshot):
@@ -430,7 +441,7 @@ def _industry_sections(conn, names, payload, snapshot):
         f'建议围绕 {industry_rows[0]["industry"] if industry_rows else "主导产业"}开展产业链协同与政策精准匹配，'
         f'对信用优秀主体减少核查频次、优先推送惠企政策，对高风险主体实施重点监管。{NOTE}'
     )
-    return [(n, facts.get(n, f'{n}相关情况详见数据来源说明{NOTE}')) for n in names]
+    return [(n, facts.get(n, f'{n}相关情况详见数据来源说明。')) for n in names]
 
 
 def build_sections(conn, template, payload, user_id=None):
@@ -460,4 +471,11 @@ def build_sections(conn, template, payload, user_id=None):
     for idx, (name, content) in enumerate(pairs, 1):
         prefix = numerals[idx - 1] if idx <= len(numerals) else str(idx)
         sections.append({'no': idx, 'title': f'{prefix}、{name}', 'name': name, 'content': content})
+    # 把「生成参数 → 等级」写进首段，使手动切换的等级在各类报告中都可见、可追溯
+    risk_label = (payload.get('risk') or '').strip()
+    if risk_label and sections:
+        note = ('本次生成参数：监管等级「全部等级」，不设风险筛选。'
+                if risk_label == '全部等级'
+                else f'本次生成参数：监管等级「{risk_label}」，正文重点按该等级口径组织。')
+        sections[0]['content'] = note + sections[0]['content']
     return sections

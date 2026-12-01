@@ -1,4 +1,4 @@
-"""分级分类监管 API（演示数据，按登录用户隔离写操作）。"""
+"""分级分类监管 API（按登录用户隔离写操作）。"""
 import json
 from datetime import datetime
 
@@ -49,7 +49,7 @@ async def list_subjects(request: Request,
     for row in rows:
         row['tags'] = _loads(row.pop('tags_json', '[]'), [])
         row['risk_types'] = _loads(row.pop('risk_types', '[]'), [])
-        row['source_label'] = '演示数据 · ' + (row.get('source') or '')
+        row['source_label'] = row.get('source') or ''
         breakdown = _score_breakdown(row)
         row['total_score'] = breakdown['total']
         row['grade'] = breakdown['grade']
@@ -175,7 +175,7 @@ async def stats(request: Request, user: dict = Depends(_require_apikey)):
     return {"code": 0, "data": {
         "by_risk": by_risk, "by_industry": by_industry,
         "by_task": by_task, "officers": officers,
-        "note": "演示数据",
+        "note": "数据口径见附注",
     }}
 
 
@@ -281,7 +281,7 @@ async def subject_detail(subject_id: int, request: Request, user: dict = Depends
     subject = dict(row)
     subject['tags'] = _loads(subject.get('tags_json', '[]'), [])
     subject['risk_types'] = _loads(subject.get('risk_types', '[]'), [])
-    subject['source_label'] = '演示数据 · ' + (subject.get('source') or '')
+    subject['source_label'] = subject.get('source') or ''
     breakdown = _score_breakdown(subject)
     tasks = [dict(t) for t in conn.execute(
         "SELECT t.*, s.name AS subject_name FROM supervision_tasks t "
@@ -312,7 +312,7 @@ async def subject_detail(subject_id: int, request: Request, user: dict = Depends
             "focus": subject['risk_types'] or ['日常监测'],
             "nextCheck": subject.get('last_check_at') or '未开展',
         },
-        "note": "演示数据",
+        "note": "数据口径见附注",
     }}
 
 
@@ -359,7 +359,7 @@ async def statistics(request: Request, user: dict = Depends(_require_apikey)):
         "done_rate": round(done / total_tasks * 100, 1) if total_tasks else 0,
         "officers": officers, "rectification": rectification,
         "backlog": overdue_rows,
-        "note": "演示数据",
+        "note": "数据口径见附注",
     }}
 
 

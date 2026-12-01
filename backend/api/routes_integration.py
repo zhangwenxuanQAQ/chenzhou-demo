@@ -99,9 +99,8 @@ async def list_calls(request: Request, trace_id: str = None, entity_id: str = No
     return {"code": 0, "data": rows}
 
 
-@router.get("/suggestions")
-async def suggestions(request: Request, entity_id: str = None, user: dict = Depends(_require_apikey)):
-    """5 条差异规则，返回可直接回填的建议值与口径说明。"""
+def build_suggestions():
+    """5 条差异规则，返回可直接回填的建议值与口径说明（供其它路由复用）。"""
     conn = database.get_connection()
     row = conn.execute(
         "SELECT value_json FROM integration_calls WHERE status='success' ORDER BY id DESC LIMIT 1"
@@ -129,4 +128,13 @@ async def suggestions(request: Request, entity_id: str = None, user: dict = Depe
          'advice': (t2_debt < t2_assets) and '资产负债结构正常' or '资产小于负债，请核实对外担保',
          'source_label': '税务 T2 · 2026-06-18'},
     ]
-    return {"code": 0, "data": {"entity_id": entity_id or 'DEMO-CZ-0001', "items": items, "note": "演示数据"}}
+    return items
+
+
+@router.get("/suggestions")
+async def suggestions(request: Request, entity_id: str = None, user: dict = Depends(_require_apikey)):
+    return {"code": 0, "data": {
+        "entity_id": entity_id or 'DEMO-CZ-0001',
+        "items": build_suggestions(),
+        "note": "数据口径见附注",
+    }}

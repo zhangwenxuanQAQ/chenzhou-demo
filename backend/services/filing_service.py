@@ -231,7 +231,16 @@ def build_fill_tools_payload(user: dict, template_id: int, limit: int = 5) -> di
             history.append(d)
     except Exception:
         pass
-    return {'user_profile': user_profile, 'history': history}
+
+    # 接口取数建议作为第三类工具数据，供助手推荐填写值并标注来源
+    interface_suggestions = []
+    try:
+        from api.routes_integration import build_suggestions
+        interface_suggestions = build_suggestions()
+    except Exception:
+        pass
+    return {'user_profile': user_profile, 'history': history,
+            'interface_suggestions': interface_suggestions}
 
 
 # ==================== 智能问答：全部报告上下文注入 ====================
@@ -399,11 +408,16 @@ def parse_filling_response(raw: str) -> dict:
                     code = (item.get('code') or '').strip()
                     value = item.get('value')
                     if code and value not in (None, ''):
-                        fills.append({
+                        fill = {
                             'code': code,
                             'value': value,
                             'field_name': item.get('field_name', ''),
-                        })
+                        }
+                        # 接口取数建议必须把来源透传到前端展示
+                        for key in ('source_label', 'source'):
+                            if item.get(key):
+                                fill[key] = item[key]
+                        fills.append(fill)
                 # 枚举候选项（前端以 chips 方式渲染，可点选填表）
                 # 兼容三种格式:
                 #   [{"label": "企业法人", "value": "2"}]   新版

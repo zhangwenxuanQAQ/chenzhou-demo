@@ -193,7 +193,7 @@ export const AuthProvider = ({ children }) => {
       login_method: loginMethod,
     }
     mockLoginAs(u)
-    // 用管理端入库资料覆盖演示数据，避免顶部信息出现手机号等错误值
+    // 用管理端入库资料覆盖默认数据，避免顶部信息出现手机号等错误值
     return refreshManagedUser(u, loginMethod)
   }
 

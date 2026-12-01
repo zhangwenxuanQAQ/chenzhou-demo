@@ -36,6 +36,7 @@ from api import (
     routes_integration,
     routes_extensions,
     routes_knowledge,
+    routes_knowledge_base,
     routes_roles,
     routes_annual_reports,
     routes_dashboard,
@@ -91,6 +92,14 @@ try:
     logger.info("Hermes home bootstrapped: %s", _hermes_home)
 except Exception as e:
     logger.warning("Hermes home bootstrap failed: %s", e)
+
+# 知识库：确保 default 智能体的「知识库知识查询」技能存在，并全量同步目录/文件
+try:
+    from services import knowledge_base
+    _kb_sync = knowledge_base.ensure_skill()
+    logger.info("Knowledge base skill synced: %s", _kb_sync)
+except Exception as e:
+    logger.warning("Knowledge base skill init failed: %s", e)
 
 
 # Create FastAPI app
@@ -300,6 +309,7 @@ app.include_router(routes_reports.router)
 app.include_router(routes_integration.router)
 app.include_router(routes_extensions.router)
 app.include_router(routes_knowledge.router)
+app.include_router(routes_knowledge_base.router)
 app.include_router(routes_roles.router)
 app.include_router(routes_annual_reports.router)
 app.include_router(routes_dashboard.router)

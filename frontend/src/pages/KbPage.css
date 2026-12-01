@@ -1,0 +1,120 @@
+/* 知识库：左侧目录树 + 右侧文件列表 */
+.kb-page {
+  overflow: hidden;
+  gap: 0;
+  padding: 16px;
+}
+
+/* ── 顶部 ─────────────────────────────────────────── */
+.kb-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #eef1f4;
+  flex-shrink: 0;
+}
+.kb-header-left { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.kb-title { margin: 0; font-size: 18px; font-weight: 600; color: #1f2329; }
+.kb-title .anticon { color: #1677ff; margin-right: 8px; }
+.kb-stats { display: flex; align-items: center; gap: 16px; font-size: 13px; color: #646a73; }
+.kb-stat b { color: #1f2329; font-size: 15px; margin: 0 2px; }
+.kb-sync-badge {
+  display: inline-flex; align-items: center; font-size: 12px; color: #8a9099;
+  background: #f5f6f7; border: 1px solid #e9ecf0; border-radius: 14px; padding: 4px 12px;
+  white-space: nowrap;
+}
+.kb-sync-badge.ok { color: #389e0d; background: #f6ffed; border-color: #b7eb8f; }
+
+/* ── 主体两栏 ─────────────────────────────────────── */
+.kb-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: 14px;
+  padding-top: 14px;
+}
+.kb-left, .kb-right {
+  background: #fff;
+  border: 1px solid #eef1f4;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.kb-left { width: 306px; min-width: 306px; }
+.kb-right { flex: 1 1 auto; min-width: 0; }
+
+.kb-pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid #f0f2f5;
+  flex-shrink: 0;
+  min-height: 42px;
+}
+.kb-pane-title { font-size: 14px; font-weight: 600; color: #1f2329; }
+.kb-pane-title .anticon { color: #faad14; margin-right: 6px; }
+
+.kb-left-toolbar {
+  display: flex;
+  gap: 6px;
+  padding: 10px 12px 0;
+  flex-shrink: 0;
+}
+.kb-left-toolbar.second { padding-top: 6px; padding-bottom: 10px; border-bottom: 1px solid #f5f6f7; }
+.kb-left-toolbar .ant-btn { flex: 1; }
+
+.kb-tree-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 8px 6px; }
+.kb-tree .ant-tree-node-content-wrapper { padding: 2px 4px !important; border-radius: 6px; }
+.kb-tree .ant-tree-treenode { padding-bottom: 2px; width: 100%; }
+.kb-tree-title { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; }
+.kb-tree-folder { color: #faad14; font-size: 15px; flex-shrink: 0; }
+.kb-tree-folder.root { color: #1677ff; }
+.kb-tree-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.kb-tree-title.is-root .kb-tree-name { font-weight: 600; }
+.kb-tree-count {
+  flex-shrink: 0; min-width: 20px; height: 18px; line-height: 18px; padding: 0 5px;
+  text-align: center; font-size: 11px; color: #8a9099;
+  background: #f2f3f5; border-radius: 9px;
+}
+.kb-tree-drag { color: #c4c8cf; font-size: 11px; flex-shrink: 0; opacity: 0; }
+.kb-tree .ant-tree-treenode:hover .kb-tree-drag { opacity: 1; }
+
+.kb-tree-tip {
+  flex-shrink: 0; padding: 8px 12px; font-size: 11px; line-height: 1.6;
+  color: #8a9099; background: #fafbfc; border-top: 1px solid #f0f2f5;
+}
+
+/* ── 右侧文件区 ───────────────────────────────────── */
+.kb-right-head { align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.kb-right-head .ant-breadcrumb { font-size: 13px; }
+.kb-right-sub { margin-top: 6px; font-size: 12px; color: #8a9099; }
+.kb-right-sub b { color: #1f2329; }
+.kb-right-count { margin-left: 12px; }
+.kb-search { width: 200px; }
+.kb-table-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.kb-table .ant-table-wrapper { display: block; }
+.kb-table .ant-table-wrapper .ant-spin-nested-loading,
+.kb-table .ant-table-wrapper .ant-spin-container { display: block; }
+.kb-table .ant-table-wrapper .ant-table-pagination { margin-top: 12px !important; display: flex; justify-content: center; }
+.kb-file-name { font-weight: 500; color: #1f2329; }
+.kb-file-name:hover { color: #1677ff; }
+
+/* ── 弹窗 ─────────────────────────────────────────── */
+.kb-modal-hint { font-size: 12px; color: #8a9099; margin-bottom: 12px; line-height: 1.6; }
+.kb-file-editor {
+  font-family: 'SF Mono', Monaco, Consolas, 'Courier New', monospace;
+  font-size: 12.5px; line-height: 1.7;
+}
+.kb-binary-hint { text-align: center; padding: 28px 12px; color: #8a9099; font-size: 13px; }
+.kb-binary-hint p { margin: 8px 0 0; }
+
+@media (max-width: 1100px) {
+  .kb-left { width: 250px; min-width: 250px; }
+  .kb-search { width: 150px; }
+}

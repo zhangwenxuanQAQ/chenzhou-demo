@@ -1,15 +1,17 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Button, Input, Select, Tooltip, Upload, Empty, Spin, Tag,
+  Button, Input, Select, Tooltip, Upload, Empty, Spin, Tag, message, Popconfirm,
 } from 'antd'
 import {
   RobotOutlined, SendOutlined, PlusOutlined, DeleteOutlined, PaperClipOutlined,
   ThunderboltOutlined, ToolOutlined, FileTextOutlined, MessageOutlined,
+  CustomerServiceOutlined, EditOutlined, CopyOutlined, ReloadOutlined,
 } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { useAuth } from '../../context'
 import apiClient from '../../services/api'
+import { copyText } from '../../utils/clipboard'
 import GovShell from './GovShell'
 import './QaPortal.css'
 
@@ -23,12 +25,9 @@ const SUGGESTIONS = [
   '总结一下最新年度报告的填报情况',
 ]
 
-const updateLast = (list, updater) => {
-  if (!list.length) return list
-  const next = [...list]
-  next[next.length - 1] = updater(next[next.length - 1])
-  return next
-}
+const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+const nowTime = () => dayjs().format('HH:mm:ss')
+const patchById = (list, id, updater) => (list || []).map(m => (m.id === id ? updater(m) : m))
 
 const safeJson = (text) => {
   if (!text) return null
@@ -49,6 +48,22 @@ const stripSyncLines = (text) => {
   return idx >= 0 ? s.slice(0, idx).trimEnd() : s
 }
 
+/** 人工客服演示回复：转人工后由人工接管后续消息，不再调用智能问答接口 */
+const humanReply = (question) => {
+  const q = String(question || '')
+  if (/进度|截止|什么时候|何时|状态/.test(q)) {
+    return '您好，人工客服已收到您的问题，正在核查您名下年度报告的最新状态，请稍候，我们会尽快回复具体进度。'
+  }
+  if (/字段|怎么填|口径|必填/.test(q)) {
+    return '您好，关于字段填报口径的问题已记录，人工客服将结合您已填数据核实后回复，请您稍等。'
+  }
+  return '您好，人工客服已收到您的问题，正在核实相关信息，请稍候几分钟，我们会尽快答复您。'
+}
+
+/** 内部上下文加载 / 提示词注入步骤不对用户展示（兼容历史会话残留数据） */
+const visibleSteps = (steps) => (steps || []).filter(
+  (s) => !/读取年度报告与表单信息项|系统提示词注入|ctx-load/.test(s.name || ''))
+
 export default function QaPortal() {
   const nav = useNavigate()
   const { user, logout } = useAuth()
@@ -65,6 +80,9 @@ export default function QaPortal() {
   const [loading, setLoading] = useState(false)
   const [booting, setBooting] = useState(true)
   const [pageHeight, setPageHeight] = useState(620)
+  const [humanMode, setHumanMode] = useState(false)
+  const [editingId, setEditingId] = useState(null)
+  const [editText, setEditText] = useState('')
 
   const pageRef = useRef(null)
   const chatBodyRef = useRef(null)
@@ -109,6 +127,7 @@ export default function QaPortal() {
     if (botId) loadSessions(botId)
     setSessionId(null)
     setChatList([])
+    setEditingId(null)
   }, [botId, loadSessions])
 
   useLayoutEffect(() => {
@@ -128,12 +147,19 @@ export default function QaPortal() {
 
   const openSession = async (sid) => {
     setSessionId(sid)
+    setEditingId(null)
     try {
       const res = await apiClient.getMessages(sid)
-      setChatList((res.data || []).map(m => ({
-        role: m.role,
+      const raw = res.data || []
+      const stamp = Date.now()
+      setChatList(raw.map((m, idx) => ({
+        ...m,
+        id: `hist-${stamp}-${idx}`,
         content: m.content || '',
-        time: m.created_at ? dayjs(m.created_at).format('HH:mm') : '',
+        time: m.created_at ? dayjs(m.created_at).format('HH:mm:ss') : '',
+        question: m.role === 'assistant' && raw[idx - 1]?.role === 'user'
+          ? (raw[idx - 1].content || '')
+          : undefined,
       })))
     } catch {
       setChatList([])
@@ -177,43 +203,44 @@ export default function QaPortal() {
     }
   }
 
-  const send = async (text = input, fileMeta = pendingFile) => {
-    const q = String(text || '').trim()
+  const toggleHumanMode = () => {
+    const next = !humanMode
+    setHumanMode(next)
+    setEditingId(null)
+    setChatList(prev => [...prev, {
+      id: newId(), role: 'system', time: nowTime(),
+      content: next
+        ? '已为您转接人工客服（工号 9527），后续消息将由人工客服回复。'
+        : '人工服务已结束，已恢复智能问答。',
+    }])
+  }
+
+  const clearMessages = async () => {
     if (loading) return
-    if (!q && !fileMeta) return
-    if (!botId) { setChatList([{ role: 'assistant', content: '请先在聊天左上角选择机器人。' }]); return }
-
-    let sid = sessionId
-    if (!sid) {
-      try {
-        const created = await apiClient.createQaSession({
-          bot_id: botId,
-          title: (q || fileMeta?.name || '智能问答').slice(0, 24),
-        })
-        sid = created.data.id
-        setSessionId(sid)
-        loadSessions()
-      } catch {
-        setChatList([{ role: 'assistant', content: '创建会话失败，请重试。' }])
-        return
-      }
+    const oldSid = sessionId
+    setChatList([])
+    setSessionId(null)
+    setEditingId(null)
+    if (oldSid) {
+      try { await apiClient.deleteQaSession(oldSid) } catch { /* ignore */ }
+      loadSessions()
     }
+  }
 
-    setInput('')
-    setPendingFile(null)
-    setChatList(prev => [
-      ...prev,
-      { role: 'user', content: q || '(上传文件)', file: fileMeta?.name },
-      { role: 'assistant', content: '', thinking: '', steps: [], streaming: true },
-    ])
+  const handleCopy = async (text, label) => {
+    const ok = await copyText(text)
+    message[ok ? 'success' : 'error'](ok ? `${label}已复制` : '复制失败，请手动选择文本')
+  }
+
+  /** 按消息 id 定位流式回答，避免用“最后一条”导致重新回答时改错消息 */
+  const runAnswer = async ({ sid, question, fileId, answerId }) => {
     setLoading(true)
     let filledCount = 0
-
     try {
       await apiClient.qaChatStream({
         session_id: sid,
-        question: q || '请识别上传文件并回答',
-        file_id: fileMeta?.file_id || '',
+        question,
+        file_id: fileId || '',
         report_id: reportId || undefined,
         context: {
           report_id: reportId || undefined,
@@ -228,7 +255,7 @@ export default function QaPortal() {
             const count = (applied.field_fills || []).length
               + Object.keys(applied.current_filling?.data || {}).length
             apiClient.listAnnualReports().then(res => setReports(res.data || [])).catch(() => {})
-            setChatList(prev => updateLast(prev, m => ({
+            setChatList(prev => patchById(prev, answerId, m => ({
               ...m,
               steps: [...(m.steps || []), {
                 kind: 'sync', name: '平台状态同步', status: 'done',
@@ -238,7 +265,7 @@ export default function QaPortal() {
             })))
             return
           }
-          setChatList(prev => updateLast(prev, (m) => {
+          setChatList(prev => patchById(prev, answerId, (m) => {
             if (ev.type === 'thinking') {
               return { ...m, thinking: (m.thinking || '') + (ev.content || '') }
             }
@@ -254,7 +281,7 @@ export default function QaPortal() {
             return m
           }))
         },
-        onDelta: (delta) => setChatList(prev => updateLast(prev, m => ({
+        onDelta: (delta) => setChatList(prev => patchById(prev, answerId, m => ({
           ...m, content: stripSyncLines((m.content || '') + delta), streaming: true,
         }))),
         onDone: async (payload) => {
@@ -262,8 +289,8 @@ export default function QaPortal() {
           const sync = payload?.context_sync || {}
           filledCount = (sync.field_fills || []).length
             + Object.keys(sync.current_filling?.data || {}).length
-          setChatList(prev => updateLast(prev, m => ({
-            ...m, content: answer || '（本次未生成文本回答）', streaming: false,
+          setChatList(prev => patchById(prev, answerId, m => ({
+            ...m, content: answer || '（本次未生成文本回答）', streaming: false, time: nowTime(),
             applied: filledCount ? { count: filledCount } : null,
             fillSaved: filledCount ? `${filledCount} 项已写入平台` : null,
           })))
@@ -274,17 +301,141 @@ export default function QaPortal() {
             } catch { /* ignore */ }
           }
         },
-        onError: (err) => setChatList(prev => updateLast(prev, m => ({
-          ...m, content: `出错了：${err?.message || err || '请重试'}`, streaming: false, error: true,
+        onError: (err) => setChatList(prev => patchById(prev, answerId, m => ({
+          ...m, content: `出错了：${err?.message || err || '请重试'}`, streaming: false,
+          time: nowTime(), error: true,
         }))),
       })
     } catch (e) {
-      setChatList(prev => updateLast(prev, m => ({
-        ...m, content: `出错了：${e?.message || '请重试'}`, streaming: false, error: true,
+      setChatList(prev => patchById(prev, answerId, m => ({
+        ...m, content: `出错了：${e?.message || '请重试'}`, streaming: false,
+        time: nowTime(), error: true,
       })))
     } finally {
       setLoading(false)
     }
+  }
+
+  const assistantIdFor = (userId) => {
+    const idx = chatList.findIndex(m => m.id === userId)
+    if (idx < 0) return null
+    for (let i = idx + 1; i < chatList.length; i++) {
+      if (chatList[i].role === 'assistant') return chatList[i].id
+    }
+    return null
+  }
+
+  /** 重新回答：可选新的问题内容，编辑问题后也走这里 */
+  const regenerate = async (answerId, nextQuestion) => {
+    if (loading || !answerId) return
+    const idx = chatList.findIndex(m => m.id === answerId)
+    if (idx < 0) return
+    let userIdx = -1
+    for (let i = idx - 1; i >= 0; i--) {
+      if (chatList[i].role === 'user') { userIdx = i; break }
+    }
+    const userMsg = userIdx >= 0 ? chatList[userIdx] : null
+    const q = String(nextQuestion ?? userMsg?.question ?? userMsg?.content ?? '').trim()
+    if (!q) { message.warning('请输入问题'); return }
+    setEditingId(null)
+
+    if (humanMode) {
+      setChatList(prev => prev.map(m => {
+        if (m.id === userMsg?.id) return { ...m, content: q, question: q }
+        if (m.id === answerId) {
+          return { ...m, content: humanReply(q), question: q, time: nowTime(), streaming: false }
+        }
+        return m
+      }))
+      return
+    }
+    if (!botId) { message.warning('请先在聊天左上角选择机器人'); return }
+
+    let sid = sessionId
+    if (!sid) {
+      try {
+        const created = await apiClient.createQaSession({ bot_id: botId, title: q.slice(0, 24) })
+        sid = created.data.id
+        setSessionId(sid)
+        loadSessions()
+      } catch {
+        message.error('创建会话失败，请重试')
+        return
+      }
+    }
+
+    setChatList(prev => prev.map(m => {
+      if (m.id === userMsg?.id) return { ...m, content: q, question: q }
+      if (m.id === answerId) {
+        return {
+          ...m, content: '', thinking: '', steps: [], streaming: true, question: q,
+          time: nowTime(), error: false, applied: null, fillSaved: null,
+        }
+      }
+      return m
+    }))
+    await runAnswer({ sid, question: q, fileId: userMsg?.file_id, answerId })
+  }
+
+  const send = async (text = input, fileMeta = pendingFile) => {
+    const q = String(text || '').trim()
+    if (loading) return
+    if (!q && !fileMeta) return
+    if (humanMode) {
+      setInput('')
+      setPendingFile(null)
+      setChatList(prev => [
+        ...prev,
+        {
+          id: newId(), role: 'user', time: nowTime(), question: q || fileMeta?.name,
+          content: q || '(上传文件)', file: fileMeta?.name, file_id: fileMeta?.file_id,
+        },
+        {
+          id: newId(), role: 'assistant', human: true, time: nowTime(),
+          question: q || fileMeta?.name || '请识别上传文件并回答',
+          content: humanReply(q || fileMeta?.name),
+        },
+      ])
+      return
+    }
+    if (!botId) {
+      setChatList([{ id: newId(), role: 'assistant', time: nowTime(), content: '请先在聊天左上角选择机器人。' }])
+      return
+    }
+
+    let sid = sessionId
+    if (!sid) {
+      try {
+        const created = await apiClient.createQaSession({
+          bot_id: botId,
+          title: (q || fileMeta?.name || '智能问答').slice(0, 24),
+        })
+        sid = created.data.id
+        setSessionId(sid)
+        loadSessions()
+      } catch {
+        setChatList([{ id: newId(), role: 'assistant', time: nowTime(), content: '创建会话失败，请重试。' }])
+        return
+      }
+    }
+
+    setInput('')
+    setPendingFile(null)
+    setEditingId(null)
+    const answerId = newId()
+    const question = q || '请识别上传文件并回答'
+    setChatList(prev => [
+      ...prev,
+      {
+        id: newId(), role: 'user', time: nowTime(), question,
+        content: q || '(上传文件)', file: fileMeta?.name, file_id: fileMeta?.file_id,
+      },
+      {
+        id: answerId, role: 'assistant', question, time: nowTime(),
+        content: '', thinking: '', steps: [], streaming: true,
+      },
+    ])
+    await runAnswer({ sid, question, fileId: fileMeta?.file_id, answerId })
   }
 
   const uploadFile = async (e) => {
@@ -294,7 +445,9 @@ export default function QaPortal() {
       const res = await apiClient.uploadQaFile(file)
       setPendingFile({ name: file.name, file_id: res.data?.file_id })
     } catch {
-      setChatList(prev => [...prev, { role: 'assistant', content: '文件上传失败，请重试。' }])
+      setChatList(prev => [...prev, {
+        id: newId(), role: 'assistant', time: nowTime(), content: '文件上传失败，请重试。',
+      }])
     }
     e.target.value = ''
   }
@@ -357,6 +510,21 @@ export default function QaPortal() {
                   <Option key={r.id} value={r.id}>{r.name}（{r.year}）</Option>
                 ))}
               </Select>
+              <Tooltip title={humanMode ? '点击结束人工服务，恢复智能问答' : '转接人工客服'}>
+                <Button size="small" type={humanMode ? 'primary' : 'default'}
+                  icon={<CustomerServiceOutlined />} onClick={toggleHumanMode}>
+                  {humanMode ? '人工服务中' : '转人工'}
+                </Button>
+              </Tooltip>
+              <Popconfirm
+                title="清空当前聊天消息？"
+                description="将删除当前会话及其全部消息，不可恢复"
+                okText="清空" okType="danger" cancelText="取消"
+                onConfirm={clearMessages}
+              >
+                <Button size="small" icon={<DeleteOutlined />}
+                  disabled={!chatList.length || loading}>清空</Button>
+              </Popconfirm>
             </div>
           </div>
 
@@ -376,19 +544,49 @@ export default function QaPortal() {
                 </div>
               </div>
             )}
-            {chatList.map((m, i) => (
-              <div key={i} className={`qa-msg ${m.role}`}>
-                {m.role === 'assistant' && <span className="qa-avatar"><RobotOutlined /></span>}
+            {chatList.map((m) => m.role === 'system' ? (
+              <div key={m.id} className="qa-system-msg">{m.content}</div>
+            ) : m.role === 'user' && editingId === m.id ? (
+              <div key={m.id} className={`qa-msg ${m.role}`}>
+                <div className="qa-edit-box">
+                  <TextArea
+                    rows={2}
+                    value={editText}
+                    onChange={e => setEditText(e.target.value)}
+                    onPressEnter={(e) => {
+                      if (!e.shiftKey) {
+                        e.preventDefault()
+                        regenerate(assistantIdFor(m.id), editText)
+                      }
+                    }}
+                  />
+                  <div className="qa-edit-actions">
+                    <Button size="small" type="primary"
+                      onClick={() => regenerate(assistantIdFor(m.id), editText)}>
+                      保存并重新回答
+                    </Button>
+                    <Button size="small" onClick={() => setEditingId(null)}>取消</Button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div key={m.id} className={`qa-msg ${m.role}`}>
+                {m.role === 'assistant' && (
+                  <span className="qa-avatar">
+                    {m.human ? <CustomerServiceOutlined /> : <RobotOutlined />}
+                  </span>
+                )}
                 <div className="qa-bubble">
+                  {m.human && <div className="qa-human-label">人工客服 · 工号 9527</div>}
                   {m.thinking && (
                     <details className="qa-thinking" open>
                       <summary><ThunderboltOutlined /> 思考过程</summary>
                       <pre>{m.thinking}</pre>
                     </details>
                   )}
-                  {!!m.steps?.length && (
+                  {!!visibleSteps(m.steps).length && (
                     <div className="qa-steps">
-                      {m.steps.map((s, j) => (
+                      {visibleSteps(m.steps).map((s, j) => (
                         <div className={`qa-step ${s.status}`} key={j}>
                           <ToolOutlined />
                           <b>{s.name}</b>
@@ -409,6 +607,38 @@ export default function QaPortal() {
                       <FileTextOutlined /> 已从回答中识别 {m.applied.count} 项字段值 · {m.fillSaved || '正在写入报告…'}
                     </div>
                   )}
+                  {m.time && (
+                    <div className="qa-msg-time">
+                      {m.role === 'assistant' ? `回答时间 ${m.time}` : m.time}
+                    </div>
+                  )}
+                  <div className="qa-msg-actions">
+                    {m.role === 'user' ? (
+                      <>
+                        <Tooltip title="编辑问题并重新回答">
+                          <Button type="text" size="small" icon={<EditOutlined />}
+                            onClick={() => { setEditingId(m.id); setEditText(m.content || '') }} />
+                        </Tooltip>
+                        <Tooltip title="复制问题">
+                          <Button type="text" size="small" icon={<CopyOutlined />}
+                            onClick={() => handleCopy(m.content, '问题')} />
+                        </Tooltip>
+                      </>
+                    ) : (
+                      <>
+                        <Tooltip title="复制回答内容">
+                          <Button type="text" size="small" icon={<CopyOutlined />}
+                            disabled={m.streaming}
+                            onClick={() => handleCopy(m.content, '回答')} />
+                        </Tooltip>
+                        <Tooltip title="重新回答">
+                          <Button type="text" size="small" icon={<ReloadOutlined />}
+                            disabled={loading || m.streaming}
+                            onClick={() => regenerate(m.id)} />
+                        </Tooltip>
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}

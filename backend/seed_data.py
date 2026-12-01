@@ -767,7 +767,7 @@ def seed_data():
     # 企业用户账号 + 历史填报信息项数据（mock，幂等：按 username 判重，按 template_id+record 判重）
     _upsert_corp_users_and_records(conn)
 
-    # 对外演示数据：8 类经营主体账号 + 市监年报表单（含 201 信息项）入库
+    # 对外示例数据：8 类经营主体账号 + 市监年报表单（含 201 信息项）入库
     try:
         from seed_demo_entities import seed_demo_entities
         seed_demo_entities(conn)

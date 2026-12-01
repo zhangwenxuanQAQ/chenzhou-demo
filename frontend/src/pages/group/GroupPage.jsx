@@ -262,7 +262,7 @@ function GroupContent() {
       <Card
         className="gp-hero"
         title={<span><ApartmentOutlined /> 集团化申报</span>}
-        extra={<Space><Tag color="purple">{data?.group_name || '集团'}</Tag><Tag color="gold">演示数据</Tag></Space>}
+        extra={<Space><Tag color="purple">{data?.group_name || '集团'}</Tag></Space>}
       >
         <p className="gp-intro">
           面向集团型企业提供「总部统一管理 + 成员独立填报 + 数据自动汇总」的协同申报能力：

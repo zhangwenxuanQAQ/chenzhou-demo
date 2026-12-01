@@ -3,6 +3,9 @@
 .af-loading { padding: 60px 0; text-align: center; color: #8c6d2a; }
 
 .af-layout {
+  position: relative;
+  /* 侧栏关闭时位于容器右外侧，clip 掉溢出避免整页出现横向滚动条 */
+  overflow-x: clip;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 8px var(--chat-width, 500px);
   gap: 10px;
@@ -63,22 +66,58 @@
 }
 .af-progress-meta b { color: #a67c00; font-size: 14px; }
 .af-save-state { margin-left: auto; color: #9a8250; }
+/* 进度栏：查看可复用数据入口（与页面白底金边次级按钮一致） */
+.af-progress-actions {
+  display: flex; align-items: center; gap: 10px; margin-top: 8px;
+}
+.af-history-entry-btn {
+  background: #fff !important; color: var(--gov-gold-deep) !important;
+  border: 1px solid var(--gov-gold-line) !important;
+}
+.af-history-entry-btn:hover {
+  background: var(--gov-gold-pale) !important;
+  border-color: var(--gov-gold) !important;
+  color: var(--gov-gold-dark) !important;
+}
+.af-history-empty { font-size: 12px; color: #9a8250; }
 
-/* ── 分组与信息项 ── */
+/* ── 分组与信息项（步骤可展开/收起） ── */
 .af-group { margin-bottom: 22px; }
 .af-group-head {
   display: flex; align-items: center; gap: 9px;
   padding: 8px 10px; margin-bottom: 12px;
   background: linear-gradient(90deg, #f6ecd2, #fdf9ee);
   border-left: 4px solid #c9a45c;
+  cursor: pointer; user-select: none;
+  transition: background .15s ease, border-color .15s ease;
 }
+.af-group-head:hover { background: linear-gradient(90deg, #f2e5c4, #fbf5e5); }
+.af-group-head:focus-visible {
+  outline: none; box-shadow: 0 0 0 2px rgba(201, 164, 92, .35);
+}
+.af-group-caret { color: #a67c00; font-size: 11px; flex: none; }
+.af-group-collapsed .af-group-head { margin-bottom: 0; }
 .af-group-no {
   display: inline-flex; align-items: center; justify-content: center;
   width: 22px; height: 22px; border-radius: 50%;
   background: #c9a45c; color: #fff; font-size: 12px; font-weight: 700;
 }
-.af-group-head h3 { margin: 0; font-size: 15px; color: #6d4d05; font-weight: 700; }
-.af-group-count { margin-left: auto; color: #9a8250; font-size: 12px; }
+.af-group-head h3 {
+  margin: 0; font-size: 15px; color: #6d4d05; font-weight: 700;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.af-group-filled { margin-left: auto; color: #8c7440; font-size: 12px; }
+.af-group-count { margin-left: 10px; color: #9a8250; font-size: 12px; }
+/* 步骤栏：本步骤可复用数据图标按钮（与页面按钮同色系） */
+.af-group-history-btn {
+  color: var(--gov-gold-deep) !important; background: #fff !important;
+  border: 1px solid var(--gov-gold-line) !important; flex: none;
+}
+.af-group-history-btn:hover {
+  background: var(--gov-gold-pale) !important;
+  border-color: var(--gov-gold) !important;
+  color: var(--gov-gold-dark) !important;
+}
 
 .af-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; }
 .af-fields-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -143,6 +182,24 @@
 .af-fills-title { color: #8c5a00; font-weight: 700; margin-bottom: 4px; }
 .af-fills > div:not(.af-fills-title) { display: flex; justify-content: space-between; gap: 8px; }
 .af-fills b { color: #a67c00; max-width: 55%; text-align: right; word-break: break-all; }
+.af-fills > div:not(.af-fills-title) { flex-wrap: wrap; }
+.af-fill-source { width: 100%; color: #9a834f; font-size: 10px; text-align: right; }
+/* 聊天中的接口数据推荐（带来源） */
+.af-chat-recommends {
+  margin-top: 8px; padding: 7px 9px; background: #fbf6e7;
+  border: 1px solid #e6d3a4; font-size: 11px;
+}
+.af-chat-recommend {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+  padding: 6px 0; border-top: 1px dashed #e8dcc0;
+}
+.af-chat-recommend:first-of-type { border-top: none; }
+.af-chat-recommend-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.af-chat-recommend-main > b { color: #4a3a16; }
+.af-chat-recommend-value { color: #a67c00; font-weight: 700; }
+.af-chat-recommend-main small { color: #9a834f; line-height: 1.4; word-break: break-all; }
+.af-chat-recommend-main .anticon { color: #b8860b; margin-right: 3px; }
+.af-chat-recommend-advice { color: #8c7440 !important; }
 .af-followups {
   margin-top: 9px; padding-top: 8px; border-top: 1px dashed #e3cf9f;
   display: flex; flex-wrap: wrap; gap: 6px;
@@ -181,8 +238,30 @@
 .af-history-modal .ant-modal-footer {
   background: #fffdf8; border-top: 1px solid #eee4c9; padding: 10px 20px;
 }
+/* 弹窗按钮：与页面一致的金色系（白底金边次级 / 金色渐变主按钮） */
+.af-history-modal .ant-btn-default {
+  background: #fff !important; color: var(--gov-gold-deep) !important;
+  border: 1px solid var(--gov-gold-line) !important;
+  box-shadow: none !important;
+}
+.af-history-modal .ant-btn-default:hover {
+  background: var(--gov-gold-pale) !important;
+  border-color: var(--gov-gold) !important;
+  color: var(--gov-gold-dark) !important;
+}
+.af-history-modal .ant-btn-default:disabled {
+  color: #b9a77f !important; border-color: #e8dcc0 !important; background: #fffdf8 !important;
+}
 .af-history-modal .ant-btn-primary {
-  background: #c9a45c !important; border-color: #b8893a !important;
+  background: linear-gradient(180deg, #d9b769, #c39a4c) !important;
+  border-color: #b8893a !important; box-shadow: none !important;
+}
+.af-history-modal .ant-btn-primary:hover {
+  background: linear-gradient(180deg, #e3c47e, #cda75a) !important;
+  border-color: #a97f31 !important;
+}
+.af-history-modal .ant-btn-primary:disabled {
+  background: #e3d4b1 !important; border-color: #d8c69c !important; color: #fff !important;
 }
 .af-history-tip {
   background: #fbf4e2; border: 1px solid #e6d3a4; color: #6b551e;
@@ -197,9 +276,36 @@
 .af-history-table {
   max-height: 46vh; overflow: auto; border: 1px solid #e6dcc0; background: #fff;
 }
+/* 弹窗内按步骤分组，组头可点击折叠 */
+.af-history-group-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 10px; background: #f7efd9;
+  border-bottom: 1px solid #eadfc4;
+  font-size: 12px; color: #6b4e12;
+  cursor: pointer; user-select: none;
+}
+.af-history-group-head:hover { background: #f3e7c8; }
+.af-history-group-head:focus-visible {
+  outline: none; box-shadow: inset 0 0 0 2px rgba(201, 164, 92, .35);
+}
+.af-history-group-head.collapsed { border-bottom-color: #eee4c9; }
+.af-history-caret { color: #a67c00; font-size: 10px; flex: none; }
+.af-history-group-no {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; border-radius: 50%; flex: none;
+  background: #c9a45c; color: #fff; font-size: 11px; font-weight: 700;
+}
+.af-history-group-name {
+  color: #6b4e12; font-size: 12px; font-weight: 700;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.af-history-group-count { color: #9a834f; }
+.af-history-group-checked { margin-left: auto; color: #8c7440; font-size: 11px; }
+.af-history-group-all { flex: none; }
+.af-history-group-all .ant-checkbox-wrapper { font-size: 11px; color: #6b551e; }
 .af-history-tr {
   display: grid;
-  grid-template-columns: 54px 170px minmax(0, 1fr) 210px 120px;
+  grid-template-columns: 190px 54px minmax(200px, 1fr) 230px 150px;
   gap: 10px; align-items: center;
   padding: 8px 10px; border-bottom: 1px solid #f0e8d2; font-size: 12px;
 }
@@ -212,8 +318,118 @@
 .af-history-name { display: flex; flex-direction: column; min-width: 0; }
 .af-history-name b { color: #4a3a16; font-size: 12px; }
 .af-history-name small { color: #a08a5b; font-size: 10px; word-break: break-all; }
-.af-history-src { color: #8c7440; font-size: 11px; line-height: 1.5; word-break: break-all; }
+.af-history-value {
+  color: #4a3a16; font-size: 12px; font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.af-history-source-select { color: #8c7440; }
+.af-history-source-select .ant-select-selector {
+  background: #fffdf6 !important; border-color: #e6d3a4 !important;
+}
+.af-history-source-select .ant-select-selection-item {
+  color: #8c7440; font-size: 11px;
+}
 .af-history-cur { color: #7d6a42; word-break: break-all; }
+
+/* ── 回填字段高亮与来源标注 ── */
+.af-field-flash { animation: af-field-flash 2.6s ease-out; }
+@keyframes af-field-flash {
+  0%, 28% { background: #fff1c4; box-shadow: 0 0 0 4px #fff1c4; border-radius: 3px; }
+  100% { background: transparent; box-shadow: 0 0 0 0 rgba(255, 241, 196, 0); }
+}
+.af-field-source {
+  display: flex; align-items: center; gap: 4px;
+  color: #9a834f; font-size: 10px; line-height: 1.35; word-break: break-all;
+}
+.af-field-source .anticon { color: #b8860b; flex: none; }
+
+/* ── 取数来源：右侧悬浮按钮（可上下拖拽） ── */
+.af-source-dock {
+  /* 相对视口固定：页面滚动到任何位置都可见，不依附于聊天/内容容器 */
+  position: fixed; right: 0; z-index: 900;
+  width: 34px; height: 118px; padding: 6px 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  border: 1px solid #b8893a; border-right: none; border-radius: 6px 0 0 6px;
+  background: linear-gradient(180deg, #d9b769, #c39a4c);
+  color: #fff; cursor: grab;
+  box-shadow: -3px 3px 10px rgba(90, 60, 10, .18);
+}
+.af-source-dock:active { cursor: grabbing; }
+.af-source-dock-active { background: linear-gradient(180deg, #c39a4c, #a97f31); }
+.af-source-dock-grip { font-size: 12px; opacity: .8; cursor: grab; }
+.af-source-dock-icon { font-size: 16px; }
+.af-source-dock-text {
+  writing-mode: vertical-rl; letter-spacing: 3px;
+  font-size: 13px; font-weight: 700;
+}
+
+/* ── 取数来源侧边面板 ── */
+.af-src {
+  /* JSX 仍挂在内容容器内，但相对视口定位，滚动到任何位置内容都可见；
+     宽度继承 .af-layout 的 --chat-width，与报告助手保持一致 */
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 890;
+  width: var(--chat-width, 500px); max-width: calc(100vw - 40px);
+  display: none; flex-direction: column;
+  background: #fffdf8; border-left: 3px solid #c9a45c;
+  box-shadow: -8px 0 24px rgba(80, 55, 10, .16);
+}
+.af-src-open { display: flex; }
+.af-src-head {
+  flex: none; display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px; background: #faf5e9; border-bottom: 2px solid #c9a45c;
+}
+.af-src-title { font-family: 'SimHei', '黑体', serif; font-size: 15px; font-weight: 700; color: #6b4e12; }
+.af-src-title .anticon { color: #b8860b; margin-right: 7px; }
+.af-src-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 28px; }
+.af-src-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.af-src-trace { font-size: 11px; color: #9a834f; cursor: help; }
+.af-src-block-title {
+  margin: 14px 0 7px; padding-left: 8px;
+  border-left: 3px solid #c9a45c; font-size: 13px; font-weight: 700; color: #6d4d05;
+}
+.af-src-table { font-size: 11px; }
+.af-src-table .ant-table-thead > tr > th {
+  background: #f3e7c8 !important; color: #6b4e12 !important; font-size: 11px;
+  padding: 6px 8px !important;
+}
+.af-src-table .ant-table-tbody > tr > td { padding: 6px 8px !important; color: #4a3a16; }
+.af-src-cell-main { color: #4a3a16; font-weight: 600; }
+.af-src-cell-sub { color: #a08a5b; font-size: 10px; line-height: 1.4; }
+.af-src-status { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
+.af-src-status::before {
+  content: ''; width: 6px; height: 6px; border-radius: 50%; background: #bbb;
+}
+.af-src-status.ok::before { background: #4f9d4f; }
+.af-src-status.warn::before { background: #e49b12; }
+.af-src-status.bad::before { background: #d4380d; }
+.af-src-cmp { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
+.af-src-cmp i { color: #b8860b; font-style: normal; }
+.af-src-cmp b { color: #a67c00; }
+.af-src-diff-warn { color: #d46b08; font-weight: 700; }
+.af-src-diff-ok { color: #5d801f; }
+.af-src-fill-btn { padding: 0 7px !important; height: 22px; font-size: 11px; }
+.af-src .af-history-entry-btn:disabled {
+  color: #b9a77f !important; border-color: #e8dcc0 !important; background: #fffdf8 !important;
+}
+.af-src-confirm { font-size: 13px; line-height: 1.9; color: #6b551e; }
+.af-src-confirm b { color: #a67c00; }
+
+/* 弹窗确认按钮（Portal 渲染，需在 Modal 作用域外也生效） */
+.af-history-cancel-btn {
+  background: #fff !important; color: var(--gov-gold-deep) !important;
+  border: 1px solid var(--gov-gold-line) !important;
+}
+.af-history-cancel-btn:hover {
+  background: var(--gov-gold-pale) !important; border-color: var(--gov-gold) !important;
+}
+.af-history-apply-btn {
+  background: linear-gradient(180deg, #d9b769, #c39a4c) !important;
+  border-color: #b8893a !important; color: #fff !important;
+}
+.af-history-apply-btn:hover {
+  background: linear-gradient(180deg, #e3c47e, #cda75a) !important;
+  border-color: #a97f31 !important;
+}
 
 @media (max-width: 1200px) {
   .af-layout { grid-template-columns: minmax(0, 1fr); }
@@ -223,4 +439,6 @@
 }
 @media (max-width: 760px) {
   .af-fields, .af-fields-3 { grid-template-columns: 1fr; }
+  .af-src { width: 100vw; max-width: 100vw; }
+  .af-source-dock { height: 102px; }
 }

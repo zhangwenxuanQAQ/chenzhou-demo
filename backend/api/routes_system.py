@@ -1,4 +1,4 @@
-"""系统管理补充接口：日志管理 / 参数配置 / 数据分级分类与安全管控（演示数据）。"""
+"""系统管理补充接口：日志管理 / 参数配置 / 数据分级分类与安全管控。"""
 import json
 from datetime import datetime
 
@@ -60,7 +60,7 @@ async def list_logs(request: Request, log_type: str = '', module: str = '',
         'summary': {'total': sum(x['c'] for x in by_type), 'failed': failed,
                     'today': today_count, 'types': by_type, 'modules': by_module},
         'options': {'types': LOG_TYPES, 'modules': LOG_MODULES, 'results': ['成功', '失败']},
-        'note': '演示数据',
+        'note': '数据口径见附注',
     }}
 
 
@@ -73,7 +73,7 @@ async def list_params(request: Request, user: dict = Depends(_require_apikey)):
     for row in rows:
         if row['scope'] not in scopes:
             scopes.append(row['scope'])
-    return {'code': 0, 'data': {'list': rows, 'scopes': scopes, 'note': '演示数据'}}
+    return {'code': 0, 'data': {'list': rows, 'scopes': scopes, 'note': '数据口径见附注'}}
 
 
 @router.put("/params/{key}")
@@ -139,5 +139,5 @@ async def data_security(request: Request, user: dict = Depends(_require_apikey))
         'auditRecent': audit_recent,
         'summary': {'fields': 268, 'level3': 96, 'level4': 24, 'shareActive': 3,
                     'injectionBlocked': 17, 'overreachBlocked': 6},
-        'note': '演示数据',
+        'note': '数据口径见附注',
     }}

@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Tag, Button } from 'antd'
+import { Button } from 'antd'
 import {
   FormOutlined, QuestionCircleOutlined, BookOutlined, ArrowRightOutlined,
   SwapOutlined, AppstoreOutlined,
@@ -24,7 +24,6 @@ const PRIMARY_FEATURES = [
     desc: '核验主体身份后自动归集部门数据，与年报字段智能匹配，已有数据自动带出，一键生成填报结果。',
     icon: <FormOutlined />,
     to: '/u/reports',
-    tag: '场景一',
     points: ['身份核验', '数据自动归集', '字段智能匹配'],
   },
   {
@@ -33,7 +32,6 @@ const PRIMARY_FEATURES = [
     desc: '基于年报知识库，支持文字、图片、文件提问，结合主体画像给出个性化答复并附政策依据。',
     icon: <QuestionCircleOutlined />,
     to: '/u/qa',
-    tag: '场景二',
     points: ['知识库问答', '多模态提问', '个性化答复'],
   },
 ]
@@ -107,7 +105,6 @@ export default function UserHome() {
             <div key={f.key} className="u-feature-card" onClick={() => handleFeature(f)}>
               <div className="u-feature-card-top">
                 <span className="u-feature-icon">{f.icon}</span>
-                <Tag className="gov-tag">{f.tag}</Tag>
               </div>
               <h3>{f.title}</h3>
               <p>{f.desc}</p>

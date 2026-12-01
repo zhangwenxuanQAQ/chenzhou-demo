@@ -16,7 +16,7 @@ const quickActions = [
   { key: '/users', icon: <UserOutlined />, title: '用户管理', desc: '用户、角色与 API Key 管理', color: '#8c8c8c' },
 ]
 
-// 月度填报（演示数据）
+// 月度填报
 const MONTHLY = [
   { label: '6月', value: 46 },
   { label: '7月', value: 58 },
@@ -203,7 +203,7 @@ export default function Dashboard() {
       {/* Charts row */}
       <Row gutter={[12, 12]} style={{ marginBottom: 12 }}>
         <Col span={14}>
-          <Card size="small" title="月度填报趋势" extra={<Tag color="blue">演示数据</Tag>}>
+          <Card size="small" title="月度填报趋势">
             <MonthlyChart />
           </Card>
         </Col>

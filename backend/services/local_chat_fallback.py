@@ -116,11 +116,11 @@ def qa_answer(snapshot, question):
     if any(k in q for k in ('营业总收入', '营收', '税务差异', '差异')):
         return ('营业总收入通常以不含税销售额为主，其他业务收入取财务报表指标。'
                 '若与税务数据差异超过 ±5%，应先核实含税/不含税口径后再确认，不要直接覆盖。'
-                '来源：税务 T1 / T2（演示数据）。')
+                '来源：税务 T1 / T2。')
     if any(k in q for k in ('企业', '画像', '名称', '信用代码', '法定代表人', '注册资本')):
         lines = [f'{PROFILE_LABELS.get(k, k)}：{v}' for k, v in profile.items()
                  if k in PROFILE_LABELS and v not in (None, '')]
-        return '当前企业画像如下（演示数据）。\n' + ('\n'.join(lines[:8]) if lines else '画像信息暂未采集。')
+        return '当前企业画像如下。\n' + ('\n'.join(lines[:8]) if lines else '画像信息暂未采集。')
     if any(k in q for k in ('进度', '状态', '还差', '完成')):
         report = current.get('report') or {}
         status = str(current.get('status') or '')

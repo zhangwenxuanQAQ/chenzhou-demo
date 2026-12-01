@@ -21,6 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 import database
+from api.routes_integration import build_suggestions
 from services import form_service
 from services.auth import make_apikey_dependency
 
@@ -199,9 +200,13 @@ async def create_report(request: Request, user: dict = Depends(_require_user)):
 async def update_report(report_id: int, request: Request, user: dict = Depends(_require_user)):
     body = await request.json()
     conn = database.get_connection()
-    row = conn.execute(
-        "SELECT * FROM annual_reports WHERE id=? AND user_id=?", (report_id, user['id'])
-    ).fetchone()
+    is_admin = (user.get('role') or '').strip().lower() == 'admin'
+    if is_admin:
+        row = conn.execute("SELECT * FROM annual_reports WHERE id=?", (report_id,)).fetchone()
+    else:
+        row = conn.execute(
+            "SELECT * FROM annual_reports WHERE id=? AND user_id=?", (report_id, user['id'])
+        ).fetchone()
     if not row:
         raise HTTPException(404, "报告不存在或无权限")
 
@@ -257,6 +262,14 @@ async def history_matches(report_id: int, request: Request,
         "WHERE fr.user_id = ? AND fr.id <> ? ORDER BY fr.updated_at DESC, fr.id DESC",
         (user['id'], d.get('record_id') or -1),
     ).fetchall()
+    # 历史表单候选展示「模板版本」，不再展示保存时间
+    version_map = {}
+    for v in conn.execute(
+        "SELECT template_id, version, is_published FROM form_template_versions ORDER BY id"
+    ).fetchall():
+        if v['is_published'] or v['template_id'] not in version_map:
+            version_map[v['template_id']] = v['version']
+
     hist = []
     for r in rows:
         try:
@@ -266,11 +279,18 @@ async def history_matches(report_id: int, request: Request,
         if isinstance(data, dict) and data:
             hist.append({
                 'record_id': r['id'],
+                'template_id': r['template_id'],
                 'template_name': r['template_name'] or '历史填报',
+                'template_version': version_map.get(r['template_id'], ''),
                 'status': r['status'] or '',
                 'updated_at': r['updated_at'] or '',
                 'data': data,
             })
+
+    # 接口取数建议也作为可切换来源加入候选
+    suggestions_by_code = {
+        s.get('code'): s for s in build_suggestions() if s.get('code')
+    }
 
     out = []
     for f in fields:
@@ -282,17 +302,32 @@ async def history_matches(report_id: int, request: Request,
             v = h['data'][code]
             if v is None or (not isinstance(v, (list, dict)) and str(v).strip() == ''):
                 continue
-            key = json.dumps(v, ensure_ascii=False, sort_keys=True, default=str)
+            key = json.dumps(['form', v], ensure_ascii=False, sort_keys=True, default=str)
             if key in seen:
                 continue
             seen.add(key)
             candidates.append({
                 'value': v,
+                'source_type': 'form',
                 'record_id': h['record_id'],
                 'template_name': h['template_name'],
+                'template_version': h['template_version'],
                 'status': h['status'],
-                'updated_at': h['updated_at'],
             })
+        sug = suggestions_by_code.get(code)
+        if sug:
+            v = sug.get('suggested')
+            key = json.dumps(['interface', v], ensure_ascii=False, sort_keys=True, default=str)
+            if v is not None and key not in seen:
+                seen.add(key)
+                candidates.append({
+                    'value': v,
+                    'source_type': 'interface',
+                    'template_name': '接口取数',
+                    'source_label': sug.get('source_label') or f"接口取数 · {sug.get('source') or ''}",
+                    'department': sug.get('source') or '',
+                    'advice': sug.get('advice') or '',
+                })
         if candidates:
             out.append({
                 'code': code,

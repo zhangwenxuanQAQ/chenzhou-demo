@@ -8,6 +8,9 @@ from pathlib import Path
 
 import config
 
+# Project root (kept here for legacy callers that use database.PROJECT_ROOT)
+PROJECT_ROOT = config.PROJECT_ROOT
+
 # Derived from config.yaml
 DATA_DIR = config.data_dir()
 DB_PATH = config.db_path()
@@ -300,7 +303,7 @@ def _ensure_extra_tables(conn: sqlite3.Connection):
             risk_level    TEXT DEFAULT 'low',
             risk_score    INTEGER DEFAULT 0,
             status        TEXT DEFAULT '待核查',
-            source        TEXT DEFAULT '演示数据',
+            source        TEXT DEFAULT '',
             tags_json     TEXT DEFAULT '[]',
             updated_at    TEXT DEFAULT (datetime('now','localtime'))
         )
@@ -359,7 +362,7 @@ def _ensure_extra_tables(conn: sqlite3.Connection):
         if col not in scols:
             conn.execute(f"ALTER TABLE supervision_subjects ADD COLUMN {col} {ddl}")
     # 自愈：早期版本的 supervision_tasks 结构不含 subject_id/task_type，无法与主体关联，
-    # 直接重建（演示数据可由 feature_seed 重新生成），避免旧库整段种子回滚。
+    # 直接重建（种子数据可由 feature_seed 重新生成），避免旧库整段种子回滚。
     legacy_task_cols = [r[1] for r in conn.execute("PRAGMA table_info(supervision_tasks)")]
     if legacy_task_cols and 'subject_id' not in legacy_task_cols:
         conn.execute("DROP TABLE IF EXISTS supervision_tasks")
@@ -793,6 +796,33 @@ CREATE TABLE IF NOT EXISTS kb_documents (
     content_preview TEXT DEFAULT '',
     created_at      TEXT DEFAULT (datetime('now','localtime'))
 );
+
+-- 知识库（目录树 + 文件）：parent_id / dir_id = 0 表示根目录下
+CREATE TABLE IF NOT EXISTS kb_dirs (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    parent_id       INTEGER NOT NULL DEFAULT 0,
+    name            TEXT NOT NULL,
+    sort_order      INTEGER NOT NULL DEFAULT 0,
+    created_at      TEXT DEFAULT (datetime('now','localtime')),
+    updated_at      TEXT DEFAULT (datetime('now','localtime'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_kb_dirs_parent ON kb_dirs (parent_id, sort_order, id);
+
+CREATE TABLE IF NOT EXISTS kb_files (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    dir_id          INTEGER NOT NULL DEFAULT 0,
+    name            TEXT NOT NULL,
+    stored_path     TEXT NOT NULL DEFAULT '',   -- 相对 data.dir 的实际存储路径
+    size            INTEGER NOT NULL DEFAULT 0,
+    ext             TEXT NOT NULL DEFAULT '',
+    source          TEXT NOT NULL DEFAULT 'upload',  -- upload / dir_upload / manual
+    content_preview TEXT DEFAULT '',
+    created_at      TEXT DEFAULT (datetime('now','localtime')),
+    updated_at      TEXT DEFAULT (datetime('now','localtime'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_kb_files_dir ON kb_files (dir_id, id);
 
 CREATE TABLE IF NOT EXISTS audit_logs (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,

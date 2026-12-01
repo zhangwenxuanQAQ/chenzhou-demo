@@ -253,8 +253,13 @@ export default function AgentDetailPage() {
     const content = fileContents[tab.file_type] ?? ''
     const dirty = !!fileDirty[tab.file_type]
     return (
-      <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 12, flexWrap: 'wrap' }}>
+      <div style={{
+        height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column',
+      }}>
+        <div style={{
+          display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+          marginBottom: 12, gap: 12, flexWrap: 'wrap', flexShrink: 0,
+        }}>
           <span style={{ color: '#8f959e', fontSize: 13 }}>{tab.desc}</span>
           <Button
             type="primary"
@@ -269,7 +274,8 @@ export default function AgentDetailPage() {
         <MarkdownEditorWrapper
           value={content}
           onChange={(v) => handleContentChange(tab.file_type, v)}
-          minHeight={420}
+          minHeight={240}
+          fill
         />
       </div>
     )
@@ -914,10 +920,12 @@ export default function AgentDetailPage() {
           activeKey={activeTab}
           onChange={setActiveTab}
           className="agent-detail-tabs"
+          style={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column' }}
           items={[
             ...FILE_TABS.map((tab) => ({
               key: tab.key,
               label: <span><span style={{ marginRight: 6 }}>{tab.icon}</span>{tab.label}</span>,
+              style: { height: '100%', minHeight: 0 },
               children: renderFileTab(tab),
             })),
             {

@@ -307,7 +307,6 @@ function FusionContent() {
       className="fusion-card"
       size="small"
       title={<span className="fusion-card-title"><DatabaseOutlined /> 取数来源面板</span>}
-      extra={<Tag color="gold" className="fusion-tag-demo">演示数据</Tag>}
     >
       <div className="fusion-toolbar">
         <Select value={mode} onChange={setMode} size="small" style={{ width: 116 }}
