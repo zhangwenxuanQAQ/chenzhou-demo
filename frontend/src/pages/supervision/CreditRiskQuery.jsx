@@ -148,7 +148,7 @@ const abnormalClass = s => (s === '未列入' ? 'cr-status-valid' : s === '已�
 const dishonestClass = s => (s === '当前列入' ? 'cr-status-bad' : s === '已移出' ? 'cr-status-warn' : 'cr-status-valid')
 const backendId = id => (id <= 12 ? id : ((id - 1) % 12) + 1)
 
-export default function CreditRiskQuery({ onGoStats, onGenerate }) {
+export default function CreditRiskQuery({ onGoStats, onGenerate, version = 0 }) {
   const stats = getStats()
   const [quick, setQuick] = useState('')
   const [advancedOpen, setAdvancedOpen] = useState(false)
@@ -166,7 +166,7 @@ export default function CreditRiskQuery({ onGoStats, onGenerate }) {
 
   const result = useMemo(
     () => queryRows(applied, page, pageSize, sortBy, sortOrder),
-    [applied, page, pageSize, sortBy, sortOrder],
+    [applied, page, pageSize, sortBy, sortOrder, version], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
   const setField = (key, value) => {

@@ -2,15 +2,16 @@ import React, { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Button, Input, Select, Table, Modal, Form, Tag, Progress, message,
-  Popconfirm, Empty, Space, Spin,
+  Popconfirm, Empty, Space, Spin, Tooltip,
 } from 'antd'
 import {
   PlusOutlined, SearchOutlined, ReloadOutlined, FileTextOutlined, EditOutlined,
-  DeleteOutlined, ArrowLeftOutlined,
+  DeleteOutlined, ArrowLeftOutlined, EyeOutlined, DownloadOutlined,
 } from '@ant-design/icons'
 import { useAuth } from '../../context'
 import apiClient from '../../services/api'
 import GovShell, { GovSectionTitle } from './GovShell'
+import CompletedReportModal, { downloadReportPdf } from './CompletedReportModal'
 import './AnnualReportList.css'
 
 const STATUS_META = {
@@ -42,6 +43,9 @@ export default function AnnualReportList() {
   const [statusFilter, setStatusFilter] = useState('all')
   const [form] = Form.useForm()
   const [templateId, setTemplateId] = useState(null)
+  // 已公示年报查看 / PDF 下载（详情渲染统一由 CompletedReportModal 负责）
+  const [viewReport, setViewReport] = useState(null)
+  const [pdfLoading, setPdfLoading] = useState(null)
 
   const loadReports = async () => {
     setLoading(true)
@@ -118,12 +122,25 @@ export default function AnnualReportList() {
     nav(`/u/filling?report=${record.id}`)
   }
 
+  /** 下载 PDF：列表行图标与查看弹窗共用同一实现 */
+  const handleDownload = async (record) => {
+    if (!record) return
+    setPdfLoading(record.id)
+    await downloadReportPdf(record)
+    setPdfLoading(null)
+  }
+
   const filtered = useMemo(() => {
     const key = nameFilter.trim().toLowerCase()
+    // 创建时间倒序（后端已排，这里兜底保证不同后端实例下顺序一致）
     return reports.filter(r => {
       if (key && !((r.name || '').toLowerCase().includes(key))) return false
       if (statusFilter !== 'all' && r.status !== statusFilter) return false
       return true
+    }).sort((a, b) => {
+      const ta = a.created_at || '', tb = b.created_at || ''
+      if (ta !== tb) return String(tb).localeCompare(String(ta))
+      return (Number(b.id) || 0) - (Number(a.id) || 0)
     })
   }, [reports, nameFilter, statusFilter])
 
@@ -137,7 +154,8 @@ export default function AnnualReportList() {
       render: (t, r) => (
         <Space direction="vertical" size={0}>
           <a className="gov-link" onClick={() => handleFill(r)}
-            style={{ fontWeight: 600, color: '#3b2f13' }} title="点击进入报告填写">
+            style={{ fontWeight: 600, color: '#3b2f13' }}
+            title={r.status === 'published' ? '点击查看已公示年报' : '点击进入报告填写'}>
             <FileTextOutlined style={{ color: '#b8860b', marginRight: 6 }} />{t}
           </a>
           <span style={{ fontSize: 11, color: '#999' }}>{r.template_name}</span>
@@ -172,16 +190,25 @@ export default function AnnualReportList() {
       render: (t) => t || '—',
     },
     {
-      title: '操作', key: 'actions', width: 130, fixed: 'right',
+      title: '操作', key: 'actions', width: 210, fixed: 'right',
       render: (_, r) => (
         <Space size={4}>
-          <Button
-            type="link" size="small"
-            icon={r.status === 'published' ? <FileTextOutlined /> : <EditOutlined />}
-            onClick={() => handleFill(r)}
-          >
-            {r.status === 'published' ? '查看' : '填写'}
-          </Button>
+          {/* 已公示：查看完整年报 + 下载 PDF；未公示：进入填写。
+              不用 Fragment 包裹，保证 Space 对每个按钮生效 */}
+          {r.status === 'published' && (
+            <Button type="link" size="small" icon={<EyeOutlined />}
+              onClick={() => setViewReport(r)}>查看完整年报</Button>
+          )}
+          {r.status === 'published' && (
+            <Tooltip title="下载 PDF">
+              <Button type="link" size="small" icon={<DownloadOutlined />}
+                loading={pdfLoading === r.id} onClick={() => handleDownload(r)} />
+            </Tooltip>
+          )}
+          {r.status !== 'published' && (
+            <Button type="link" size="small" icon={<EditOutlined />}
+              onClick={() => handleFill(r)}>填写</Button>
+          )}
           <Popconfirm
             title="确定删除该年度报告？"
             description="将同步删除后端智能填报记录、历史填报数据及关联对话，且不可恢复。"
@@ -325,6 +352,12 @@ export default function AnnualReportList() {
             </div>
           </Form>
         </Modal>
+
+        <CompletedReportModal
+          open={!!viewReport}
+          report={viewReport}
+          onCancel={() => setViewReport(null)}
+        />
       </div>
     </GovShell>
   )

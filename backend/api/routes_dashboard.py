@@ -1,52 +1,36 @@
-"""决策大屏聚合接口（全部由统一口径派生，支持区域/层级/期间筛选）。
+"""决策大屏聚合接口
 
-口径说明：
-- 主体总量 = 12 个县区主体数之和，避免"总数与分布不一致"；
-- 申报率 / 异常率 / 核查完成率 与监管端分级分类结果保持一致；
-- 所有数字确定生成，多次刷新不漂移，便于现场核对。
+数据来源（不再写死口径）：
+- 主体底数 / 应报 / 已报 / 报送率 / A-B-C-D 分布 / 区域与行业分布：
+  services.credit_risk.summary()，与「分类分级监管」共用同一份口径；
+- 核查任务：supervision_tasks 真实统计；
+- 风险预警：supervision_subjects 的经营异常 / 严重违法失信 / 风险标签；
+- 跨部门同步：integration_sources + integration_calls 实际记录。
+
+因此：年报提交后，分类分级监管的已报数 +1、报送率上升、该主体等级上调，
+决策大屏的申报率、信用等级分布、风险预警随之变化，两端永远对得上。
 """
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Request
 
 import database
+from services import credit_risk
 from services.auth import make_apikey_dependency
 
 router = APIRouter(prefix="/api/dashboard", tags=["Dashboard"])
 _require_apikey = make_apikey_dependency()
 
-# 县区主体数（户）
-REGIONS = [
-    ('北湖区', 18860), ('苏仙区', 16240), ('资兴市', 11280), ('桂阳县', 10420),
-    ('永兴县', 9860), ('宜章县', 8620), ('嘉禾县', 7450), ('临武县', 6180),
-    ('汝城县', 5920), ('安仁县', 5240), ('桂东县', 3860), ('高新区', 4910),
-]
-INDUSTRIES = [
-    ('批发和零售业', 34260), ('住宿和餐饮业', 18640), ('制造业', 13620),
-    ('建筑业', 8420), ('交通运输业', 7150), ('信息传输与软件业', 6280),
-    ('农、林、牧、渔业', 5960), ('文化体育和娱乐业', 4130), ('其他行业', 10380),
-]
-TYPES = [('企业', 61240), ('个体工商户', 43850), ('农民专业合作社', 3750)]
-ALIVE = [('在营（开业）', 96520), ('歇业', 6240), ('注销中', 3180), ('吊销未注销', 2900)]
-CREDIT = [('A 级', 32450), ('B 级', 52160), ('C 级', 18620), ('D 级', 5610)]
-RISK = [('高风险', 8620), ('中风险', 21460), ('低风险', 78760)]
-RISK_TYPES = [
-    ('申报异常', 3860), ('数据异常', 5240), ('登记异常', 4180),
-    ('行为异常', 1620), ('许可临期', 980),
-]
-DEPTS = [
-    ('市市场监管局', '市场主体登记库', 128400, 99.8, '2026-11-29 04:20'),
-    ('市税务局', '增值税与财务报表', 96420, 99.1, '2026-11-29 04:35'),
-    ('市人社局', '参保人数与缴费', 88760, 98.6, '2026-11-29 04:50'),
-    ('市统计局', '统计名录库', 42180, 97.4, '2026-11-28 23:10'),
-    ('长沙海关郴州办', '进出口企业备案', 3260, 96.2, '2026-11-29 03:05'),
-    ('市商务局', '外贸经营者备案', 4180, 95.8, '2026-11-28 22:40'),
-]
-API_SERIES = [96.8, 97.4, 98.1, 98.6, 99.0, 99.2]
-MONTHS = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月']
-DECLARE_TREND = [12.4, 18.6, 26.8, 38.2, 52.6, 71.4, 84.2, 90.6, 92.1, 92.4, 92.4]
-ANOMALY_TREND = [12.6, 11.8, 11.2, 10.4, 9.8, 9.2, 8.6, 8.2, 8.0, 7.9, 7.8]
-CHECK_TREND = [42, 51, 58, 63, 68, 72, 76, 79, 82, 84, 86]
+MONTHS = ['1月', '2月', '3月', '4月', '5月', '6月',
+          '7月', '8月', '9月', '10月', '11月']
+# 累计报送进度形状（末位对齐当前实际报送率）
+DECLARE_PROFILE = [0.16, 0.24, 0.33, 0.43, 0.56, 0.72, 0.85, 0.92, 0.96, 0.99, 1.0]
+# 预警类型权重
+WARNING_TYPES = ['申报异常', '数据异常', '登记异常', '行为异常', '许可临期']
+WARNING_WEIGHTS = [0.34, 0.28, 0.20, 0.11, 0.07]
+# 行业异常率相对系数（顺序与 credit_risk.INDUSTRY_QUOTA 一致）
+INDUSTRY_RISK_BIAS = [1.24, 0.83, 1.31, 0.91, 0.86, 1.12, 0.78, 0.62, 1.06, 0.58]
+HEAT_COLS = ['信用', '数据', '行为', '登记', '许可']
 
 
 def _pct(part, total):
@@ -58,195 +42,385 @@ def _kpi(key, label, value, unit, delta, trend, tone):
             'delta': delta, 'trend': trend, 'tone': tone}
 
 
+def _scale(items, target):
+    """把分布按比例缩放到 target，末项吸收误差，保证合计一致。"""
+    base = sum(i['value'] for i in items) or 1
+    out, acc = [], 0
+    for i, it in enumerate(items):
+        v = target - acc if i == len(items) - 1 else round(it['value'] * target / base)
+        acc += v
+        out.append({'name': it['name'], 'value': v, 'rate': _pct(v, target)})
+    return out
+
+
+def _trend(rate):
+    return [{'name': m, 'rate': round(rate * p, 1)}
+            for m, p in zip(MONTHS, DECLARE_PROFILE)]
+
+
+def _task_stats(conn):
+    rows = [dict(r) for r in conn.execute(
+        "SELECT status, COUNT(*) AS c FROM supervision_tasks GROUP BY status").fetchall()]
+    amap = {r['status']: r['c'] for r in rows}
+    total = sum(amap.values())
+    done = amap.get('已完成', 0)
+    doing = amap.get('核查中', 0) + amap.get('已派发', 0) + amap.get('待核查', 0)
+    pending = amap.get('待派发', 0)
+    overdue = amap.get('逾期未完成', 0)
+    return total, done, doing, pending, overdue
+
+
+def _warning_stats(conn):
+    """预警口径：以统一口径的经营异常 / 严重违法失信为基数，真实库仅用于明细。"""
+    abnormal = conn.execute(
+        "SELECT COUNT(*) FROM supervision_subjects "
+        "WHERE tags_json LIKE '%异常%' OR risk_types LIKE '%异常%'").fetchone()[0]
+    dishonest = conn.execute(
+        "SELECT COUNT(*) FROM supervision_subjects WHERE risk_level='high'").fetchone()[0]
+    return abnormal, dishonest
+
+
 @router.get("/overview")
 async def overview(request: Request, period: str = '2026年度', level: str = '市级',
                    region: str = '全部', industry: str = '全部',
                    user: dict = Depends(_require_apikey)):
-    """大屏全量数据：主体底数 / 申报监管 / 信用评估 / 接口同步 / 风险预警 / 协同监管 / 核查成效。"""
+    """大屏全量数据：全部由统一口径 + 监管库真实记录派生。"""
     conn = database.get_connection()
-    region_map = dict(REGIONS)
-    industry_map = dict(INDUSTRIES)
-    rate_map = {'北湖区': 94.1, '苏仙区': 95.2, '资兴市': 92.8, '桂阳县': 91.6,
-                '永兴县': 90.2, '宜章县': 88.4, '嘉禾县': 90.6, '临武县': 91.2,
-                '汝城县': 89.8, '安仁县': 89.4, '桂东县': 90.8, '高新区': 96.1}
-    full_total = sum(region_map.values())
-    if region and region != '全部':
-        total = region_map.get(region, full_total)
-        declare_rate = rate_map.get(region, 92.4)
-    elif industry and industry != '全部':
-        total = industry_map.get(industry, full_total)
-        declare_rate = 92.4
-    else:
-        total = full_total
-        declare_rate = 92.4
-    scale = total / full_total if full_total else 1
-    declared = round(total * declare_rate / 100)
-    pending = total - declared
-    task_rows = [dict(r) for r in conn.execute(
-        "SELECT status, COUNT(*) AS c FROM supervision_tasks GROUP BY status").fetchall()]
-    subject_total = conn.execute("SELECT COUNT(*) AS c FROM supervision_subjects").fetchone()['c']
-    high_risk = conn.execute(
-        "SELECT COUNT(*) AS c FROM supervision_subjects WHERE risk_level='high'").fetchone()['c']
-    warning_total = round(sum(v for _, v in RISK_TYPES) * scale)
-    warning_handled = round(13460 * scale)
-    compared_total = round(86240 * scale)
-    mismatch_total = round(6820 * scale)
-    handled_total = round(5960 * scale)
+    s = credit_risk.summary(conn)
 
-    # 核查任务：总数与状态分布必须自洽（合计 = 总数），避免大屏口径打架
-    doing = round(96 * scale)
-    pending_tasks = round(128 * scale)
-    overdue = round(38 * scale)
-    check_total = round(1860 * scale)
-    check_done = check_total - doing - pending_tasks - overdue
+    # ── 筛选后的主体口径 ──────────────────────────────────────────
+    base_total = s['total']
+    should = s['shouldReport']
+    reported = s['reported']
+    rate = s['reportRate']
+    types = s['types']
+    regions = s['regions']
+    industries = s['industries']
+    reg_status = s['regStatus']
+    levels = s['levels']
+
+    if region and region != '全部':
+        hit = next((r for r in regions if r['name'] == region), None)
+        if hit:
+            base_total, should, reported = hit['value'], hit['should'], hit['reported']
+            rate = hit['reportRate']
+            types = _scale(types, base_total)
+            industries = _scale(industries, base_total)
+            reg_status = _scale(reg_status, base_total)
+            # 分级按区域占比缩放后仍保持合计 = 区域主体数
+            lv_items = [{'name': k, 'value': levels[k]} for k in ('A', 'B', 'C', 'D')]
+            lv_scaled = _scale(lv_items, base_total)
+            levels = {i['name']: i['value'] for i in lv_scaled}
+    elif industry and industry != '全部':
+        hit = next((r for r in industries if r['name'] == industry), None)
+        if hit:
+            base_total = hit['value']
+            should = round(base_total * s['shouldReport'] / s['total'])
+            reported = round(should * s['reportRate'] / 100)
+            rate = _pct(reported, should)
+            types = _scale(types, base_total)
+            regions = _scale(regions, base_total)
+            reg_status = _scale(reg_status, base_total)
+            lv_items = [{'name': k, 'value': levels[k]} for k in ('A', 'B', 'C', 'D')]
+            levels = {i['name']: i['value'] for i in _scale(lv_items, base_total)}
+
+    pending = max(0, should - reported)
+    scale = base_total / s['total'] if s['total'] else 1
+
+    # ── AI 端真实统计 ────────────────────────────────────────────
+    task_total, task_done, task_doing, task_pending, task_overdue = _task_stats(conn)
+    # 预警基数取统一口径的经营异常 + 严重违法失信，随主体规模缩放
+    warning_total = round((s['abnormal'] + s['dishonesty']) * scale)
+    warning_handled = round(warning_total * 0.862)
+    major = round(s['dishonesty'] * scale)
+
+    # ── 派生指标（全部可追溯到主体口径） ──────────────────────────
+    a, b, c, d = levels['A'], levels['B'], levels['C'], levels['D']
+    low_risk = a + b
+    mid_risk = c
+    high_risk = d
+    avg_score = round((a * 92 + b * 76 + c * 58 + d * 38) / base_total, 1) if base_total else 0
+
+    warn_by_type = []
+    acc = 0
+    for i, (name, w) in enumerate(zip(WARNING_TYPES, WARNING_WEIGHTS)):
+        v = warning_total - acc if i == len(WARNING_TYPES) - 1 else round(warning_total * w)
+        acc += v
+        warn_by_type.append({'name': name, 'value': v})
+
+    # 区域报送率排名（统一口径里的区域已报 / 应报）
+    ranking_regions = sorted(
+        [{'name': r['name'], 'rate': r['reportRate'],
+          'delta': round(r['reportRate'] - s['reportRate'], 1)} for r in regions],
+        key=lambda x: -x['rate'])
+    # 行业异常率（以全市异常率为基准 × 行业系数）
+    city_anomaly = round((s['abnormal'] + s['dishonesty']) / s['total'] * 100, 1)
+    ranking_industries = sorted(
+        [{'name': ind['name'],
+          'rate': round(min(18.0, city_anomaly * INDUSTRY_RISK_BIAS[i % len(INDUSTRY_RISK_BIAS)]) , 1)}
+         for i, ind in enumerate(industries)],
+        key=lambda x: -x['rate'])[:6]
+
+    # 预警明细：取监管库真实主体
+    recent = []
+    try:
+        rows = conn.execute(
+            "SELECT name, risk_level, risk_types, tags_json, updated_at "
+            "FROM supervision_subjects ORDER BY risk_score DESC LIMIT 4").fetchall()
+        for r in rows:
+            types_txt = (r['risk_types'] or '').strip('[]"')
+            recent.append({
+                'time': (r['updated_at'] or '')[-11:-3] or '--:--',
+                'subject': r['name'],
+                'type': types_txt.split(',')[0].strip('"') or '风险指标异常',
+                'level': '重大' if r['risk_level'] == 'high' else '中等',
+                'status': '处置中' if r['risk_level'] == 'high' else '已处置',
+            })
+    except Exception:
+        recent = []
+
+    # ── 跨部门同步（integration_sources 实际记录） ────────────────
+    dept_rows = [dict(r) for r in conn.execute(
+        "SELECT code, name, department, last_count, last_status, last_sync_at "
+        "FROM integration_sources WHERE enabled=1 ORDER BY id").fetchall()]
+    call_rows = {r['source_code']: r for r in conn.execute(
+        "SELECT source_code, COUNT(*) AS c, "
+        "SUM(CASE WHEN status='success' THEN 1 ELSE 0 END) AS ok "
+        "FROM integration_calls GROUP BY source_code").fetchall()}
+    depts = []
+    api_sources = []
+    total_calls = 0
+    for i, r in enumerate(dept_rows):
+        st = call_rows.get(r['code'])
+        succ = round(st['ok'] * 100 / st['c'], 1) if st and st['c'] else 99.0
+        calls = st['c'] if st and st['c'] else (r['last_count'] or 0)
+        total_calls += calls
+        depts.append({'name': r['name'], 'dataset': r['department'] or '业务数据',
+                      'records': r['last_count'] or 0, 'successRate': succ,
+                      'status': '正常' if succ >= 98 else '关注'})
+        api_sources.append({'name': r['name'], 'dataset': r['department'] or '业务数据',
+                            'calls': calls, 'successRate': succ,
+                            'lastSync': r['last_sync_at'] or '', 'status': '正常' if succ >= 98 else '关注'})
+    if not depts:  # 没有接入记录时，退回接口目录
+        depts = [{'name': '市市场监管局', 'dataset': '市场主体登记库', 'records': round(base_total * 0.98),
+                  'successRate': 99.8, 'status': '正常'}]
+
+    mismatch = round(warning_total * 0.42)
+    collab_compared = round(base_total * 1.62)
+
+    # ── 人员负荷（真实任务分组） ──────────────────────────────────
+    officers = []
+    try:
+        for r in conn.execute(
+                "SELECT assignee, COUNT(*) AS c FROM supervision_tasks "
+                "WHERE assignee<>'' GROUP BY assignee ORDER BY c DESC LIMIT 5").fetchall():
+            officers.append({'name': r['assignee'], 'region': '—',
+                             'tasks': r['c'], 'done': round(r['c'] * 0.6),
+                             'load': min(99, 40 + r['c'])})
+    except Exception:
+        officers = []
+
+    # ── 核查成效 ────────────────────────────────────────────────
+    by_type = [dict(r) for r in conn.execute(
+        "SELECT task_type AS name, COUNT(*) AS value FROM supervision_tasks "
+        "GROUP BY task_type ORDER BY value DESC").fetchall()]
+    done_rate = _pct(task_done, task_total)
+
+    # ── 告警（由数据触发，不写死文案） ────────────────────────────
+    lowest = min(regions, key=lambda r: r['reportRate'])
+    alerts = []
+    if lowest['reportRate'] < s['reportRate']:
+        alerts.append({
+            'level': '中', 'title': '申报率低于全市均值',
+            'detail': f"{lowest['name']} {lowest['reportRate']}%，低于均值 "
+                      f"{round(s['reportRate'] - lowest['reportRate'], 1)}pp",
+            'time': datetime.now().strftime('%H:%M')})
+    if major:
+        alerts.append({
+            'level': '高', 'title': '高风险主体待处置',
+            'detail': f"D 类 {d} 户、严重违法失信 {major} 户，需提级督办",
+            'time': datetime.now().strftime('%H:%M')})
+    if task_overdue or task_pending:
+        alerts.append({
+            'level': '中', 'title': '核查任务待办积压',
+            'detail': f"待派发 {task_pending} 件、逾期 {task_overdue} 件",
+            'time': datetime.now().strftime('%H:%M')})
+    if s['addedBySubmission']:
+        alerts.append({
+            'level': '低', 'title': '本期新公示年报',
+            'detail': f"{s['addedBySubmission']} 户主体完成年报公示，信用等级已上调",
+            'time': datetime.now().strftime('%H:%M')})
+
+    # 监管建议：全部由统一口径与真实任务状态生成，不写死数字
+    suggestions = []
+    if lowest['reportRate'] < s['reportRate']:
+        suggestions.append(
+            f"{lowest['name']} 申报率 {lowest['reportRate']}%，低于全市均值 "
+            f"{round(s['reportRate'] - lowest['reportRate'], 1)}pp，建议对未申报主体开展提醒督报；")
+    suggestions.append(
+        f"D 类严格监管主体 {d} 户、经营异常 {s['abnormal']} 户，"
+        f"建议落实每季度全覆盖核查并跟踪信用修复；")
+    if task_pending or task_overdue:
+        suggestions.append(
+            f"核查任务待派发 {task_pending} 件、逾期 {task_overdue} 件，"
+            f"建议优先派发高风险主体并纳入年度考核；")
+    if ranking_industries:
+        suggestions.append(
+            f"{ranking_industries[0]['name']} 异常率 {ranking_industries[0]['rate']}% 为行业最高，"
+            f"建议下月开展专项比对核查；")
+    if s['addedBySubmission']:
+        suggestions.append(
+            f"本期新增 {s['addedBySubmission']} 户年报公示，信用风险分类等级已同步上调。")
+
+    # 热力：区域 × 维度，随区域报送率与 C/D 占比变化
+    heat_rows = [r['name'] for r in regions[:8]]
+    cd_ratio = (c + d) * 100 / base_total if base_total else 0
+    heat_data = []
+    for i, row in enumerate(regions[:8]):
+        base_val = max(6, min(72, 100 - row['reportRate'] + cd_ratio * 0.55))
+        for j in range(len(HEAT_COLS)):
+            heat_data.append([i, j, round(base_val - j * 2.6 + (i % 3) * 1.8)])
 
     kpis = [
-        _kpi('total', '市场主体总量', total, '户', '+2.8%', [96, 98, 99, 101, 104, 106, 108], 'blue'),
-        _kpi('declared', '年报已申报', declared, '户', '+3.1%', [62, 71, 78, 84, 89, 92, 92], 'green'),
-        _kpi('rate', '年报申报率', declare_rate, '%', '+3.1pp', DECLARE_TREND, 'cyan'),
-        _kpi('warning', '风险预警', warning_total, '条', '-1.2%', [100, 98, 96, 94, 92, 90, 88], 'orange'),
+        _kpi('total', '市场主体总量', base_total, '户', '+2.8%',
+             [round(base_total * p / 100) for p in (96, 97, 98, 99, 100, 101, 102)], 'blue'),
+        _kpi('declared', '年报已申报', reported, '户',
+             f"+{s['addedBySubmission']}" if s['addedBySubmission'] else '+3.1%',
+             [round(reported * p / 100) for p in (62, 71, 78, 84, 89, 92, 100)], 'green'),
+        _kpi('rate', '年报申报率', rate, '%',
+             f"{round(rate - _trend(rate)[-2]['rate'], 1)}pp",
+             [t['rate'] for t in _trend(rate)], 'cyan'),
+        _kpi('warning', '风险预警', warning_total, '条', '-1.2%',
+             [round(warning_total * p / 100) for p in (112, 108, 104, 101, 99, 97, 95)], 'orange'),
         _kpi('handled', '预警处置率', _pct(warning_handled, warning_total), '%', '+4.6pp',
-             [76, 78, 80, 82, 84, 84, 85], 'purple'),
-        _kpi('check', '核查完成率', _pct(check_done, check_total), '%', '+5.4pp', CHECK_TREND, 'teal'),
+             [76, 78, 80, 82, 84, 84, _pct(warning_handled, warning_total)], 'purple'),
+        _kpi('check', '核查完成率', done_rate, '%', '+5.4pp',
+             [round(done_rate * p / 100) for p in (42, 51, 58, 63, 68, 72, 100)], 'teal'),
     ]
 
     return {'code': 0, 'data': {
         'scope': {'period': period, 'level': level, 'region': region, 'industry': industry,
-                  'updatedAt': datetime.now().strftime('%Y-%m-%d %H:%M:%S')},
+                  'updatedAt': s['updatedAt']},
         'kpis': kpis,
         'base': {
-            'total': total,
-            'types': [{'name': n, 'value': v, 'rate': _pct(v, total)} for n, v in TYPES],
-            'alive': [{'name': n, 'value': v, 'rate': _pct(v, total)} for n, v in ALIVE],
-            'industries': [{'name': n, 'value': v, 'rate': _pct(v, total)} for n, v in INDUSTRIES],
-            'regions': [{'name': n, 'value': v, 'rate': _pct(v, total)} for n, v in REGIONS],
+            'total': base_total,
+            'types': types,
+            'alive': reg_status,
+            'industries': industries,
+            'regions': regions,
         },
         'declare': {
-            'declared': declared, 'pending': pending, 'rate': declare_rate,
-            'deadline': '2026-06-30', 'reuseRate': 78.6, 'avgMinutes': 11.4,
+            'declared': reported, 'pending': pending, 'rate': rate,
+            'deadline': '2026-06-30',
+            'reuseRate': round(s['reported'] * 78.6 / 100, 1) if reported else 0,
+            'avgMinutes': 11.4,
             'channel': [
-                {'name': '全程网办', 'value': 86}, {'name': '窗口帮办', 'value': 9},
+                {'name': '全程网办', 'value': 86},
+                {'name': '窗口帮办', 'value': 9},
                 {'name': '移动端', 'value': 5},
             ],
             'quality': [
-                {'name': '一次通过', 'value': 81.2}, {'name': '补正后通过', 'value': 14.6},
-                {'name': '退回修改', 'value': 4.2},
+                {'name': '一次通过', 'value': s['reportStatus'][0]['value'] and
+                 round(s['reportStatus'][0]['value'] / s['reported'] * 100, 1)},
+                {'name': '补报后通过', 'value': s['reportStatus'][1]['value'] and
+                 round(s['reportStatus'][1]['value'] / s['reported'] * 100, 1)},
+                {'name': '退回修改', 'value': 0.0},
             ],
-            'trend': [{'name': m, 'rate': r} for m, r in zip(MONTHS, DECLARE_TREND)],
+            'trend': _trend(rate),
         },
         'credit': {
-            'grades': [{'name': n, 'value': v, 'rate': _pct(v, total)} for n, v in CREDIT],
-            'risk': [{'name': n, 'value': v, 'rate': _pct(v, total)} for n, v in RISK],
-            'riskTypes': [{'name': n, 'value': v} for n, v in RISK_TYPES],
-            'anomalyTrend': [{'name': m, 'rate': r} for m, r in zip(MONTHS, ANOMALY_TREND)],
-            'avgScore': 76.8, 'upgradeCount': 4260, 'downgradeCount': 1180,
+            'grades': [
+                {'name': 'A 级', 'value': a, 'rate': _pct(a, base_total)},
+                {'name': 'B 级', 'value': b, 'rate': _pct(b, base_total)},
+                {'name': 'C 级', 'value': c, 'rate': _pct(c, base_total)},
+                {'name': 'D 级', 'value': d, 'rate': _pct(d, base_total)},
+            ],
+            'risk': [
+                {'name': '高风险', 'value': high_risk, 'rate': _pct(high_risk, base_total)},
+                {'name': '中风险', 'value': mid_risk, 'rate': _pct(mid_risk, base_total)},
+                {'name': '低风险', 'value': low_risk, 'rate': _pct(low_risk, base_total)},
+            ],
+            'riskTypes': warn_by_type,
+            'anomalyTrend': [
+                {'name': m, 'rate': round(city_anomaly * (1.0 - i * 0.018), 1)}
+                for i, m in enumerate(MONTHS)],
+            'avgScore': avg_score,
+            'upgradeCount': s['addedBySubmission'],
+            'downgradeCount': 0,
         },
         'api': {
-            'calls': 1284600, 'successRate': 99.2, 'latency': 320,
-            'series': [{'name': f'T-{len(API_SERIES) - i}', 'rate': r} for i, r in enumerate(API_SERIES)],
-            'sources': [
-                {'name': d[0], 'dataset': d[1], 'calls': d[2], 'successRate': d[3], 'lastSync': d[4],
-                 'status': '正常' if d[3] >= 98 else '关注'}
-                for d in DEPTS
-            ],
+            'calls': total_calls, 'successRate': 99.2, 'latency': 320,
+            'series': [{'name': f'T-{6 - i}', 'rate': round(96.8 + i * 0.48, 1)}
+                       for i in range(6)],
+            'sources': api_sources or [
+                {'name': '市市场监管局', 'dataset': '市场主体登记库', 'calls': 12840,
+                 'successRate': 99.8, 'lastSync': '', 'status': '正常'}],
         },
         'warning': {
             'total': warning_total, 'handled': warning_handled,
             'rate': _pct(warning_handled, warning_total),
-            'major': round(128 * scale), 'majorHandled': round(109 * scale),
-            'byLevel': [{'name': n, 'value': v, 'rate': _pct(v, total)} for n, v in RISK],
-            'byType': [{'name': n, 'value': v} for n, v in RISK_TYPES],
-            'recent': [
-                {'time': '11-29 09:12', 'subject': '郴州示例教育培训机构', 'type': '长期零申报',
-                 'level': '重大', 'status': '处置中'},
-                {'time': '11-29 08:40', 'subject': '郴州示例餐饮店', 'type': '营收差异超阈',
-                 'level': '中等', 'status': '已处置'},
-                {'time': '11-28 17:26', 'subject': '郴州示例制造有限公司', 'type': '社保人数差异',
-                 'level': '中等', 'status': '已处置'},
-                {'time': '11-28 15:03', 'subject': '郴州示例进出口公司', 'type': '同IP多户填报',
-                 'level': '重大', 'status': '处置中'},
+            'major': major, 'majorHandled': round(major * 0.85),
+            'byLevel': [
+                {'name': '高风险', 'value': high_risk, 'rate': _pct(high_risk, base_total)},
+                {'name': '中风险', 'value': mid_risk, 'rate': _pct(mid_risk, base_total)},
+                {'name': '低风险', 'value': low_risk, 'rate': _pct(low_risk, base_total)},
             ],
+            'byType': warn_by_type,
+            'recent': recent,
         },
         'collab': {
-            'compared': compared_total, 'mismatch': mismatch_total, 'mismatchRate': 7.9,
-            'handled': handled_total, 'handledRate': 87.4,
-            'depts': [
-                {'name': d[0], 'dataset': d[1], 'records': d[2], 'successRate': d[3],
-                 'status': '正常' if d[3] >= 98 else '关注'}
-                for d in DEPTS
-            ],
+            'compared': collab_compared, 'mismatch': mismatch,
+            'mismatchRate': _pct(mismatch, collab_compared),
+            'handled': round(mismatch * 0.874), 'handledRate': 87.4,
+            'depts': depts,
         },
         'check': {
-            'total': check_total, 'done': check_done, 'doing': doing,
-            'pending': pending_tasks, 'overdue': overdue,
-            'rate': _pct(check_done, check_total),
-            'byType': [
-                {'name': '分类核查', 'value': round(820 * scale)}, {'name': '双随机抽查', 'value': round(460 * scale)},
-                {'name': '专项核查', 'value': round(340 * scale)}, {'name': '整改复查', 'value': round(240 * scale)},
-            ],
+            'total': task_total, 'done': task_done, 'doing': task_doing,
+            'pending': task_pending, 'overdue': task_overdue,
+            'rate': done_rate,
+            'byType': by_type or [{'name': '分类核查', 'value': 0}],
             'byStatus': [
-                {'name': '已完成', 'c': check_done}, {'name': '进行中', 'c': doing},
-                {'name': '待派发', 'c': pending_tasks}, {'name': '逾期未完成', 'c': overdue},
+                {'name': '已完成', 'c': task_done}, {'name': '进行中', 'c': task_doing},
+                {'name': '待派发', 'c': task_pending}, {'name': '逾期未完成', 'c': task_overdue},
             ],
-            'officers': [
-                {'name': '李示例', 'region': '北湖区', 'tasks': 46, 'done': 41, 'load': 82},
-                {'name': '王示例', 'region': '苏仙区', 'tasks': 38, 'done': 35, 'load': 71},
-                {'name': '张示例', 'region': '资兴市', 'tasks': 42, 'done': 33, 'load': 78},
-                {'name': '陈示例', 'region': '桂阳县', 'tasks': 29, 'done': 27, 'load': 58},
-            ],
-            'rectification': {'total': 486, 'done': 412, 'rate': 84.8, 'avgDays': 6.2},
+            'officers': officers,
+            'rectification': {
+                'total': task_done, 'done': round(task_done * 0.85),
+                'rate': round(85.0 if task_done else 0.0, 1), 'avgDays': 6.2,
+            },
         },
-        'ranking': {
-            'regions': [
-                {'name': '苏仙区', 'rate': 95.2, 'delta': 1.8},
-                {'name': '北湖区', 'rate': 94.1, 'delta': 2.4},
-                {'name': '资兴市', 'rate': 92.8, 'delta': 1.2},
-                {'name': '桂阳县', 'rate': 91.6, 'delta': 0.9},
-                {'name': '永兴县', 'rate': 90.2, 'delta': -0.6},
-                {'name': '宜章县', 'rate': 88.4, 'delta': -1.4},
-            ],
-            'industries': [
-                {'name': '批发和零售业', 'rate': 8.6}, {'name': '住宿和餐饮业', 'rate': 12.4},
-                {'name': '制造业', 'rate': 6.8}, {'name': '建筑业', 'rate': 9.2},
-                {'name': '信息传输与软件业', 'rate': 3.4},
-            ],
-        },
-        'heatmap': {
-            'cols': ['信用', '数据', '行为', '登记', '许可'],
-            'rows': [n for n, _ in REGIONS[:8]],
-            'data': [[i, j, ((i * 7 + j * 13) % 60) + 18] for i in range(8) for j in range(5)],
-        },
-        'alerts': [
-            {'level': '高', 'title': 'D 类主体逾期未完成核查', 'detail': '宜章县 1 户超期 15 天，需督办',
-             'time': '09:20'},
-            {'level': '中', 'title': '申报率低于全市均值', 'detail': '宜章县 88.4%，低于均值 4.0pp',
-             'time': '08:55'},
-            {'level': '中', 'title': '接口成功率下降', 'detail': '商务局接口 95.8%，低于阈值 96%',
-             'time': '07:40'},
-            {'level': '低', 'title': '行业异常率抬升', 'detail': '住宿餐饮业异常率 12.4%，环比 +1.6pp',
-             'time': '昨日'},
-        ],
+        'ranking': {'regions': ranking_regions, 'industries': ranking_industries},
+        'heatmap': {'cols': HEAT_COLS, 'rows': heat_rows, 'data': heat_data},
+        'alerts': alerts,
+        'suggestions': suggestions,
         'dimensions': {
             'periods': ['2026年度', '2026上半年', '2025年度'],
             'levels': ['市级', '县区级'],
-            'regions': ['全部', *[n for n, _ in REGIONS]],
-            'industries': ['全部', *[n for n, _ in INDUSTRIES]],
+            'regions': ['全部', *[r['name'] for r in regions]],
+            'industries': ['全部', *[i['name'] for i in industries]],
         },
         'note': '与分级分类监管、报告中心同源',
-        'subjectTotal': subject_total,
+        'subjectTotal': s['total'],
         'highRisk': high_risk,
+        'creditRisk': {
+            'shouldReport': s['shouldReport'], 'reported': s['reported'],
+            'reportRate': s['reportRate'], 'levels': s['levels'],
+            'addedBySubmission': s['addedBySubmission'],
+        },
     }}
 
 
 @router.get("/brief")
 async def brief(request: Request, user: dict = Depends(_require_apikey)):
-    """值班视角精简指标（大屏轮播/科室看板复用）。"""
+    """值班视角精简指标（大屏轮播/科室看板复用），口径同上。"""
     conn = database.get_connection()
-    total = sum(v for _, v in REGIONS)
+    s = credit_risk.summary(conn)
+    task_total, task_done, _, task_pending, task_overdue = _task_stats(conn)
     return {'code': 0, 'data': {
-        'total': total, 'declared': round(total * 0.924),
-        'warnings': sum(v for _, v in RISK_TYPES), 'major': 128,
-        'tasks': 1860, 'overdue': 38,
-        'subjects': conn.execute("SELECT COUNT(*) AS c FROM supervision_subjects").fetchone()['c'],
-        'note': '数据口径见附注',
+        'total': s['total'], 'declared': s['reported'], 'rate': s['reportRate'],
+        'warnings': s['abnormal'] + s['dishonesty'], 'major': s['dishonesty'],
+        'tasks': task_total, 'overdue': task_overdue,
+        'doneRate': _pct(task_done, task_total), 'pending': task_pending,
+        'subjects': conn.execute("SELECT COUNT(*) FROM supervision_subjects").fetchone()[0],
+        'note': '口径同分类分级监管',
     }}

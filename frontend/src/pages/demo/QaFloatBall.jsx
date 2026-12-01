@@ -5,7 +5,7 @@ import dayjs from 'dayjs'
 import {
   RobotOutlined, CloseOutlined, SendOutlined, ExpandOutlined,
   ThunderboltOutlined, ToolOutlined, CustomerServiceOutlined,
-  EditOutlined, CopyOutlined, ReloadOutlined, DeleteOutlined,
+  EditOutlined, CopyOutlined, ReloadOutlined, DeleteOutlined, PaperClipOutlined,
 } from '@ant-design/icons'
 import apiClient from '../../services/api'
 import { copyText } from '../../utils/clipboard'
@@ -72,6 +72,33 @@ const humanReply = (question) => {
   return '您好，人工客服已收到您的问题，正在核实相关信息，请稍候。'
 }
 
+/** 消息附件：历史消息 / 人工消息统一还原文件名与下载标识 */
+const messageFileView = (m) => {
+  const fid = m?.file_id || ''
+  const name = m?.file?.name || m?.metadata?.file_name || (fid ? String(fid).split('/').pop() : '')
+  return {
+    file: name,
+    file_id: fid,
+    fileInfo: m?.file || (fid ? { file_id: fid, name, exists: m?.metadata?.file_exists !== false } : null),
+  }
+}
+
+/** 后端人工消息 → 前端展示对象（客服信息来自消息元数据，不再写死） */
+const humanMessageView = (m, fallbackTime) => {
+  const meta = m?.metadata || {}
+  return {
+    id: `db-${m.id}`,
+    dbId: m.id,
+    role: m.role,
+    time: fallbackTime || (m.created_at ? dayjs(m.created_at).format('HH:mm:ss') : ''),
+    content: m.content || '',
+    human: m.role === 'assistant' && meta.service_type === 'human',
+    serviceName: meta.service_name || '',
+    staffId: meta.staff_id || '',
+    ...messageFileView(m),
+  }
+}
+
 /** 内部上下文加载 / 提示词注入步骤不对用户展示（兼容历史会话残留数据） */
 const visibleSteps = (steps) => (steps || []).filter(
   (s) => !/读取年度报告与表单信息项|系统提示词注入|ctx-load/.test(s.name || ''))
@@ -85,6 +112,7 @@ export default function QaFloatBall() {
   const [sessionId, setSessionId] = useState(null)
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
+  const [pendingFile, setPendingFile] = useState(null)
   const [loading, setLoading] = useState(false)
   const [booting, setBooting] = useState(false)
   const [humanMode, setHumanMode] = useState(false)
@@ -93,6 +121,7 @@ export default function QaFloatBall() {
 
   const dragRef = useRef(null)
   const bodyRef = useRef(null)
+  const fileRef = useRef(null)
 
   // 窗口尺寸变化：重新计算面板位置并把悬浮球约束回可视区
   useEffect(() => {
@@ -226,16 +255,34 @@ export default function QaFloatBall() {
     }
   }
 
-  const toggleHumanMode = () => {
+  const toggleHumanMode = async () => {
+    if (loading) return
     const next = !humanMode
-    setHumanMode(next)
-    setEditingId(null)
-    setMessages(prev => [...prev, {
-      id: newId(), role: 'system', time: nowTime(),
-      content: next
-        ? '已为您转接人工客服（工号 9527），后续消息将由人工客服回复。'
-        : '人工服务已结束，已恢复智能问答。',
-    }])
+    const sid = next ? await ensureSession('人工客服') : sessionId
+    // 提示仅在本地聊天区展示，不写入会话记录
+    const localTip = (svc) => next
+      ? `已为您转接人工客服（${svc.name}，工号 ${svc.staff_id}），后续消息将由人工客服回复。`
+      : '人工服务已结束，已恢复智能问答。'
+    const fallbackSvc = { name: '李晓红', staff_id: '9527' }
+    if (!sid) {
+      setHumanMode(next)
+      setEditingId(null)
+      setMessages(prev => [...prev, {
+        id: newId(), role: 'system', time: nowTime(), content: localTip(fallbackSvc),
+      }])
+      return
+    }
+    try {
+      const res = await apiClient.humanEvent({ session_id: sid, event: next ? 'transfer' : 'end' })
+      const svc = res.data?.service || fallbackSvc
+      setMessages(prev => [...prev, {
+        id: newId(), role: 'system', time: nowTime(), content: localTip(svc),
+      }])
+      setHumanMode(next)
+      setEditingId(null)
+    } catch {
+      message.error(next ? '转人工失败，请重试' : '结束人工服务失败，请重试')
+    }
   }
 
   const clearMessages = async () => {
@@ -244,6 +291,7 @@ export default function QaFloatBall() {
     setMessages([])
     setSessionId(null)
     setEditingId(null)
+    setHumanMode(false)
     if (oldSid) {
       try { await apiClient.deleteQaSession(oldSid) } catch { /* ignore */ }
     }
@@ -254,10 +302,31 @@ export default function QaFloatBall() {
     message[ok ? 'success' : 'error'](ok ? `${label}已复制` : '复制失败，请手动选择文本')
   }
 
-  const runAnswer = async ({ sid, question, answerId }) => {
+  const downloadFile = async (m) => {
+    if (!m.file_id) return
+    try {
+      await apiClient.downloadQaFile(m.file_id, m.file)
+    } catch {
+      message.error('附件下载失败，文件可能已被清理')
+    }
+  }
+
+  const uploadFile = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    try {
+      const res = await apiClient.uploadQaFile(file)
+      setPendingFile({ name: file.name, file_id: res.data?.file_id })
+    } catch {
+      message.error('文件上传失败，请重试')
+    }
+    e.target.value = ''
+  }
+
+  const runAnswer = async ({ sid, question, answerId, fileId }) => {
     setLoading(true)
     try {
-      await apiClient.qaChatStream({ session_id: sid, question }, {
+      await apiClient.qaChatStream({ session_id: sid, question, file_id: fileId || '' }, {
         onEvent: (ev) => {
           if (!ev || ev.type === 'session') return
           setMessages(prev => patchById(prev, answerId, m => {
@@ -322,13 +391,36 @@ export default function QaFloatBall() {
     setEditingId(null)
 
     if (humanMode) {
-      setMessages(prev => prev.map(m => {
-        if (m.id === userMsg?.id) return { ...m, content: q, question: q }
-        if (m.id === answerId) {
-          return { ...m, content: humanReply(q), question: q, time: nowTime(), streaming: false }
-        }
-        return m
-      }))
+      if (!sessionId) {
+        setMessages(prev => prev.map(m => {
+          if (m.id === userMsg?.id) return { ...m, content: q, question: q }
+          if (m.id === answerId) {
+            return { ...m, content: humanReply(q), question: q, time: nowTime(), streaming: false }
+          }
+          return m
+        }))
+        return
+      }
+      try {
+        const res = await apiClient.humanChat({
+          session_id: sessionId,
+          question: q,
+          answer: humanReply(q),
+          file_id: userMsg?.file_id || '',
+          replace_from_message_id: userMsg?.dbId,
+        })
+        const uv = humanMessageView(res.data.user_message)
+        const av = humanMessageView(res.data.assistant_message)
+        setMessages(prev => prev.map(m => {
+          if (m.id === userMsg?.id) {
+            return { ...uv, file: m.file, file_id: m.file_id, fileInfo: m.fileInfo, question: q }
+          }
+          if (m.id === answerId) return { ...av, question: q }
+          return m
+        }))
+      } catch {
+        message.error('人工回复保存失败，请重试')
+      }
       return
     }
     if (!botId) { message.warning('正在初始化问答机器人，请稍候'); return }
@@ -343,20 +435,43 @@ export default function QaFloatBall() {
       }
       return m
     }))
-    await runAnswer({ sid, question: q, answerId })
+    await runAnswer({ sid, question: q, answerId, fileId: userMsg?.file_id || '' })
   }
 
-  const send = async (text = input) => {
+  const send = async (text = input, fileMeta = pendingFile) => {
     const q = String(text || '').trim()
-    if (loading || !q) return
+    if (loading || (!q && !fileMeta)) return
     if (humanMode) {
       setInput('')
-      setMessages(prev => [
-        ...prev,
-        { id: newId(), role: 'user', time: nowTime(), question: q, content: q },
-        { id: newId(), role: 'assistant', human: true, time: nowTime(),
-          question: q, content: humanReply(q) },
-      ])
+      setPendingFile(null)
+      const sid = await ensureSession('人工客服')
+      if (!sid) { setInput(q); setPendingFile(fileMeta); return }
+      const displayQuestion = q || (fileMeta ? `请识别上传文件《${fileMeta.name}》并回答` : '')
+      try {
+        const res = await apiClient.humanChat({
+          session_id: sid,
+          question: displayQuestion,
+          answer: humanReply(q || fileMeta?.name),
+          file_id: fileMeta?.file_id || '',
+        })
+        const uv = humanMessageView(res.data.user_message, nowTime())
+        const av = humanMessageView(res.data.assistant_message, nowTime())
+        setMessages(prev => [
+          ...prev,
+          {
+            ...uv, question: displayQuestion,
+            file: fileMeta?.name || uv.file, file_id: fileMeta?.file_id || uv.file_id,
+            fileInfo: fileMeta
+              ? { file_id: fileMeta.file_id, name: fileMeta.name, exists: true }
+              : uv.fileInfo,
+          },
+          { ...av, question: displayQuestion },
+        ])
+      } catch {
+        setInput(q)
+        setPendingFile(fileMeta)
+        message.error('人工消息保存失败，请重试')
+      }
       return
     }
     if (!botId) { message.warning('正在初始化问答机器人，请稍候'); return }
@@ -364,15 +479,23 @@ export default function QaFloatBall() {
     if (!sid) return
 
     setInput('')
+    setPendingFile(null)
     setEditingId(null)
     const answerId = newId()
+    const question = q || '请识别上传文件并回答'
     setMessages(prev => [
       ...prev,
-      { id: newId(), role: 'user', time: nowTime(), question: q, content: q },
-      { id: answerId, role: 'assistant', question: q, time: nowTime(),
+      {
+        id: newId(), role: 'user', time: nowTime(), question,
+        content: q || '(上传文件)', file: fileMeta?.name, file_id: fileMeta?.file_id,
+        fileInfo: fileMeta
+          ? { file_id: fileMeta.file_id, name: fileMeta.name, exists: true }
+          : null,
+      },
+      { id: answerId, role: 'assistant', question, time: nowTime(),
         content: '', thinking: '', steps: [], streaming: true },
     ])
-    await runAnswer({ sid, question: q, answerId })
+    await runAnswer({ sid, question, answerId, fileId: fileMeta?.file_id })
   }
 
   return (
@@ -473,7 +596,12 @@ export default function QaFloatBall() {
                   </span>
                 )}
                 <div className="qa-ball-bubble">
-                  {m.human && <div className="qa-ball-human-label">人工客服 · 工号 9527</div>}
+                  {m.human && (
+                    <div className="qa-ball-human-label">
+                      人工客服{m.serviceName ? ` · ${m.serviceName}` : ''}
+                      {m.staffId ? `（工号 ${m.staffId}）` : ''}
+                    </div>
+                  )}
                   {!!m.thinking && (
                     <details className="qa-ball-thinking">
                       <summary><ThunderboltOutlined /> 思考过程</summary>
@@ -490,6 +618,17 @@ export default function QaFloatBall() {
                         </div>
                       ))}
                     </div>
+                  )}
+                  {m.file && (
+                    <button type="button"
+                      className={`qa-ball-msg-file ${m.fileInfo && m.fileInfo.exists === false ? 'missing' : ''}`}
+                      disabled={!m.file_id || m.fileInfo?.exists === false}
+                      title={m.fileInfo?.exists === false
+                        ? (m.fileInfo.note || '文件已不存在')
+                        : '点击下载附件'}
+                      onClick={() => downloadFile(m)}>
+                      <PaperClipOutlined /> {m.file}
+                    </button>
                   )}
                   <div className="qa-ball-content">
                     {m.content || (m.streaming ? '正在思考…' : '')}
@@ -532,18 +671,27 @@ export default function QaFloatBall() {
             ))}
           </div>
 
-          <div className="qa-ball-input">
-            <TextArea
-              rows={2}
-              value={input}
-              placeholder="询问年报填报问题…"
-              onChange={e => setInput(e.target.value)}
-              onPressEnter={(e) => {
-                if (!e.shiftKey) { e.preventDefault(); send() }
-              }}
-            />
-            <Button type="primary" icon={<SendOutlined />} loading={loading}
-              onClick={() => send()}>发送</Button>
+          <div className="qa-ball-compose">
+            {pendingFile && (
+              <div className="qa-ball-file-chip"><PaperClipOutlined /> {pendingFile.name}</div>
+            )}
+            <div className="qa-ball-input">
+              <input ref={fileRef} type="file" hidden onChange={uploadFile} />
+              <Tooltip title="上传材料">
+                <Button icon={<PaperClipOutlined />} onClick={() => fileRef.current?.click()} />
+              </Tooltip>
+              <TextArea
+                rows={2}
+                value={input}
+                placeholder="询问年报填报问题…"
+                onChange={e => setInput(e.target.value)}
+                onPressEnter={(e) => {
+                  if (!e.shiftKey) { e.preventDefault(); send() }
+                }}
+              />
+              <Button type="primary" icon={<SendOutlined />} loading={loading}
+                onClick={() => send()}>发送</Button>
+            </div>
           </div>
           <div className="qa-ball-foot">数据范围：当前登录用户的全部年度报告 · 悬浮球可拖动</div>
         </div>

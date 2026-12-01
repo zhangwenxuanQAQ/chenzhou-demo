@@ -7,7 +7,7 @@
   /* 侧栏关闭时位于容器右外侧，clip 掉溢出避免整页出现横向滚动条 */
   overflow-x: clip;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 8px var(--chat-width, 500px);
+  grid-template-columns: minmax(0, 1fr) 8px var(--chat-width, 580px);
   gap: 10px;
   align-items: start;
 }
@@ -136,6 +136,29 @@
   color: #8c6d2a; background: #f5ecd6; border: 1px solid #e3cf9f;
 }
 .af-auto-tag.af-auto-edit { color: #5d801f; background: #f2f7e9; border-color: #d5e4b8; }
+
+/* 信息项级「是否公示」开关（仅 publicity=自行选择 时显示） */
+.af-publicity {
+  display: inline-flex; align-items: center; gap: 4px;
+  margin-left: 8px; font-weight: 400; vertical-align: middle;
+  cursor: default;
+}
+.af-publicity-label { font-size: 11px; color: #8a7b5c; white-space: nowrap; }
+.af-publicity .ant-switch { flex: none; background: #b5aa92; }
+.af-publicity .ant-switch.ant-switch-checked { background: #a9572f; }
+.af-publicity .ant-switch:focus { box-shadow: 0 0 0 2px rgba(169, 87, 47, .3); }
+.af-publicity-state { font-size: 11px; color: #a9572f; white-space: nowrap; }
+.af-publicity-state.is-hidden { color: #8c7b62; }
+/* 步骤栏公示开关：紧跟步骤名称，点击不触发展开/收起 */
+.af-group-publicity { margin-left: 8px; font-weight: 400; }
+/* 表单中不公示的步骤 / 信息项：仅文字标签标记，不占栅格宽度、不影响上下对齐 */
+.af-hidden-tag {
+  display: inline-block; margin-left: 6px; padding: 0 5px;
+  font-size: 10px; font-weight: 400; line-height: 16px;
+  color: #8b6a4a; background: #f3ece0;
+  border: 1px solid #e2d3b6; border-radius: 2px;
+  white-space: nowrap; vertical-align: middle;
+}
 .af-field-error { color: #cf3c1b; font-size: 11px; }
 
 /* ── 报告助手 ── */
@@ -311,6 +334,15 @@
 }
 .af-history-tr:last-child { border-bottom: none; }
 .af-history-tr.on { background: #fffdf6; }
+/* 当前值与所选历史值不同的行：左侧红条 + 淡红底，不影响列宽对齐 */
+.af-history-tr-diff { box-shadow: inset 3px 0 0 #c0392b; background: #fff8f6; }
+.af-history-tr-diff .af-history-value { color: #b23b2e; font-weight: 600; }
+.af-history-diff-tag {
+  display: inline-block; margin-left: 6px; padding: 0 5px;
+  font-size: 10px; font-weight: 400; line-height: 16px;
+  color: #fff; background: #c0392b; border-radius: 2px;
+  vertical-align: middle; white-space: nowrap;
+}
 .af-history-th {
   background: #f3e7c8; color: #6b4e12; font-weight: 700;
   position: sticky; top: 0; z-index: 1;
@@ -380,7 +412,7 @@
   /* JSX 仍挂在内容容器内，但相对视口定位，滚动到任何位置内容都可见；
      宽度继承 .af-layout 的 --chat-width，与报告助手保持一致 */
   position: fixed; top: 0; right: 0; bottom: 0; z-index: 890;
-  width: var(--chat-width, 500px); max-width: calc(100vw - 40px);
+  width: var(--chat-width, 580px); max-width: calc(100vw - 40px);
   display: none; flex-direction: column;
   background: #fffdf8; border-left: 3px solid #c9a45c;
   box-shadow: -8px 0 24px rgba(80, 55, 10, .16);
@@ -404,9 +436,44 @@
   background: #f3e7c8 !important; color: #6b4e12 !important; font-size: 11px;
   padding: 6px 8px !important;
 }
-.af-src-table .ant-table-tbody > tr > td { padding: 6px 8px !important; color: #4a3a16; }
+.af-src-table .ant-table-tbody > tr > td {
+  padding: 6px 8px !important; color: #4a3a16;
+  overflow: hidden; text-overflow: ellipsis;
+}
 .af-src-cell-main { color: #4a3a16; font-weight: 600; }
 .af-src-cell-sub { color: #a08a5b; font-size: 10px; line-height: 1.4; }
+
+/* 表格单元格一律不换行：超长内容截断，完整信息用 Tooltip 悬浮显示 */
+.af-src-table .ant-table-thead > tr > th,
+.af-src-table .ant-table-tbody > tr > td,
+.af-src-table .af-src-cmp { white-space: nowrap; }
+.af-src-table .af-nowrap,
+.af-src-table .af-nowrap-inline {
+  max-width: 100%; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.af-src-table .af-nowrap-inline { display: inline-block; vertical-align: bottom; }
+.af-src-table .af-src-cell-sub.af-nowrap { line-height: 1.5; }
+/* Tooltip 内容：字段口径 / 接口信息项的完整说明 */
+.af-src-tip { max-width: 340px; font-size: 11px; line-height: 1.7; }
+.af-src-tip b { display: block; margin-bottom: 3px; font-size: 12px; }
+
+/* 取数通道：按来源平台分组 */
+.af-src-group { margin-bottom: 12px; }
+.af-src-group-name {
+  padding: 5px 9px; margin-bottom: 3px;
+  background: #f6ecd4; border-left: 3px solid #c9a45c;
+  font-size: 11px; font-weight: 700; color: #6b4e12;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.af-src-group-name span { margin-left: 8px; font-weight: 400; color: #a08a5b; }
+
+/* 调用记录：接口返回的模拟数据摘要 + 悬浮查看完整键值 */
+.af-src-values-brief { cursor: help; color: #8a6110; }
+.af-src-values-tip {
+  max-width: 320px; max-height: 260px; overflow: auto;
+  font-size: 11px; line-height: 1.7;
+}
 .af-src-status { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
 .af-src-status::before {
   content: ''; width: 6px; height: 6px; border-radius: 50%; background: #bbb;
@@ -454,4 +521,66 @@
   .af-src { width: 100vw; max-width: 100vw; }
   /* 高度保持内容自适应，仅收紧内边距，避免小屏/缩放下再次撑破容器 */
   .af-source-dock { min-height: 104px; padding: 8px 0; gap: 6px; }
+}
+
+/* ── 多数据来源信息项：名称级高亮 + 来源数量徽标 ──
+   注意：不要给 .af-field 本身加 padding / 负 margin / border / 背景。
+   旧版整块高亮里 border-left 3px 与负 margin 补偿不净，在 2/3 列 grid 中
+   会把该单元格挤出偏移，导致上下信息项左右对不齐。现在只高亮「名称文字」
+   和名称旁的圆形徽标，字段容器盒模型完全不变，栅格对齐不受任何影响。 */
+.af-multi-name {
+  color: #9c5a08; font-weight: 600;
+  /* 荧光笔式底色 + 点状下划线：只作用于文字，不占布局、不撑高 label */
+  background: linear-gradient(transparent 62%, #f8e6bd 62%);
+  text-decoration: underline dotted #d9a441;
+  text-underline-offset: 3px; text-decoration-thickness: 1px;
+}
+.af-field-source-btn {
+  margin-left: 5px !important; padding: 0 !important;
+  width: 20px !important; height: 20px !important;
+  min-width: 20px !important; line-height: 20px !important;
+  border: none !important; border-radius: 50% !important;
+  background: #c0392b !important; color: #fff !important;
+  font-size: 12px !important;
+  vertical-align: middle; text-align: center;
+}
+/* 圆形徽标内只放图标：清掉 antd 给 icon 的默认右边距，保证严格居中 */
+.af-field-source-btn .anticon {
+  font-size: 12px; line-height: 1; margin: 0 !important;
+}
+.af-field-source-btn:hover, .af-field-source-btn:focus {
+  background: #a93226 !important; color: #fff !important;
+  box-shadow: 0 0 0 3px rgba(192, 57, 43, .22) !important;
+}
+
+/* ── 单个信息项：数据来源选择弹窗 ── */
+.af-single-source-modal .ant-modal-title {
+  font-size: 15px; font-weight: 700; color: #6b4b12;
+}
+.af-single-tip {
+  background: #fbf6e9; border-left: 3px solid #c9a45c;
+  padding: 9px 12px; margin-bottom: 14px;
+  font-size: 12px; color: #6b551e; line-height: 1.8;
+}
+.af-single-tip b { color: #a67c00; }
+.af-single-list { display: block; width: 100%; }
+.af-single-item {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 10px 12px; margin-bottom: 8px; cursor: pointer;
+  border: 1px solid #e8dcc0; border-radius: 4px; background: #fffdf8;
+}
+.af-single-item:hover { border-color: #d9b769; }
+.af-single-item.on {
+  border-color: #b8893a; background: #fff8e8;
+  box-shadow: 0 0 0 2px rgba(201, 164, 92, .18);
+}
+.af-single-item .ant-radio { margin-top: 3px; }
+.af-single-item-main { flex: 1; min-width: 0; font-size: 12px; line-height: 1.7; }
+.af-single-source { color: #6b4e12; font-weight: 600; }
+.af-single-source .anticon { color: #b8860b; margin-right: 5px; }
+.af-single-value { color: #4a3a16; }
+.af-single-value b { color: #a67c00; word-break: break-all; }
+.af-single-advice { color: #9a834f; font-size: 11px; }
+.af-chat-readonly {
+  display: block; margin-top: 3px; color: #a67c00; font-size: 11px;
 }

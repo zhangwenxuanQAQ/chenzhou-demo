@@ -60,6 +60,14 @@ const ITEM_TYPES = [
   { label: '步骤', value: 'step' },
 ]
 
+// 信息项级「是否公示」：公示 / 不公示 / 自行选择（默认公示）
+const PUBLICITY_OPTIONS = [
+  { label: '公示', value: '公示' },
+  { label: '不公示', value: '不公示' },
+  { label: '自行选择', value: '自行选择' },
+]
+const PUBLICITY_DEFAULT = '公示'
+
 const CAT_LABEL = Object.fromEntries(ITEM_CATEGORIES.map(c => [c.value, c.label]))
 const TYPE_LABEL = Object.fromEntries(ITEM_TYPES.map(t => [t.value, t.label]))
 
@@ -658,7 +666,10 @@ export default function FormManage() {
 
   // delete one option row
   const removeOptionRow = (idx) => setOptionsRows(prev => prev.filter((_, i) => i !== idx))
-  const [itemSearch, setItemSearch] = useState({})
+  // 信息项列表搜索：当前分类 / 关键词，供刷新、增删改后复用
+  const itemFilterRef = useRef('')
+  const itemKeywordRef = useRef('')
+  const lastItemSearchRef = useRef({ kw: '', at: 0 })
 
   // ── Templates ─────────────────────────────────────────────────────────────
   const [templates, setTemplates] = useState([])
@@ -666,7 +677,10 @@ export default function FormManage() {
   const [tmplModal, setTmplModal] = useState(false)
   const [editingTmpl, setEditingTmpl] = useState(null)
   const [tmplForm] = Form.useForm()
-  const [tmplSearch, setTmplSearch] = useState({})
+  // 当前已生效的搜索词：刷新 / 增删改后复用，保证列表与搜索条件一致
+  const tmplKeywordRef = useRef('')
+  // 搜索栏失焦与点击按钮会连续提交，短时间内的相同关键词只请求一次
+  const lastTmplSearchRef = useRef({ kw: null, at: 0 })
 
   // ── Detail: versions / layout ─────────────────────────────────────────────
   const [versions, setVersions] = useState([])
@@ -699,22 +713,40 @@ export default function FormManage() {
   }, [])
 
   // ── Load data ─────────────────────────────────────────────────────────────
-  const loadTemplates = useCallback(async () => {
+  // 搜索走服务端接口：keyword 显式传入；不传时复用当前已生效的搜索词
+  const loadTemplates = useCallback(async (keyword) => {
+    const kw = keyword === undefined ? tmplKeywordRef.current : String(keyword || '')
+    tmplKeywordRef.current = kw
     setTmplLoading(true)
     try {
-      const res = await apiClient.getTemplates()
+      const res = await apiClient.getTemplates({ keyword: kw })
       setTemplates(res.data || [])
-    } catch (e) { console.error(e) }
+    } catch (e) {
+      console.error(e)
+      message.error('表单列表加载失败')
+    }
     finally { setTmplLoading(false) }
   }, [])
 
-  const loadItems = useCallback(async (category) => {
+  // 信息项查询走服务端：category / keyword 显式传入；不传时复用当前条件
+  const loadItems = useCallback(async (category, keyword) => {
+    const cat = category === undefined ? itemFilterRef.current : String(category || '')
+    const kw = keyword === undefined ? itemKeywordRef.current : String(keyword || '')
+    itemFilterRef.current = cat
+    itemKeywordRef.current = kw
     setItemsLoading(true)
     try {
       const tid = currentTmpl ? currentTmpl.id : null
-      const res = await apiClient.getFormItems(category, tid)
+      const res = await apiClient.getFormItems({
+        category: cat || undefined,
+        template_id: tid,
+        keyword: kw,
+      })
       setItems(res.data || [])
-    } catch (e) { console.error(e) }
+    } catch (e) {
+      console.error(e)
+      message.error('信息项列表加载失败')
+    }
     finally { setItemsLoading(false) }
   }, [currentTmpl])
 
@@ -768,23 +800,38 @@ export default function FormManage() {
   useEffect(() => { loadItems() }, [loadItems])
 
   // ── Helpers ───────────────────────────────────────────────────────────────
-  const filteredTemplates = useMemo(() => {
-    const s = tmplSearch || {}
-    const n = (s.name || '').toLowerCase()
-    return (templates || []).filter(t =>
-      !(n && !(t.name || '').toLowerCase().includes(n)))
-  }, [templates, tmplSearch])
+  // 主页搜索：点击「搜索」/回车/失焦时请求 /forms/templates?keyword=...，
+  // 列表直接展示服务端返回的结果，不再做前端本地过滤。
+  const handleTmplSearch = (values) => {
+    const kw = String((values || {}).name || '')
+    const now = Date.now()
+    const last = lastTmplSearchRef.current
+    if (last.kw === kw && now - last.at < 400) return
+    lastTmplSearchRef.current = { kw, at: now }
+    loadTemplates(kw)
+  }
 
-  const filteredItems = useMemo(() => {
-    const s = itemSearch || {}
-    const n = (s.name || '').toLowerCase()
-    const c = (s.code || '').toLowerCase()
-    return (items || []).filter(it => {
-      if (n && !(it.name || '').toLowerCase().includes(n)) return false
-      if (c && !(it.code || '').toLowerCase().includes(c)) return false
-      return true
-    })
-  }, [items, itemSearch])
+  const handleTmplReset = () => {
+    lastTmplSearchRef.current = { kw: null, at: 0 }
+    loadTemplates('')
+  }
+
+  // 信息项搜索：请求 /forms/items?keyword=...，列表直接展示服务端结果。
+  // 「按名称 + 按编码」两个词用空格拼接，服务端按 AND 匹配。
+  const handleItemSearch = (values) => {
+    const s = values || {}
+    const kw = [s.name, s.code].filter(Boolean).map(String).join(' ')
+    const now = Date.now()
+    const last = lastItemSearchRef.current
+    if (last.kw === kw && now - last.at < 400) return
+    lastItemSearchRef.current = { kw, at: now }
+    loadItems(itemFilterRef.current, kw)
+  }
+
+  const handleItemReset = () => {
+    lastItemSearchRef.current = { kw: '', at: 0 }
+    loadItems(itemFilterRef.current, '')
+  }
 
   const activeVersion = versions.find(v => v.id === activeVersionId) || null
 
@@ -977,10 +1024,14 @@ export default function FormManage() {
   }, [existingCodes, loadItems, itemFilter, items, currentTmpl])
 
   // ── Items operations ──────────────────────────────────────────────────────
-  const openItemCreate = () => { setEditingItem(null); itemForm.resetFields(); setOptionsRows([]); setItemModal(true) }
+  const openItemCreate = () => {
+    setEditingItem(null); itemForm.resetFields(); setOptionsRows([])
+    itemForm.setFieldsValue({ publicity: PUBLICITY_DEFAULT })
+    setItemModal(true)
+  }
   const openItemEdit = (r) => {
     setEditingItem(r)
-    const formVal = { ...r }
+    const formVal = { ...r, publicity: r.publicity || PUBLICITY_DEFAULT }
     delete formVal.options
     // 编辑 step 时，回填当前已挂在它下面的子信息项（按 parent_id 关联）
     if (r.field_type === 'step') {
@@ -1009,6 +1060,7 @@ export default function FormManage() {
       const stepChildren = values.step_children || []
       delete values.category
       delete values.step_children
+      if (!values.publicity) values.publicity = PUBLICITY_DEFAULT
       // 未选择"所属步骤"时置空
       if (values.parent_id === undefined) values.parent_id = null
       if (editingItem) { await apiClient.updateFormItem(editingItem.id, values); message.success('已更新') }
@@ -1105,6 +1157,11 @@ export default function FormManage() {
   // ── Detail open ───────────────────────────────────────────────────────────
   const openDetail = async (record) => {
     setDetailTab('items')
+    // 切换表单时清空上一份表单的筛选条件（SearchBar 用 key 强制重置输入框）
+    setItemFilter(undefined)
+    itemFilterRef.current = ''
+    itemKeywordRef.current = ''
+    lastItemSearchRef.current = { kw: '', at: 0 }
     setLinkageRows([])
     setSelectedItems([]) // 切换表单时清空勾选残留
     setLayoutHtml(''); setHtmlCode('')
@@ -1290,6 +1347,14 @@ export default function FormManage() {
       render: v => v ? <Tag color="red">必填</Tag> : <Tag>选填</Tag>
     },
     {
+      title: '是否公示', dataIndex: 'publicity', key: 'publicity', width: 100, align: 'center',
+      render: v => {
+        const p = v || PUBLICITY_DEFAULT
+        const color = p === '不公示' ? 'default' : (p === '自行选择' ? 'orange' : 'green')
+        return <Tag color={color}>{p}</Tag>
+      }
+    },
+    {
       title: '校验规则', dataIndex: 'validation_rule', key: 'validation', width: 150,
       filters: VALIDATION_RULES.filter(r => r.value).map(r => ({ text: r.label, value: r.value })),
       onFilter: (v, r) => r.validation_rule === v,
@@ -1322,15 +1387,16 @@ export default function FormManage() {
         <Space wrap align="center" size={8} style={{ width: '100%', marginBottom: 12 }}>
           <SearchBar
             fields={[{ key: 'name', tip: '按名称搜索' }]}
-            onSearch={setTmplSearch}
-            onCancel={() => setTmplSearch({})}
+            onSearch={handleTmplSearch}
+            onCancel={handleTmplReset}
+            loading={tmplLoading}
           />
-          <Button icon={<ReloadOutlined />} onClick={loadTemplates}>刷新</Button>
+          <Button icon={<ReloadOutlined />} onClick={() => loadTemplates()}>刷新</Button>
           <Button type="primary" icon={<PlusOutlined />} onClick={openTmplCreate}>新建表单</Button>
         </Space>
         <Table
           columns={tmplColumns}
-          dataSource={filteredTemplates}
+          dataSource={templates}
           rowKey="id"
           loading={tmplLoading}
           pagination={{ pageSize: 10, showTotal: t => `共 ${t} 个` }}
@@ -1464,9 +1530,11 @@ export default function FormManage() {
                       onChange={v => { setItemFilter(v); loadItems(v) }}
                     />
                     <SearchBar
+                      key={currentTmpl?.id}
                       fields={[{ key: 'name', tip: '按名称' }, { key: 'code', tip: '按编码' }]}
-                      onSearch={setItemSearch}
-                      onCancel={() => setItemSearch({})}
+                      onSearch={handleItemSearch}
+                      onCancel={handleItemReset}
+                      loading={itemsLoading}
                     />
                   </Space>
                   <Space>
@@ -1683,6 +1751,10 @@ export default function FormManage() {
               </Form.Item>
             </Col>
           </Row>
+          <Form.Item label="是否公示" name="publicity" initialValue={PUBLICITY_DEFAULT}
+            extra="公示：完整年报与下载文件中显示；不公示：始终隐藏；自行选择：填报页显示「是否公示」开关，由用户决定">
+            <Select options={PUBLICITY_OPTIONS} />
+          </Form.Item>
           <Form.Item label="校验规则" name="validation_rule" extra="内置规则会随表单模板保存，填报时自动校验">
             <Select options={VALIDATION_RULES} allowClear placeholder="请选择内置校验规则" />
           </Form.Item>

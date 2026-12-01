@@ -60,6 +60,32 @@ const humanReply = (question) => {
   return '您好，人工客服已收到您的问题，正在核实相关信息，请稍候几分钟，我们会尽快答复您。'
 }
 
+/** 后端消息 → 前端展示对象（客服信息与附件信息均来自消息数据） */
+const messageFileView = (m) => {
+  const fid = m?.file_id || ''
+  const name = m?.file?.name || m?.metadata?.file_name || (fid ? String(fid).split('/').pop() : '')
+  return {
+    file: name,
+    file_id: fid,
+    fileInfo: m?.file || (fid ? { file_id: fid, name, exists: m?.metadata?.file_exists !== false } : null),
+  }
+}
+
+const humanMessageView = (m, fallbackTime) => {
+  const meta = m?.metadata || {}
+  return {
+    id: `db-${m.id}`,
+    dbId: m.id,
+    role: m.role,
+    time: fallbackTime || (m.created_at ? dayjs(m.created_at).format('HH:mm:ss') : ''),
+    content: m.content || '',
+    human: m.role === 'assistant' && meta.service_type === 'human',
+    serviceName: meta.service_name || '',
+    staffId: meta.staff_id || '',
+    ...messageFileView(m),
+  }
+}
+
 /** 内部上下文加载 / 提示词注入步骤不对用户展示（兼容历史会话残留数据） */
 const visibleSteps = (steps) => (steps || []).filter(
   (s) => !/读取年度报告与表单信息项|系统提示词注入|ctx-load/.test(s.name || ''))
@@ -129,6 +155,7 @@ export default function QaPortal() {
   const [booting, setBooting] = useState(true)
   const [pageHeight, setPageHeight] = useState(620)
   const [humanMode, setHumanMode] = useState(false)
+  const [serviceInfo, setServiceInfo] = useState(null)
   const [editingId, setEditingId] = useState(null)
   const [editText, setEditText] = useState('')
 
@@ -147,6 +174,22 @@ export default function QaPortal() {
       setSessions([])
     }
   }, [botId])
+
+  /** 确保存在可落库的会话：人工消息与转接事件都要写进当前会话 */
+  const ensureSession = async (title = '智能问答') => {
+    if (sessionId) return sessionId
+    if (!botId) return null
+    try {
+      const created = await apiClient.createQaSession({ bot_id: botId, title: title.slice(0, 24) })
+      const sid = created.data.id
+      setSessionId(sid)
+      loadSessions()
+      return sid
+    } catch {
+      message.error('创建会话失败，请重试')
+      return null
+    }
+  }
 
   useEffect(() => {
     let alive = true
@@ -176,6 +219,8 @@ export default function QaPortal() {
     setSessionId(null)
     setChatList([])
     setEditingId(null)
+    setHumanMode(false)
+    setServiceInfo(null)
   }, [botId, loadSessions])
 
   useLayoutEffect(() => {
@@ -196,19 +241,32 @@ export default function QaPortal() {
   const openSession = async (sid) => {
     setSessionId(sid)
     setEditingId(null)
+    // 切换会话即退出人工模式；历史人工消息仍按元数据展示客服信息
+    setHumanMode(false)
+    setServiceInfo(null)
     try {
       const res = await apiClient.getMessages(sid)
-      const raw = res.data || []
+      // 历史转接/结束人工的 system 提示不属于聊天记录，加载时跳过
+      const raw = (res.data || []).filter((m) => !(
+        m.role === 'system' && ['transfer', 'end'].includes(m.metadata?.event)))
       const stamp = Date.now()
-      setChatList(raw.map((m, idx) => ({
-        ...m,
-        id: `hist-${stamp}-${idx}`,
-        content: m.content || '',
-        time: m.created_at ? dayjs(m.created_at).format('HH:mm:ss') : '',
-        question: m.role === 'assistant' && raw[idx - 1]?.role === 'user'
-          ? (raw[idx - 1].content || '')
-          : undefined,
-      })))
+      setChatList(raw.map((m, idx) => {
+        const meta = m.metadata || {}
+        return {
+          ...m,
+          id: `hist-${stamp}-${idx}`,
+          dbId: m.id,
+          content: m.content || '',
+          time: m.created_at ? dayjs(m.created_at).format('HH:mm:ss') : '',
+          human: m.role === 'assistant' && meta.service_type === 'human',
+          serviceName: meta.service_name || '',
+          staffId: meta.staff_id || '',
+          ...messageFileView(m),
+          question: m.role === 'assistant' && raw[idx - 1]?.role === 'user'
+            ? (raw[idx - 1].content || '')
+            : undefined,
+        }
+      }))
     } catch {
       setChatList([])
     }
@@ -220,6 +278,8 @@ export default function QaPortal() {
       const res = await apiClient.createQaSession({ bot_id: botId, title: '智能问答' })
       setSessionId(res.data.id)
       setChatList([])
+      setHumanMode(false)
+      setServiceInfo(null)
       await loadSessions()
     } catch {
       setChatList([])
@@ -230,7 +290,9 @@ export default function QaPortal() {
     e.stopPropagation()
     try {
       await apiClient.deleteQaSession(sid)
-      if (sid === sessionId) { setSessionId(null); setChatList([]) }
+      if (sid === sessionId) {
+        setSessionId(null); setChatList([]); setHumanMode(false); setServiceInfo(null)
+      }
       await loadSessions()
     } catch { /* ignore */ }
   }
@@ -251,16 +313,37 @@ export default function QaPortal() {
     }
   }
 
-  const toggleHumanMode = () => {
+  const toggleHumanMode = async () => {
+    if (loading) return
     const next = !humanMode
-    setHumanMode(next)
-    setEditingId(null)
-    setChatList(prev => [...prev, {
-      id: newId(), role: 'system', time: nowTime(),
-      content: next
-        ? '已为您转接人工客服（工号 9527），后续消息将由人工客服回复。'
-        : '人工服务已结束，已恢复智能问答。',
-    }])
+    const sid = next ? await ensureSession('人工客服') : sessionId
+    // 提示使用服务端客服信息组装；仅在本地聊天区展示，不写入会话记录
+    const svcFrom = (s) => s || { name: '李晓红', staff_id: '9527' }
+    const localTip = (svc) => next
+      ? `已为您转接人工客服（${svc.name}，工号 ${svc.staff_id}），后续消息将由人工客服回复。`
+      : '人工服务已结束，已恢复智能问答。'
+    if (!sid) {
+      const svc = svcFrom(serviceInfo)
+      setHumanMode(next)
+      setServiceInfo(next ? svc : null)
+      setEditingId(null)
+      setChatList(prev => [...prev, {
+        id: newId(), role: 'system', time: nowTime(), content: localTip(svc),
+      }])
+      return
+    }
+    try {
+      const res = await apiClient.humanEvent({ session_id: sid, event: next ? 'transfer' : 'end' })
+      const svc = svcFrom(res.data?.service)
+      setChatList(prev => [...prev, {
+        id: newId(), role: 'system', time: nowTime(), content: localTip(svc),
+      }])
+      setServiceInfo(next ? svc : null)
+      setHumanMode(next)
+      setEditingId(null)
+    } catch {
+      message.error(next ? '转人工失败，请重试' : '结束人工服务失败，请重试')
+    }
   }
 
   const clearMessages = async () => {
@@ -269,6 +352,8 @@ export default function QaPortal() {
     setChatList([])
     setSessionId(null)
     setEditingId(null)
+    setHumanMode(false)
+    setServiceInfo(null)
     if (oldSid) {
       try { await apiClient.deleteQaSession(oldSid) } catch { /* ignore */ }
       loadSessions()
@@ -278,6 +363,16 @@ export default function QaPortal() {
   const handleCopy = async (text, label) => {
     const ok = await copyText(text)
     message[ok ? 'success' : 'error'](ok ? `${label}已复制` : '复制失败，请手动选择文本')
+  }
+
+  /** 下载消息中保存的上传附件（历史会话同样可用） */
+  const downloadFile = async (m) => {
+    if (!m.file_id) return
+    try {
+      await apiClient.downloadQaFile(m.file_id, m.file)
+    } catch {
+      message.error('附件下载失败，文件可能已被清理')
+    }
   }
 
   /** 按消息 id 定位流式回答，避免用“最后一条”导致重新回答时改错消息 */
@@ -409,11 +504,32 @@ export default function QaPortal() {
     ]
 
     if (humanMode) {
-      nextList[nextList.length - 1] = {
-        ...nextList[nextList.length - 1],
-        content: humanReply(q), streaming: false, time: nowTime(),
+      const localFallback = () => {
+        nextList[nextList.length - 1] = {
+          ...nextList[nextList.length - 1],
+          content: humanReply(q), streaming: false, time: nowTime(),
+        }
+        setChatList(nextList)
       }
-      setChatList(nextList)
+      if (!sessionId) { localFallback(); return }
+      try {
+        const res = await apiClient.humanChat({
+          session_id: sessionId,
+          question: q,
+          answer: humanReply(q),
+          replace_from_message_id: userMsg?.dbId,
+        })
+        const uv = humanMessageView(res.data.user_message)
+        const av = humanMessageView(res.data.assistant_message)
+        setChatList([
+          ...keptList.map(m => (m.id === userMsg?.id
+            ? { ...uv, file: m.file, file_id: m.file_id, fileInfo: m.fileInfo, question: q } : m)),
+          { ...av, question: q },
+        ])
+      } catch {
+        localFallback()
+        message.error('人工回复保存失败，请重试')
+      }
       return
     }
     if (!botId) { message.warning('请先在聊天左上角选择机器人'); return }
@@ -445,18 +561,34 @@ export default function QaPortal() {
     if (humanMode) {
       setInput('')
       setPendingFile(null)
-      setChatList(prev => [
-        ...prev,
-        {
-          id: newId(), role: 'user', time: nowTime(), question: q || fileMeta?.name,
-          content: q || '(上传文件)', file: fileMeta?.name, file_id: fileMeta?.file_id,
-        },
-        {
-          id: newId(), role: 'assistant', human: true, time: nowTime(),
-          question: q || fileMeta?.name || '请识别上传文件并回答',
-          content: humanReply(q || fileMeta?.name),
-        },
-      ])
+      const sid = await ensureSession('人工客服')
+      if (!sid) { setInput(q); setPendingFile(fileMeta); return }
+      const displayQuestion = q || (fileMeta ? `请识别上传文件《${fileMeta.name}》并回答` : '')
+      try {
+        const res = await apiClient.humanChat({
+          session_id: sid,
+          question: displayQuestion,
+          answer: humanReply(q || fileMeta?.name),
+          file_id: fileMeta?.file_id || '',
+        })
+        const uv = humanMessageView(res.data.user_message, nowTime())
+        const av = humanMessageView(res.data.assistant_message, nowTime())
+        setChatList(prev => [
+          ...prev,
+          {
+            ...uv, question: q || fileMeta?.name,
+            file: fileMeta?.name || uv.file, file_id: fileMeta?.file_id || uv.file_id,
+            fileInfo: fileMeta
+              ? { file_id: fileMeta.file_id, name: fileMeta.name, exists: true }
+              : uv.fileInfo,
+          },
+          { ...av, question: q || fileMeta?.name },
+        ])
+      } catch {
+        setInput(q)
+        setPendingFile(fileMeta)
+        message.error('人工消息保存失败，请重试')
+      }
       return
     }
     if (!botId) {
@@ -490,6 +622,9 @@ export default function QaPortal() {
       {
         id: newId(), role: 'user', time: nowTime(), question,
         content: q || '(上传文件)', file: fileMeta?.name, file_id: fileMeta?.file_id,
+        fileInfo: fileMeta
+          ? { file_id: fileMeta.file_id, name: fileMeta.name, exists: true }
+          : null,
       },
       {
         id: answerId, role: 'assistant', question, time: nowTime(),
@@ -638,7 +773,12 @@ export default function QaPortal() {
                   </span>
                 )}
                 <div className="qa-bubble">
-                  {m.human && <div className="qa-human-label">人工客服 · 工号 9527</div>}
+                  {m.human && (
+                    <div className="qa-human-label">
+                      人工客服{m.serviceName ? ` · ${m.serviceName}` : ''}
+                      {m.staffId ? `（工号 ${m.staffId}）` : ''}
+                    </div>
+                  )}
                   {m.thinking && (
                     <details className="qa-thinking" open>
                       <summary><ThunderboltOutlined /> 思考过程</summary>
@@ -659,7 +799,17 @@ export default function QaPortal() {
                       ))}
                     </div>
                   )}
-                  {m.file && <div className="qa-msg-file"><PaperClipOutlined /> {m.file}</div>}
+                  {m.file && (
+                    <button type="button"
+                      className={`qa-msg-file ${m.fileInfo && m.fileInfo.exists === false ? 'missing' : ''}`}
+                      disabled={!m.file_id || m.fileInfo?.exists === false}
+                      title={m.fileInfo?.exists === false
+                        ? (m.fileInfo.note || '文件已不存在')
+                        : '点击下载附件'}
+                      onClick={() => downloadFile(m)}>
+                      <PaperClipOutlined /> {m.file}
+                    </button>
+                  )}
                   <div className="qa-content">{m.content || (m.streaming ? '正在思考…' : '')}
                     {m.streaming && <span className="qa-cursor">▍</span>}
                   </div>

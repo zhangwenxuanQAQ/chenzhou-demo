@@ -50,12 +50,31 @@ const MESSAGES = {
   url: '请输入以 http:// 或 https:// 开头的网址',
 }
 
+/** 数值类规则：把数值/数字字符串归一化成可判断的数值文本；非数值返回 null */
+function numericText(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : null
+  if (typeof value !== 'string') return null
+  // 接口回填、历史数据常以 "4780.00" / "1,000" 形式传入，需先清洗
+  const text = value.trim().replace(/,/g, '')
+  return /^[+-]?\d+(\.\d+)?$/.test(text) ? text : null
+}
+
 /** 返回错误文案；通过校验返回空字符串。空值由必填规则单独处理。 */
 export function validateValue(rule, value) {
   if (!rule || value === undefined || value === null || value === '') return ''
   const text = Array.isArray(value) ? value.join(',') : String(value)
   if (rule === 'text_len_50') return text.length <= 50 ? '' : '长度不能超过 50 字'
   if (rule === 'text_len_200') return text.length <= 200 ? '' : '长度不能超过 200 字'
+  // 整数规则按数值判断：优先走原生 Number.isInteger，避免 "888.00" 这类
+  // 数值字符串被正则 /^-?\d+$/ 误判为非整数（数字输入框回填场景常见）。
+  if (rule === 'integer' || rule === 'positive_integer') {
+    const num = numericText(value)
+    const n = num === null ? NaN : Number(num)
+    if (!Number.isFinite(n) || !Number.isInteger(n) || (rule === 'positive_integer' && n < 0)) {
+      return MESSAGES[rule]
+    }
+    return ''
+  }
   const pattern = PATTERNS[rule]
   if (!pattern) return ''
   return pattern.test(text) ? '' : (MESSAGES[rule] || '格式不正确')

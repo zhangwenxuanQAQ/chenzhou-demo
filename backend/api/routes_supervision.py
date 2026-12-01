@@ -5,6 +5,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 import database
+from services import credit_risk
 from services.auth import make_apikey_dependency
 
 router = APIRouter(prefix="/api/supervision", tags=["Supervision"])
@@ -161,6 +162,22 @@ async def save_finding(task_id: int, request: Request, user: dict = Depends(_req
                     (now, row['subject_id']),
                 )
     return {"code": 0, "data": {"finding_id": cur.lastrowid}}
+
+
+# ── 信用风险分类统一口径（分类分级监管 + 决策大屏共用） ────────────────
+
+@router.get("/credit-risk/overview")
+async def credit_risk_overview(request: Request, user: dict = Depends(_require_apikey)):
+    """统一口径汇总：基线 14,860 / 11,240 / 8,706 + 年报报送增量。"""
+    conn = database.get_connection()
+    return {"code": 0, "data": credit_risk.summary(conn)}
+
+
+@router.get("/credit-risk/submissions")
+async def credit_risk_submissions(request: Request, user: dict = Depends(_require_apikey)):
+    """已计入分类分级监管的年报报送事件（一次公示一条）。"""
+    conn = database.get_connection()
+    return {"code": 0, "data": credit_risk.events(conn)}
 
 
 @router.get("/stats")

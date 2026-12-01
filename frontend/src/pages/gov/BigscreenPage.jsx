@@ -170,7 +170,7 @@ export default function BigscreenPage({ onBack }) {
 
       <div className="bsv-scope">
         <span><HistoryOutlined /> 口径：{filters.period} · {filters.level} · {filters.region} · {filters.industry}</span>
-        <span><CloudSyncOutlined /> 跨部门数据同步：6 个接口 · 最近同步 04:50</span>
+        <span><CloudSyncOutlined /> 跨部门数据同步：{data.api.sources.length} 个接口 · 最近同步 {String(data.scope.updatedAt || '').slice(11, 16)}</span>
         <span className="bsv-scope-live"><i /> 实时 {refreshedAt}</span>
       </div>
 
@@ -250,8 +250,8 @@ export default function BigscreenPage({ onBack }) {
           <Section icon={<TeamOutlined />} title="跨部门协同监管" sub={`比对 ${(data.collab.compared / 10000).toFixed(1)} 万条 · 差异率 ${data.collab.mismatchRate}%`}
             extra={<Tag color="geekblue">{data.collab.depts.length} 个部门</Tag>}>
             <div className="bsv-collab">
-              {data.collab.depts.map(d => (
-                <div key={d.name} className="bsv-collab-item">
+              {data.collab.depts.map((d, i) => (
+                <div key={`${d.name}-${i}`} className="bsv-collab-item">
                   <span className="bsv-collab-name">{d.name}</span>
                   <span className="bsv-collab-dataset">{d.dataset}</span>
                   <span className="bsv-collab-bar">
@@ -304,8 +304,8 @@ export default function BigscreenPage({ onBack }) {
             <table className="bsv-table">
               <thead><tr><th>接口 / 部门</th><th>数据域</th><th>调用量</th><th>成功率</th><th>状态</th></tr></thead>
               <tbody>
-                {data.api.sources.map(s => (
-                  <tr key={s.name}>
+                {data.api.sources.map((s, i) => (
+                  <tr key={`${s.name}-${i}`}>
                     <td>{s.name}</td>
                     <td className="muted">{s.dataset}</td>
                     <td>{(s.calls / 10000).toFixed(1)} 万</td>
@@ -411,15 +411,13 @@ export default function BigscreenPage({ onBack }) {
           <div className="bsv-divider" />
           <div className="bsv-suggest">
             <h4><CheckCircleOutlined /> 本期监管建议</h4>
-            <p>· 宜章县申报率低于全市均值 4.0pp，建议 11 月 30 日前完成未申报主体短信+电话双通道提醒；</p>
-            <p>· D 类主体 1 户核查逾期，建议提级督办并纳入年度考核；</p>
-            <p>· 住宿餐饮业异常率环比 +1.6pp，建议下月开展专项比对核查。</p>
+            {(data.suggestions || []).map((p, i) => <p key={i}>· {p}</p>)}
           </div>
         </Section>}
       </div>
 
       <footer className="bsv-foot">
-        <span>数据来源：市场监管、税务、人社、统计、海关、商务 6 个部门 · 年报申报库 · 分级分类监管库</span>
+        <span>数据来源：{data.api.sources.length} 个数据接口（部门数据源） · 年报申报库 · 分级分类监管库（同源口径）</span>
         <span>{data.note} · 更新时间 {data.scope.updatedAt}</span>
       </footer>
     </div>

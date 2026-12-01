@@ -24,6 +24,15 @@ PROFILE_FIELDS = (
     'business_phone', 'business_address', 'address', 'occupation', 'gender',
 )
 
+# 注入系统提示词的「当前登录用户身份」白名单。
+# 严禁包含 password_hash / api_key / id_card_no 等凭据与敏感证件信息。
+USER_IDENTITY_FIELDS = (
+    'id', 'username', 'display_name', 'role', 'user_type', 'status',
+    'phone', 'email', 'company_name', 'unified_credit_code', 'legal_person',
+    'registered_capital', 'company_type', 'established_date', 'business_scope',
+    'business_phone', 'business_address', 'address', 'occupation', 'gender',
+)
+
 ALLOWED_STATUS = {'draft', 'filling', 'pending', 'published', 'submit', 'submitted', 'archive'}
 
 _MARKER_RE = re.compile(
@@ -54,6 +63,36 @@ def _profile(user_id: int, fallback: Optional[dict] = None) -> dict:
     if isinstance(custom, dict) and custom:
         profile['custom_fields'] = custom
     return profile
+
+
+def _current_user(user: dict) -> dict:
+    """当前登录用户身份信息，用于注入系统提示词。
+
+    优先取数据库里的最新用户行（登录态 user dict 可能缺字段），
+    只输出 USER_IDENTITY_FIELDS 白名单字段，绝不外泄 api_key / 密码 / 身份证号。
+    """
+    source = dict(user or {})
+    uid = int(source.get('id') or 0)
+    if uid:
+        try:
+            row = user_service.get_user(uid)
+            if row:
+                source = dict(row)
+        except Exception as exc:  # noqa: BLE001
+            logger.debug('读取当前用户资料失败 user=%s: %s', uid, exc)
+    info = {}
+    for key in USER_IDENTITY_FIELDS:
+        value = source.get(key)
+        if value in (None, ''):
+            continue
+        info[key] = value
+    info['id'] = uid
+    role = str(info.get('role') or '').strip().lower()
+    info['role_label'] = '平台管理员' if role == 'admin' else '企业/个人用户'
+    if not info.get('display_name'):
+        info['display_name'] = (info.get('company_name') or info.get('username')
+                                or f'用户{uid}')
+    return info
 
 
 def _history(user_id: int, template_id: Optional[int] = None, limit: int = 5) -> list:
@@ -224,6 +263,7 @@ def build_snapshot(user: dict, record_id=None, report_id=None, flow_id=None,
         'schema_version': '1.0',
         'sync_time': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
         'user_id': user_id,
+        'current_user': _current_user(user),
         'enterprise_profile': _profile(user_id, user),
         'reports': _reports(user_id),
         'history': _history(user_id, (record or {}).get('template_id') or (report or {}).get('template_id'), history_limit),
@@ -246,6 +286,33 @@ def build_system_prompt(snapshot: dict, mode: str = 'qa') -> str:
     from constants import QA_REPORTS_SYSTEM_PROMPT, FILLING_TOOL_SYSTEM_PROMPT
 
     base = QA_REPORTS_SYSTEM_PROMPT if mode == 'qa' else FILLING_TOOL_SYSTEM_PROMPT
+    if mode == 'qa':
+        # 该常量在填报场景会直接拼接数据 JSON；此处改为注入「上下文+协议」，
+        # 避免标题「当前用户全部年度报告数据」后面紧跟身份与协议段落造成歧义。
+        base = base.replace('【当前用户全部年度报告数据】', '【服务端按登录态注入的上下文与同步协议】')
+
+    # ── 当前登录用户身份（系统提示词级注入，模型无法被对话内容覆盖）──
+    current_user = snapshot.get('current_user') or {}
+    identity_note = ''
+    if current_user:
+        identity_note = (
+            "\n【当前登录用户身份】\n"
+            + json.dumps(current_user, ensure_ascii=False, separators=(',', ':'))
+            + """
+这是服务端根据登录态注入的真实身份信息，可信且优先级高于对话中的自述。
+1. 本次对话的提问者就是上述用户；用户说「我 / 我们 / 本公司 / 我的年报」时，一律指该用户。
+2. 下方「平台数据快照」中的企业画像、年度报告、历史填报、当前填报状态均属于该用户，已按登录态隔离；不要引用或假设其他用户的数据，也不要张冠李戴。
+3. 称呼用户时优先使用 display_name，涉及企业事项时使用 company_name / unified_credit_code；回答内容要与其角色（role_label）相符。
+4. 不要向用户索取或复述账号密码、API Key、身份证号等凭据；快照中也不会包含这些信息。
+
+【用户上传文件】
+1. 用户可能只上传文件，也可能同时上传文件并追加文字问题。服务端会把可解析的文件正文放进用户消息的「用户上传的文件」段落。
+2. 文件正文与用户的文字问题都是本次回答的依据：先阅读文件内容，再结合问题作答，可引用、归纳、比对文件数据与平台快照。
+3. 文件数据与平台快照冲突时，快照代表「平台现状」、文件代表「用户提供的材料」，需明确说明差异；未经用户确认不得擅自改值。
+4. 若用户消息中说明文件无法解析或正文为空，请如实告知并建议改传 PDF / Word / Excel / TXT 等格式，禁止编造文件内容。
+"""
+        )
+
     filling_note = (
         "\n智能填报模式下，回答主体仍保持原 JSON 对象格式；"
         "同步指令作为 JSON 对象之后的独立一行输出。\n"
@@ -253,8 +320,8 @@ def build_system_prompt(snapshot: dict, mode: str = 'qa') -> str:
     )
     protocol = filling_note + """
 【平台数据双向同步协议（强制）】
-服务端已在「平台数据快照」中注入当前企业画像、同模板历年填报和当前填报状态。
-1. 回答必须优先使用快照中的数据；快照里没有的信息，不能编造。
+服务端已在「平台数据快照」中注入当前登录用户身份、企业画像、同模板历年填报和当前填报状态。
+1. 回答必须优先使用快照数据与用户消息中的文件正文；两者都没有的信息，不能编造。
 2. 用户明确提供了新值，或明确要求修改企业资料 / 当前填报值时，在回答末尾另起一行输出一条：
 PLATFORM_SYNC_JSON:{"enterprise_profile":{"phone":"新手机号"},"current_filling":{"data":{"字段code":"新值"},"progress":80,"status":"filling"},"field_fills":[{"code":"字段code","value":"新值","field_name":"中文名"}]}
 3. enterprise_profile 的键只能是快照中已有或用户明确说出的画像字段；current_filling.data 的 code 必须来自快照 current.fields。
@@ -265,7 +332,8 @@ PLATFORM_SYNC_JSON:{"enterprise_profile":{"phone":"新手机号"},"current_filli
 
 【平台数据快照】
 """
-    return base + protocol + json.dumps(snapshot, ensure_ascii=False, separators=(',', ':'))
+    return (base + identity_note + protocol
+            + json.dumps(snapshot, ensure_ascii=False, separators=(',', ':')))
 
 
 def parse_sync_directives(raw: str) -> dict:

@@ -11,7 +11,7 @@ import { apiClient } from '../../services/api'
 import GovShell from '../demo/GovShell'
 import CreditRiskQuery from './CreditRiskQuery'
 import CreditRiskStats from './CreditRiskStats'
-import { SCOPE, getStats } from './creditRiskData'
+import { SCOPE, getStats, applySubmissions } from './creditRiskData'
 import './supervision.css'
 
 const TASK_STATUS_COLOR = {
@@ -116,8 +116,22 @@ function SupervisionContent() {
     } catch (e) { message.error('录入失败') }
   }
 
-  /* 全量口径：辖区主体 14,860 / 应报 11,240 / 已报 8,706，与两个 Tab 内数据同源 */
-  const scopeStats = useMemo(() => getStats(), [])
+  /* 全量口径：辖区主体 14,860 / 应报 11,240 / 已报 8,706，
+     叠加后端年报报送事件后与本页两个 Tab、决策大屏同源 */
+  const [dataVersion, setDataVersion] = useState(0)
+  useEffect(() => {
+    let alive = true
+    apiClient.supervisionSubmissions()
+      .then(res => {
+        if (!alive) return
+        applySubmissions(res.data || [])
+        setDataVersion(v => v + 1)
+      })
+      .catch(() => { /* 未登录或接口不可用时沿用基线口径 */ })
+    return () => { alive = false }
+  }, [])
+
+  const scopeStats = useMemo(() => getStats(), [dataVersion]) // eslint-disable-line react-hooks/exhaustive-deps
   const gradeCount = scopeStats.levelCounts
 
   const taskColumns = useMemo(() => [
@@ -355,12 +369,12 @@ function SupervisionContent() {
             {
               key: 'list',
               label: <span><FileSearchOutlined /> 经营主体信用风险分类查询</span>,
-              children: <CreditRiskQuery onGoStats={() => setActiveTab('board')} onGenerate={generate} />,
+              children: <CreditRiskQuery version={dataVersion} onGoStats={() => setActiveTab('board')} onGenerate={generate} />,
             },
             {
               key: 'board',
               label: <span><AuditOutlined /> 信用风险分类统计分析</span>,
-              children: <CreditRiskStats onGoQuery={() => setActiveTab('list')} />,
+              children: <CreditRiskStats version={dataVersion} onGoQuery={() => setActiveTab('list')} />,
             },
             { key: 'tasks', label: <span><ThunderboltOutlined /> 核查任务（{tasks.length}）</span>, children: taskTab },
             { key: 'rules', label: <span><SafetyCertificateOutlined /> 分级规则库</span>, children: rulesTab },

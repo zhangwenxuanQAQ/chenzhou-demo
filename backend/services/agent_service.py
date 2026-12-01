@@ -469,10 +469,14 @@ class HermesAgentService:
         masked = ''
         if api_key:
             masked = api_key[:6] + '***' if len(api_key) > 6 else '***'
+        provider = str(data.get('provider') or '')
+        if not provider and isinstance(model, dict):
+            provider = str(model.get('provider') or '')
         return {
             'model': model_id,
             'api_key': masked,
             'url': url,
+            'provider': provider or 'openai',
             'raw': data,
         }
 
@@ -495,19 +499,24 @@ class HermesAgentService:
             return False
 
     def update_model_config(self, name: str, model: Optional[str] = None,
-                            api_key: Optional[str] = None, url: Optional[str] = None) -> dict:
+                            api_key: Optional[str] = None, url: Optional[str] = None,
+                            provider: Optional[str] = None) -> dict:
         self._check_agent_exists(name)
         data = self._read_model_config(name)
         model_cfg = data.get('model')
         if not isinstance(model_cfg, dict):
             model_cfg = {'default': model_cfg} if model_cfg else {}
+        # provider 统一放在 config.yaml 顶层，避免 model 节点里出现重复键
+        model_cfg.pop('provider', None)
         if model is not None:
             model_cfg['default'] = model
         if api_key is not None:
-            if api_key:
-                model_cfg['api_key'] = api_key
-            else:
+            if not api_key:
                 model_cfg.pop('api_key', None)
+            elif '***' not in api_key:
+                model_cfg['api_key'] = api_key
+            # 前端回传的 'sk-xxx***' 是 GET 时的展示占位符：用户未改动密钥，
+            # 此处必须保留 config.yaml 里的真实值，否则保存一次就会让模型 401。
         if url is not None:
             if url:
                 model_cfg['base_url'] = url
@@ -516,7 +525,12 @@ class HermesAgentService:
                 model_cfg.pop('base_url', None)
                 model_cfg.pop('api_base', None)
         data['model'] = model_cfg
-        data['provider'] = 'openai'
+        # 前端模型配置表单会提交 provider；未传时保留原值，缺省才回落 openai
+        provider_value = str(provider or '').strip()
+        if provider_value:
+            data['provider'] = provider_value
+        elif not str(data.get('provider') or '').strip():
+            data['provider'] = 'openai'
         data.pop('api_base', None)
 
         target = self.get_agent_dir(name) / 'config.yaml'

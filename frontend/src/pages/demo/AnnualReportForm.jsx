@@ -2,18 +2,20 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallba
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
   Button, Input, Select, Radio, Checkbox, DatePicker, InputNumber,
-  Progress, Tag, Modal, message, Upload, Tooltip, Table,
+  Progress, Tag, Modal, message, Upload, Tooltip, Table, Switch,
 } from 'antd'
 import {
   LeftOutlined, SaveOutlined, CheckCircleFilled, LockOutlined, EditOutlined,
   RobotOutlined, SendOutlined, PaperClipOutlined, DeleteOutlined,
-  FileTextOutlined, HistoryOutlined, DownOutlined,
+  FileTextOutlined, HistoryOutlined, DownOutlined, EyeOutlined,
   DatabaseOutlined, ReloadOutlined, CloseOutlined, HolderOutlined, StopOutlined,
+  SwapOutlined,
 } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { useAuth } from '../../context'
 import apiClient from '../../services/api'
 import GovShell from './GovShell'
+import CompletedReportModal from './CompletedReportModal'
 import { typeLabelOf } from '../../data/enterpriseUsers'
 import { validateValue } from '../../data/validationRules'
 import { normalizeOptions, cleanFieldName } from '../../data/formOptions'
@@ -27,6 +29,7 @@ const STATUS_META = {
   filling: { label: '填报中', color: 'blue' },
   pending: { label: '待提交', color: 'orange' },
   submitted: { label: '已提交', color: 'green' },
+  published: { label: '已公示', color: 'success' },
 }
 
 const QUICK_QUESTIONS = [
@@ -46,6 +49,16 @@ const parseOptions = normalizeOptions
 
 const nonEmpty = (v) => v !== undefined && v !== null && String(v).trim() !== ''
 
+/** 数字字段的值归一化：接口/历史回填的 "4780.00" 等字符串统一转成 Number，
+ *  避免 antd InputNumber 持有字符串值、以及整数校验被误判。 */
+const normalizeFieldValue = (field, value) => {
+  if ((field?.field_type || field?.type) !== 'number') return value
+  if (typeof value === 'number') return value
+  if (typeof value !== 'string' || !value.trim()) return value
+  const n = Number(value.trim().replace(/,/g, ''))
+  return Number.isFinite(n) ? n : value
+}
+
 /** 流式输出过程中屏蔽结构化同步指令，避免用户看到 JSON 指令行 */
 const stripSyncLines = (text) => {
   const s = String(text || '')
@@ -53,8 +66,24 @@ const stripSyncLines = (text) => {
   return idx >= 0 ? s.slice(0, idx).trimEnd() : s
 }
 
+/**
+ * 信息项下的来源说明：去掉接口编码与取数时间，只保留「平台 · 接口名」等可读信息。
+ * 后端 source_label 已是干净文本，这里用于兼容之前已保存进表单的旧值
+ * （形如「市场主体综合管理平台 · 市场主体 M1 · 2026-11-30」）。
+ */
+const cleanSourceText = (s) => {
+  const text = String(s || '').trim()
+  if (!text) return text
+  const kept = text.split(' · ')
+    .map(seg => seg.trim())
+    .filter(t => t && !/^\d{4}-\d{2}-\d{2}/.test(t))
+    .map(t => t.replace(/\s+[A-Z]{1,3}\d+$/, ''))
+    .filter(Boolean)
+  return kept.length ? kept.join(' · ') : text
+}
+
 /** 取数来源侧边面板：复用「边问边填」页的取数通道、差异建议与回填能力 */
-function SourcePanel({ open, onClose, onFill, values, resolveCode, entityId }) {
+function SourcePanel({ open, onClose, onFill, values, resolveCode, entityId, onFetched }) {
   const [sources, setSources] = useState([])
   const [suggestions, setSuggestions] = useState([])
   const [mode, setMode] = useState('success')
@@ -74,6 +103,17 @@ function SourcePanel({ open, onClose, onFill, values, resolveCode, entityId }) {
   }, [])
   useEffect(() => { load() }, [load])
 
+  // 取数通道按「数据来源（平台/部门）」分组展示
+  const sourceGroups = useMemo(() => {
+    const map = new Map()
+    ;(sources || []).forEach((s) => {
+      const key = s.department || '其他来源'
+      if (!map.has(key)) map.set(key, [])
+      map.get(key).push(s)
+    })
+    return Array.from(map, ([name, items]) => ({ name, items }))
+  }, [sources])
+
   const fetchData = async () => {
     setFetching(true)
     try {
@@ -84,6 +124,13 @@ function SourcePanel({ open, onClose, onFill, values, resolveCode, entityId }) {
       setTrace(res.data?.trace_id || '')
       const c = await apiClient.listIntegrationCalls({ trace_id: res.data?.trace_id })
       setCalls(c.data || [])
+      // 重新取数后同步刷新取数建议，并通知填报页刷新「可复用数据」弹窗的接口候选，
+      // 避免弹窗停留在页面加载时的旧快照
+      try {
+        const s = await apiClient.integrationSuggestions({})
+        setSuggestions(s.data?.items || [])
+      } catch { /* 建议不可用时保留原列表 */ }
+      onFetched?.()
       message.success(mode === 'success'
         ? '取数完成'
         : `接口${mode === 'timeout' ? '超时' : '无授权'}，已按降级策略处理`)
@@ -138,29 +185,56 @@ function SourcePanel({ open, onClose, onFill, values, resolveCode, entityId }) {
           {trace && <Tooltip title={trace}><span className="af-src-trace">traceId {String(trace).slice(0, 8)}…</span></Tooltip>}
         </div>
 
-        <div className="af-src-block-title">取数通道</div>
-        <Table size="small" rowKey="code" pagination={false} className="af-src-table"
-          dataSource={sources}
-          columns={[
-            { title: '接口', dataIndex: 'code', width: 48 },
-            { title: '数据来源', dataIndex: 'name', render: (v, r) => (
-              <div><div className="af-src-cell-main">{v}</div><div className="af-src-cell-sub">{r.department}</div></div>
-            ) },
-            { title: '状态', dataIndex: 'last_status', width: 66, render: v => (
-              <span className={`af-src-status ${v === 'success' ? 'ok' : v === 'timeout' ? 'warn' : 'bad'}`}>{v === 'success' ? '成功' : v === 'timeout' ? '超时' : v || '—'}</span>
-            ) },
-            { title: '条数', dataIndex: 'last_count', width: 42, align: 'right' },
-          ]} />
+        <div className="af-src-block-title">取数通道（按来源分组）</div>
+        {sourceGroups.map(g => (
+          <div className="af-src-group" key={g.name}>
+            <div className="af-src-group-name">
+              {g.name}<span>{g.items.length} 个接口</span>
+            </div>
+            <Table size="small" rowKey="code" pagination={false} tableLayout="fixed" className="af-src-table"
+              dataSource={g.items}
+              columns={[
+                { title: '接口', dataIndex: 'code', width: 48 },
+                { title: '数据来源', dataIndex: 'name', render: (v, r) => (
+                  <Tooltip title={<div className="af-src-tip">
+                    <b>{v}</b>
+                    <div>来源：{r.department}</div>
+                    <div>方式：{r.method || 'REST'} · 返回 {r.last_count || 0} 项</div>
+                    {(r.fields || []).length > 0 && <div>信息项：{r.fields.join('、')}</div>}
+                  </div>}>
+                    <div className="af-src-cell-main af-nowrap">{v}</div>
+                    <div className="af-src-cell-sub af-nowrap">
+                      {(r.fields || []).join('、') || r.method || r.department}
+                    </div>
+                  </Tooltip>
+                ) },
+                { title: '状态', dataIndex: 'last_status', width: 66, render: v => (
+                  <span className={`af-src-status ${v === 'success' ? 'ok' : v === 'timeout' ? 'warn' : 'bad'}`}>{v === 'success' ? '成功' : v === 'timeout' ? '超时' : v || '—'}</span>
+                ) },
+                { title: '条数', dataIndex: 'last_count', width: 42, align: 'right' },
+              ]} />
+          </div>
+        ))}
 
         <div className="af-src-block-title">差异规则与回填建议</div>
-        <Table size="small" rowKey="field" pagination={false} className="af-src-table"
+        <Table size="small" rowKey="field" pagination={false} tableLayout="fixed" className="af-src-table"
           dataSource={suggestions}
           columns={[
-            { title: '字段', dataIndex: 'field', render: (v, r) => (
-              <div><div className="af-src-cell-main">{v}</div><div className="af-src-cell-sub">{r.source} · {r.advice}</div></div>
+            { title: '字段', dataIndex: 'field', width: 220, render: (v, r) => (
+              <Tooltip title={<div className="af-src-tip">
+                <b>{v}</b>
+                <div>来源：{r.source}</div>
+                <div>口径：{r.advice}</div>
+                <div>建议值：{String(r.suggested)} · 阈值 {r.threshold || '—'}</div>
+              </div>}>
+                <div className="af-src-cell-main af-nowrap">{v}</div>
+                <div className="af-src-cell-sub af-nowrap">{r.source} · {r.advice}</div>
+              </Tooltip>
             ) },
             { title: '当前 → 建议', key: 'cmp', width: 108, align: 'right', render: (_, r) => (
-              <span className="af-src-cmp"><span>{String(currentOf(r))}</span><i>→</i><b>{String(r.suggested)}</b></span>
+              <Tooltip title={`当前：${String(currentOf(r))} → 建议：${String(r.suggested)}`}>
+                <span className="af-src-cmp"><span>{String(currentOf(r))}</span><i>→</i><b>{String(r.suggested)}</b></span>
+              </Tooltip>
             ) },
             { title: '差异', key: 'diff', width: 56, align: 'right', render: (_, r) => {
               const d = diffOf(r)
@@ -180,14 +254,32 @@ function SourcePanel({ open, onClose, onFill, values, resolveCode, entityId }) {
 
         {calls.length > 0 && (
           <>
-            <div className="af-src-block-title">调用记录</div>
-            <Table size="small" rowKey="id" pagination={false} className="af-src-table"
-              dataSource={calls.slice(0, 3)}
+            <div className="af-src-block-title">调用记录（含接口返回数据）</div>
+            <Table size="small" rowKey="id" pagination={false} tableLayout="fixed" className="af-src-table"
+              dataSource={calls.slice(0, 12)}
               columns={[
                 { title: '接口', dataIndex: 'source_code', width: 58 },
                 { title: '状态', dataIndex: 'status', width: 56 },
                 { title: '耗时', dataIndex: 'duration_ms', width: 52, align: 'right', render: v => `${v}ms` },
-                { title: '说明', dataIndex: 'message', ellipsis: true },
+                { title: '返回数据', dataIndex: 'values', render: v => {
+                  const entries = Object.entries(v || {})
+                  if (!entries.length) return '—'
+                  const brief = entries.slice(0, 2).map(([k, x]) => `${k}：${x}`).join('；')
+                  return (
+                    <Tooltip title={<div className="af-src-values-tip">
+                      {entries.map(([k, x]) => <div key={k}>{k}：{String(x)}</div>)}
+                    </div>}>
+                      <span className="af-src-values-brief af-nowrap-inline">
+                        {brief}{entries.length > 2 ? ` …共 ${entries.length} 项` : ''}
+                      </span>
+                    </Tooltip>
+                  )
+                } },
+                { title: '说明', dataIndex: 'message', width: 120, render: v => (
+                  <Tooltip title={v || '—'}>
+                    <span className="af-nowrap-inline">{v || '—'}</span>
+                  </Tooltip>
+                ) },
               ]} />
           </>
         )}
@@ -212,12 +304,14 @@ function SourcePanel({ open, onClose, onFill, values, resolveCode, entityId }) {
 export default function AnnualReportForm() {
   const nav = useNavigate()
   const location = useLocation()
-  const { user } = useAuth()
+  const { user, logout } = useAuth()
   const reportId = Number(new URLSearchParams(location.search).get('report')) || null
   const companyType = user?.companyTypeKey || user?.company_type || 'private_company'
   const typeLabel = typeLabelOf(companyType)
 
   const [report, setReport] = useState(null)
+  // 已公示年报为只读：字段禁用、隐藏提交/取数来源、聊天禁止回填
+  const readOnly = report?.status === 'published'
   const [groups, setGroups] = useState([])
   const [linkage, setLinkage] = useState([])
   const [allFields, setAllFields] = useState([])
@@ -228,14 +322,25 @@ export default function AnnualReportForm() {
   const [leaveOpen, setLeaveOpen] = useState(false)
   const [loading, setLoading] = useState(true)
 
+  // 已公示年报查看完整内容弹窗
+  const [viewOpen, setViewOpen] = useState(false)
+  // 填报中「预览完整表单」：复用查看弹窗的渲染，但消费本地表单数据
+  const [previewOpen, setPreviewOpen] = useState(false)
+
   // 历史填报数据（相同编码的信息项）复制弹窗：按需打开，不再进入页面自动弹出
   const [historyMatches, setHistoryMatches] = useState([])
+  // 单个信息项的多来源选择与回填
+  const [singleSourceOpen, setSingleSourceOpen] = useState(false)
+  const [singleSourceCode, setSingleSourceCode] = useState(null)
+  const [singleSourceChoice, setSingleSourceChoice] = useState(0)
   const [historyOpen, setHistoryOpen] = useState(false)
   // 弹窗作用域：{ code: 'all' } 全报告；{ code: 步骤 code, name: 步骤名 } 仅该步骤
   const [historyScope, setHistoryScope] = useState({ code: 'all', name: '' })
   const [historyChecked, setHistoryChecked] = useState({})
   const [historyChoice, setHistoryChoice] = useState({})
   const [historyBusy, setHistoryBusy] = useState(false)
+  // 重新拉取可复用数据时的加载态（重新取数后 / 打开弹窗时会触发）
+  const [historyRefreshing, setHistoryRefreshing] = useState(false)
   // 弹窗内按步骤分组的展开状态（默认全部展开）
   const [historyCollapsed, setHistoryCollapsed] = useState({})
 
@@ -269,7 +374,7 @@ export default function AnnualReportForm() {
   const [activeField, setActiveField] = useState(null)
   const [chatWidth, setChatWidth] = useState(() => {
     const saved = Number(localStorage.getItem('annualFormChatWidth'))
-    return saved >= 360 && saved <= 820 ? saved : 500
+    return saved >= 360 && saved <= 820 ? saved : 580
   })
   const [chatMaxHeight, setChatMaxHeight] = useState(null)
   // 聊天中的接口推荐与回填确认
@@ -281,6 +386,36 @@ export default function AnnualReportForm() {
   const saveTimerRef = useRef(null)
   const draggingRef = useRef(false)
   const chatAbortRef = useRef(null)
+
+  /** 重新拉取可复用数据（历史表单 / 接口取数候选）。
+   *  页面初始化、重新取数完成、每次打开弹窗都会调用，避免弹窗停留在旧快照。
+   *  返回最新列表；接口不可用时返回 null，保留已有缓存不阻断填报。 */
+  const refreshHistoryMatches = useCallback(async (rid, isStale) => {
+    if (!rid) return null
+    try {
+      const hm = await apiClient.getAnnualReportHistoryMatches(rid)
+      if (isStale && isStale()) return null   // 报告已切换，丢弃过期响应
+      const matches = hm.data?.fields || []
+      setHistoryMatches(matches)
+      // 保留用户已做的勾选 / 来源选择；候选数变少时把索引收敛到有效范围
+      setHistoryChecked(prev => {
+        const next = {}
+        matches.forEach(f => { next[f.code] = prev[f.code] ?? true })
+        return next
+      })
+      setHistoryChoice(prev => {
+        const next = {}
+        matches.forEach(f => {
+          const max = Math.max((f.candidates || []).length - 1, 0)
+          next[f.code] = Math.min(prev[f.code] ?? 0, max)
+        })
+        return next
+      })
+      return matches
+    } catch {
+      return null
+    }
+  }, [])
 
   // ── 载入报告 / 模板信息项 / 规则 / 默认模型 ────────────────────────────
   useEffect(() => {
@@ -361,20 +496,14 @@ export default function AnnualReportForm() {
         }
         const merged = { ...auto }
         Object.keys(savedData).forEach((k) => {
-          if (nonEmpty(savedData[k])) merged[k] = savedData[k]
+          if (nonEmpty(savedData[k])) {
+            merged[k] = normalizeFieldValue(allFields.find(f => f.code === k), savedData[k])
+          }
         })
         setValues(merged)
 
         // 预加载可复用历史数据（相同编码的信息项），由进度栏 / 步骤栏按钮按需打开弹窗
-        try {
-          const hm = await apiClient.getAnnualReportHistoryMatches(found.id)
-          const matches = hm.data?.fields || []
-          if (!cancelled && matches.length) {
-            setHistoryMatches(matches)
-            setHistoryChecked(Object.fromEntries(matches.map(f => [f.code, true])))
-            setHistoryChoice(Object.fromEntries(matches.map(f => [f.code, 0])))
-          }
-        } catch { /* 历史数据不可用不阻断填报 */ }
+        await refreshHistoryMatches(found.id, () => cancelled)
       } catch (e) {
         message.error(e?.message || '加载报告失败')
       } finally {
@@ -383,7 +512,7 @@ export default function AnnualReportForm() {
     }
     load()
     return () => { cancelled = true }
-  }, [reportId, nav, user])
+  }, [reportId, nav, user, refreshHistoryMatches])
 
   // ── 规则：按登录用户/表单字段决定分组可见性（仅来自所选模板） ─────────────
   // 模板中没有「附加填报事项」节点，因此忽略历史版本里由源资料派生的
@@ -442,6 +571,7 @@ export default function AnnualReportForm() {
   }
 
   const setField = (code, v, field) => {
+    if (readOnly) return
     setValues((prev) => {
       const next = { ...prev, [code]: v }
       // 用户手动改动后，原先的回填来源不再成立
@@ -452,6 +582,15 @@ export default function AnnualReportForm() {
     })
     setDirty(true)
     if (field) setErrors(prev => ({ ...prev, [code]: validateField(field, v) }))
+  }
+
+  // ── 步骤 / 信息项级「是否公示」：模板设为自行选择时按 code 存 {code}__public ──
+  // 默认未记录即视为公示（'1'），关闭开关写 '0'；预览、查看年报、PDF 均据此过滤。
+  const isFieldPublic = (code) => values[`${code}__public`] !== '0'
+  const setFieldPublic = (code, checked) => {
+    if (readOnly) return
+    setValues(prev => ({ ...prev, [`${code}__public`]: checked ? '1' : '0' }))
+    setDirty(true)
   }
 
   // ── 回填：字段高亮 + 来源标注（复用历史 / 取数接口共用） ────────────────
@@ -469,8 +608,9 @@ export default function AnnualReportForm() {
   }
 
   const fillField = (code, value, sourceLabel) => {
-    if (!code) return
-    setValues(prev => ({ ...prev, [code]: value, [`${code}__source`]: sourceLabel || '接口回填' }))
+    if (!code || readOnly) return
+    const normalized = normalizeFieldValue(allFields.find(f => f.code === code), value)
+    setValues(prev => ({ ...prev, [code]: normalized, [`${code}__source`]: sourceLabel || '接口回填' }))
     setDirty(true)
     setErrors(prev => ({ ...prev, [code]: undefined }))
     // 若该字段所在步骤被收起，自动展开并滚动到字段位置
@@ -535,7 +675,8 @@ export default function AnnualReportForm() {
 
   // ── 实时保存（含状态与进度） ───────────────────────────────────────────
   const saveNow = useCallback(async (nextValues = values, nextStatus = null, options = {}) => {
-    if (!report) return false
+    // 已公示年报只读：不允许任何写库（含聊天前的同步保存），避免改变公示内容
+    if (!report || readOnly) return false
     const groupsNow = visibleGroups
     const fields = groupsNow.flatMap(g => g.fields)
     const filled = fields.filter(f => nonEmpty(nextValues[f.code])).length
@@ -553,7 +694,7 @@ export default function AnnualReportForm() {
       if (!options.silent) message.error('保存失败，请稍后重试')
       return false
     }
-  }, [report, values, visibleGroups])
+  }, [report, values, visibleGroups, readOnly])
 
   useEffect(() => {
     if (!dirty || !report) return undefined
@@ -573,42 +714,80 @@ export default function AnnualReportForm() {
     return () => window.removeEventListener('beforeunload', handler)
   }, [dirty])
 
+  /** 离开页面前处理未保存内容：返回 false 表示取消离开。 */
+  const confirmLeave = (okText = '保存并离开') => new Promise(resolve => {
+    if (!dirty) { resolve(true); return }
+    Modal.confirm({
+      title: '有未保存的内容',
+      content: '当前填报内容尚未保存，确定要离开吗？',
+      okText, cancelText: '继续填写',
+      onOk: async () => resolve(await saveNow()),
+      onCancel: () => resolve(false),
+    })
+  })
+
   const goBack = async () => {
-    if (dirty && !(await new Promise(resolve => {
-      Modal.confirm({
-        title: '有未保存的内容',
-        content: '当前填报内容尚未保存，确定要离开吗？',
-        okText: '保存并离开', cancelText: '继续填写',
-        onOk: async () => resolve(await saveNow()),
-        onCancel: () => resolve(false),
-      })
-    }))) return
+    if (!(await confirmLeave())) return
     nav('/u/reports')
+  }
+
+  /** 页面顶部外壳的退出登录：先处理未保存内容，再清除登录态 */
+  const handleLogout = async () => {
+    if (!(await confirmLeave('保存并退出'))) return
+    logout()
+    nav('/login')
   }
 
   const handleSubmit = async () => {
     const errs = {}
-    visibleGroups.forEach(g => g.fields.forEach((f) => {
-      const e = validateField(f, values[f.code])
-      if (e) errs[f.code] = e
-    }))
+    let first = null
+    // 按表单展示顺序收集，确保定位到「第一个」未通过的信息项
+    for (const g of visibleGroups) {
+      for (const f of g.fields) {
+        const e = validateField(f, values[f.code])
+        if (!e) continue
+        errs[f.code] = e
+        if (!first) first = { field: f, group: g, error: e }
+      }
+    }
     setErrors(errs)
-    if (Object.keys(errs).length) { message.warning('请先完成必填项并修正格式错误'); return }
-    if (await saveNow(values, 'submitted')) {
-      message.success('年度报告已提交')
+    if (first) {
+      const { field, group, error } = first
+      const name = cleanFieldName(field.name)
+      // 所在步骤若被收起，先展开再滚动，否则 DOM 上找不到该字段
+      setCollapsedGroups(prev => ({ ...prev, [group.code]: false }))
+      flashField(field.code)
+      message.warning(`「${name}」${error}，已定位到该信息项`)
+      setTimeout(() => {
+        const el = document.querySelector(`.af-main .af-field[data-code="${field.code}"]`)
+        if (!el) return
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        const input = el.querySelector('input:not([type="hidden"]),textarea,select')
+        if (input) setTimeout(() => {
+          try { input.focus({ preventScroll: true }) } catch { input.focus() }
+        }, 180)
+      }, 80)
+      return
+    }
+    if (await saveNow(values, 'published')) {
+      message.success('年度报告已提交并公示')
       nav('/u/reports')
     }
   }
 
   // ── 历史填报数据复制（相同编码的信息项） ────────────────────────────────
   /** 按作用域取可复用项：全报告，或某个步骤下的信息项（按字段编码归类） */
-  const matchesForScope = (scope) => {
-    if (!scope || scope.code === 'all') return historyMatches
+  const matchesForScope = (scope, list = historyMatches) => {
+    if (!scope || scope.code === 'all') return list
     const g = visibleGroups.find(x => String(x.code) === String(scope.code))
     if (!g) return []
     const codes = new Set(g.fields.map(f => f.code))
-    return historyMatches.filter(m => codes.has(m.code))
+    return list.filter(m => codes.has(m.code))
   }
+  /** 有 2 个及以上数据来源（历史表单 / 接口）的信息项：需要高亮并提供单字段来源选择 */
+  const multiSourceCodes = useMemo(() => new Set(
+    historyMatches.filter(m => (m.candidates || []).length > 1).map(m => m.code)
+  ), [historyMatches])
   /** 可复用项按当前可见步骤归组：步骤顺序与表单一致，未归属的归入「其他信息项」 */
   const historyGroups = useMemo(() => {
     const groupOfCode = new Map()
@@ -645,9 +824,13 @@ export default function AnnualReportForm() {
     const codes = new Set(g.fields.map(f => f.code))
     return historyMatches.filter(m => codes.has(m.code)).length
   }
-  /** 按需打开弹窗：无数据给出提示；有数据则重置本作用域的勾选与历史来源选择 */
-  const openHistory = (scope = { code: 'all', name: '' }) => {
-    const list = matchesForScope(scope)
+  /** 按需打开弹窗：先重新拉取最新可复用数据（重新取数后的接口候选会同步更新），
+   *  再按本作用域重置勾选与来源选择；刷新失败时退回已有缓存。 */
+  const openHistory = async (scope = { code: 'all', name: '' }) => {
+    setHistoryRefreshing(true)
+    const latest = await refreshHistoryMatches(reportId)
+    setHistoryRefreshing(false)
+    const list = matchesForScope(scope, latest || historyMatches)
     if (!list.length) {
       message.info(scope.code === 'all'
         ? '暂无可复用的历史填报数据'
@@ -655,7 +838,10 @@ export default function AnnualReportForm() {
       return
     }
     setHistoryScope(scope)
-    setHistoryChecked(Object.fromEntries(list.map(f => [f.code, true])))
+    // 默认只勾选当前表单未填写的信息项，避免一键复用时覆盖已填内容
+    setHistoryChecked(Object.fromEntries(
+      list.map(f => [f.code, !nonEmpty(currentValueOf(f))])
+    ))
     setHistoryChoice(Object.fromEntries(list.map(f => [f.code, 0])))
     setHistoryCollapsed({})
     setHistoryOpen(true)
@@ -688,15 +874,67 @@ export default function AnnualReportForm() {
     }
     return `历史表单 · ${c.template_name || '历史填报'}${c.template_version ? ` · 版本 ${c.template_version}` : ''}`
   }
-  const historySource = (f) => historySourceOf(historyCandidate(f))
+const historySource = (f) => historySourceOf(historyCandidate(f))
+
+  // 「预览完整表单」直接复用填报页的可见分组与连续编号，未保存的修改也能即时查看
+  const previewDetail = useMemo(() => {
+    const publicOf = (code, publicity) => {
+      const p = String(publicity || '').trim()
+      return p !== '不公示' && !(p === '自行选择' && values[`${code}__public`] === '0')
+    }
+    const stepHidden = (g) => !publicOf(g.code, g.publicity)
+    // 全量保留：步骤级隐藏标记交给预览页的「显示不公示信息项」开关控制
+    const all = visibleGroups
+    const fs = all.flatMap(g => g.fields)
+    return {
+      version: report?.template_version || '',
+      stats: {
+        // 与填报页口径一致：含不公示步骤下的信息项
+        total: fs.length,
+        filled: fs.filter(f => nonEmpty(values[f.code])).length,
+        hidden_steps: all.filter(stepHidden).length,
+        hidden: fs.filter(f => !publicOf(f.code, f.publicity)).length,
+      },
+      groups: all.map(g => ({
+        code: g.code,
+        name: cleanFieldName(g.name),
+        index: g.index,
+        hidden: stepHidden(g),
+        total: g.fields.length,
+        filled: g.fields.filter(f => nonEmpty(values[f.code])).length,
+        fields: g.fields.map(f => ({
+          code: f.code,
+          name: cleanFieldName(f.name),
+          required: !!f.required,
+          display: historyDisplayValue(f, values[f.code]),
+          filled: nonEmpty(values[f.code]),
+          // 与填报页「是否公示」开关同口径：模板不公示，或自行选择但用户已关闭
+          hidden: !publicOf(f.code, f.publicity),
+          source: values[`${f.code}__source`]
+            ? cleanSourceText(values[`${f.code}__source`]) : '',
+        })),
+      })),
+    }
+  }, [report, visibleGroups, values])
+
   /** 「当前值」取表单实时值：历史记录里的 current 是进入页面时的快照 */
   const currentValueOf = (f) => (
     Object.prototype.hasOwnProperty.call(values, f.code) ? values[f.code] : f.current
   )
+  /** 当前值与所选来源的历史值是否不同（切换来源时实时重算，用于弹窗行标注） */
+  const historyDiff = (f) => {
+    const cur = currentValueOf(f)
+    const his = historyValue(f)
+    const curEmpty = !nonEmpty(cur)
+    const hisEmpty = his === undefined || his === null || String(his).trim() === ''
+    if (curEmpty || hisEmpty) return curEmpty !== hisEmpty
+    return String(cur) !== String(his)
+  }
   const checkedCount = scopedHistoryMatches.filter(f => historyChecked[f.code]).length
   const allHistoryChecked = scopedHistoryMatches.length > 0 && checkedCount === scopedHistoryMatches.length
 
   const applyHistory = async () => {
+    if (readOnly) return
     const patch = {}
     const sourcePatch = {}
     // 只复制当前弹窗作用域内、且被勾选的项，避免把其它步骤的勾选一并写入
@@ -739,6 +977,27 @@ export default function AnnualReportForm() {
     return next
   })
 
+  // ── 单个信息项：多数据来源选择与回填 ───────────────────────────────────
+  const openSingleSource = (code) => {
+    if (readOnly) return
+    const m = historyMatches.find(x => x.code === code)
+    if (!m || !(m.candidates || []).length) return
+    setSingleSourceCode(code)
+    setSingleSourceChoice(0)
+    setSingleSourceOpen(true)
+  }
+  const singleMatch = historyMatches.find(x => x.code === singleSourceCode)
+  const singleCandidates = singleMatch?.candidates || []
+  const applySingleSource = () => {
+    if (readOnly || !singleSourceCode) return
+    const c = singleCandidates[singleSourceChoice]
+    if (!c) return
+    const from = c.source_type === 'interface' ? '复用接口' : '复用历史'
+    fillField(singleSourceCode, c.value, `${from} · ${historySourceOf(c)}`)
+    setSingleSourceOpen(false)
+    message.success(`已回填「${cleanFieldName(singleMatch?.name || singleSourceCode)}」并标注数据来源`)
+  }
+
   // ── 字段控件 ───────────────────────────────────────────────────────────
   const renderField = (f) => {
     const val = values[f.code]
@@ -746,17 +1005,19 @@ export default function AnnualReportForm() {
     const locked = f.auto === 'auto-locked'
     // 防御性清洗：历史数据里个别名称误带值域编码前缀（如 "0 xxx"）
     const fieldName = cleanFieldName(f.name || f.code || '')
+    const ft = f.field_type || f.type || 'text'
     const common = {
-      value: val,
+      // InputNumber 只接受数值；历史数据里的数字字符串先归一化，避免显示/校验异常
+      value: ft === 'number' ? (nonEmpty(val) ? normalizeFieldValue(f, val) : null) : val,
       onChange: (v) => setField(f.code, typeof v?.target !== 'undefined' ? v.target.value : v, f),
       placeholder: `请输入${fieldName}`,
-      disabled: locked,
+      // 已公示年报：所有信息项禁用
+      disabled: locked || readOnly,
       status: err ? 'error' : undefined,
       style: { width: '100%' },
       onFocus: () => setActiveField(f),
     }
     let ctrl = null
-    const ft = f.field_type || f.type || 'text'
     if (ft === 'select' || ft === 'radio' || ft === 'checkbox') {
       const opts = parseOptions(f.options)
       // 存值可能是数字（JSON 解析后 0/1），选项 value 是字符串，直接传会导致
@@ -765,15 +1026,18 @@ export default function AnnualReportForm() {
       if (ft === 'select') {
         ctrl = <Select value={strVal} onChange={v => setField(f.code, v, f)}
           placeholder={`请选择${fieldName}`} style={{ width: '100%' }} allowClear
+          disabled={locked || readOnly}
           status={err ? 'error' : undefined} onFocus={() => setActiveField(f)}>
           {opts.map(o => <Option key={String(o.value)} value={String(o.value)}>{o.label}</Option>)}
         </Select>
       } else if (ft === 'radio') {
-        ctrl = <Radio.Group value={strVal} onChange={e => setField(f.code, e.target.value, f)}>
+        ctrl = <Radio.Group value={strVal} disabled={locked || readOnly}
+          onChange={e => setField(f.code, e.target.value, f)}>
           {opts.map(o => <Radio key={String(o.value)} value={String(o.value)}>{o.label}</Radio>)}
         </Radio.Group>
       } else {
         ctrl = <Checkbox.Group value={Array.isArray(val) ? val.map(String) : (val == null || val === '' ? [] : [String(val)])}
+          disabled={locked || readOnly}
           onChange={v => setField(f.code, v, f)}>
           {opts.map(o => <Checkbox key={String(o.value)} value={String(o.value)}>{o.label}</Checkbox>)}
         </Checkbox.Group>
@@ -783,6 +1047,7 @@ export default function AnnualReportForm() {
     } else if (ft === 'date') {
       ctrl = <DatePicker value={val ? dayjs(val) : null}
         onChange={(_, ds) => setField(f.code, ds, f)}
+        disabled={locked || readOnly}
         style={{ width: '100%' }} placeholder={`请选择${fieldName}`} />
     } else if (ft === 'textarea') {
       ctrl = <TextArea {...common} rows={2} />
@@ -791,33 +1056,65 @@ export default function AnnualReportForm() {
     }
 
     const source = values[`${f.code}__source`]
+    const multiCount = multiSourceCodes.has(f.code)
+      ? (historyMatches.find(m => m.code === f.code)?.candidates?.length || 0) : 0
+    const showMulti = !readOnly && multiCount > 1
+    const publicityOf = String(f.publicity || '').trim()
+    // 表单中仍可录入，但要明确标记当前不公示的信息项（模板固定或用户关闭）
+    const fieldHidden = publicityOf === '不公示'
+      || (publicityOf === '自行选择' && !isFieldPublic(f.code))
     return (
       <div
-        className={`af-field ${locked ? 'af-field-locked' : ''} ${flashFields[f.code] ? 'af-field-flash' : ''}`}
+        className={`af-field ${locked ? 'af-field-locked' : ''} ${flashFields[f.code] ? 'af-field-flash' : ''} ${showMulti ? 'af-field-multi-source' : ''}`}
         data-code={f.code}
         key={f.code}
       >
         <label htmlFor={f.code}>
           {!!f.required && <span className="af-required">*</span>}
-          {fieldName}
+          <span className={showMulti ? 'af-multi-name' : undefined}>{fieldName}</span>
+          {fieldHidden && <span className="af-hidden-tag">不公示</span>}
+          {showMulti && (
+            <Tooltip title="该信息项有多个数据来源可复用，点击选择并回填">
+              <Button
+                type="text" size="small"
+                className="af-field-source-btn"
+                icon={<SwapOutlined />}
+                aria-label="选择数据来源"
+                onClick={(e) => { e.preventDefault(); e.stopPropagation(); openSingleSource(f.code) }}
+              />
+            </Tooltip>
+          )}
+          {publicityOf === '自行选择' && (
+            <span className="af-publicity" onClick={e => e.preventDefault()}>
+              <span className="af-publicity-label">是否公示</span>
+              <Switch size="small" checked={isFieldPublic(f.code)}
+                disabled={locked || readOnly}
+                onChange={checked => setFieldPublic(f.code, checked)} />
+              <span className={`af-publicity-state ${isFieldPublic(f.code) ? '' : 'is-hidden'}`}>
+                {isFieldPublic(f.code) ? '公示' : '不公示'}
+              </span>
+            </span>
+          )}
           {locked && <span className="af-auto-tag"><LockOutlined /> 自动带入</span>}
           {f.auto === 'auto-editable' && <span className="af-auto-tag af-auto-edit"><EditOutlined /> 自动带入</span>}
           {f.unit && !['number'].includes(ft) && <em>（{f.unit}）</em>}
         </label>
         {ctrl}
         {err && <small className="af-field-error">{err}</small>}
-        {source && <small className="af-field-source"><DatabaseOutlined /> 来源：{source}</small>}
+        {source && <small className="af-field-source"><DatabaseOutlined /> 来源：{cleanSourceText(source)}</small>}
       </div>
     )
   }
 
   // ── 报告助手：与表单双向联动 ───────────────────────────────────────────
   const applyContextSync = (applied) => {
+    // 已公示年报只读：聊天中的结构化同步/字段回填一律忽略
+    if (readOnly) return
     const patch = { ...(applied?.current_filling?.data || {}) }
     const sources = {}
     ;(applied?.field_fills || []).forEach((f) => {
       if (f?.code && nonEmpty(f.value)) {
-        patch[f.code] = f.value
+        patch[f.code] = normalizeFieldValue(allFields.find(x => x.code === f.code), f.value)
         if (f.source_label || f.source) sources[`${f.code}__source`] = `报告助手 · ${f.source_label || f.source}`
       }
     })
@@ -905,14 +1202,16 @@ export default function AnnualReportForm() {
         onDone: (payload) => {
           const sync = payload?.context_sync || {}
           applyContextSync(sync)
-          const fills = (payload?.field_fills || []).filter((f) =>
+          const fills = readOnly ? [] : (payload?.field_fills || []).filter((f) =>
             f?.code && allFields.some(x => x.code === f.code) && nonEmpty(f.value))
           const wantsRecommendation = /推荐|接口|取数|填入建议|建议填/.test(q)
           setMessages(prev => {
             const p = [...prev]
             p[p.length - 1] = {
               role: 'assistant',
-              content: stripSyncLines(payload?.answer || '已为你更新表单，请核对后继续填写。'),
+              content: stripSyncLines(payload?.answer || (readOnly
+                ? '已公示年报为只读状态，仅提供查询与说明，不能回填表单。'
+                : '已为你更新表单，请核对后继续填写。')),
               fieldFills: fills.map(f => ({
                 code: f.code,
                 name: allFields.find(x => x.code === f.code)?.name || f.code,
@@ -1044,7 +1343,12 @@ export default function AnnualReportForm() {
     document.body.style.userSelect = ''
   }, [onResizeMove, stopResize])
 
-  if (loading) return <GovShell title="郴州AI年报平台" titleSub="" englishTitle="Chenzhou AI Annual Report Platform" user={user}><div className="af-loading">正在加载报告…</div></GovShell>
+  if (loading) return (
+    <GovShell title="郴州AI年报平台" titleSub="" englishTitle="Chenzhou AI Annual Report Platform"
+      user={user} onLogout={handleLogout}>
+      <div className="af-loading">正在加载报告…</div>
+    </GovShell>
+  )
 
   return (
     <GovShell
@@ -1052,6 +1356,7 @@ export default function AnnualReportForm() {
       titleSub=""
       englishTitle="Chenzhou AI Annual Report Platform"
       user={user}
+      onLogout={handleLogout}
       wide
     >
       <div className="af-layout" ref={layoutRef}
@@ -1064,8 +1369,16 @@ export default function AnnualReportForm() {
             </div>
             <div className="af-head-actions">
               <Button icon={<LeftOutlined />} onClick={goBack}>返回列表</Button>
-              <Button icon={<SaveOutlined />} onClick={() => saveNow()}>保存</Button>
-              <Button type="primary" icon={<CheckCircleFilled />} onClick={handleSubmit}>提交年报</Button>
+              {!readOnly && <Button icon={<SaveOutlined />} onClick={() => saveNow()}>保存</Button>}
+              {readOnly ? (
+                <Button type="primary" icon={<FileTextOutlined />}
+                  onClick={() => setViewOpen(true)}>查看完整年报</Button>
+              ) : (
+                <>
+                  <Button icon={<EyeOutlined />} onClick={() => setPreviewOpen(true)}>预览</Button>
+                  <Button type="primary" icon={<CheckCircleFilled />} onClick={handleSubmit}>提交年报</Button>
+                </>
+              )}
             </div>
           </div>
 
@@ -1073,17 +1386,20 @@ export default function AnnualReportForm() {
             <div className="af-progress-meta">
               <span>填报进度：<b>{progressInfo.percent}%</b>（{progressInfo.done}/{progressInfo.total} 项）</span>
               <span>必填项：{progressInfo.requiredDone}/{progressInfo.requiredTotal}</span>
-              <span>填写状态：<Tag className={`gov-tag ${report?.status === 'submitted' ? 'gold' : ''}`}>{STATUS_META[report?.status]?.label || '草稿'}</Tag></span>
+              <span>填写状态：<Tag className={`gov-tag ${['submitted', 'published'].includes(report?.status) ? 'gold' : ''}`}>{STATUS_META[report?.status]?.label || '草稿'}</Tag></span>
               <span className="af-save-state">
                 {dirty ? '有未保存修改…' : savedAt ? `已自动保存 ${savedAt.toLocaleTimeString()}` : '数据将自动保存'}
               </span>
             </div>
             <Progress percent={progressInfo.percent} strokeColor="#b8860b" trailColor="#efe6cd" showInfo={false} size="small" />
             <div className="af-progress-actions">
-              <Button size="small" className="af-history-entry-btn"
-                icon={<HistoryOutlined />} onClick={() => openHistory()}>
-                查看可复用数据
-              </Button>
+              {!readOnly && (
+                <Button size="small" className="af-history-entry-btn"
+                  icon={<HistoryOutlined />} loading={historyRefreshing}
+                  onClick={() => openHistory()}>
+                  查看可复用数据
+                </Button>
+              )}
               <Button size="small" className="af-history-entry-btn"
                 icon={<DownOutlined rotate={allGroupsCollapsed ? 0 : 180} />}
                 onClick={toggleAllGroups}>
@@ -1098,6 +1414,9 @@ export default function AnnualReportForm() {
           {visibleGroups.map((g) => {
             const isCollapsed = !!collapsedGroups[g.code]
             const filledCount = g.fields.filter(f => nonEmpty(values[f.code])).length
+            const stepPublicity = String(g.publicity || '').trim()
+            const stepHidden = stepPublicity === '不公示'
+              || (stepPublicity === '自行选择' && !isFieldPublic(g.code))
             return (
               <div className={`af-group ${isCollapsed ? 'af-group-collapsed' : ''}`} key={g.code}>
                 <div
@@ -1114,21 +1433,38 @@ export default function AnnualReportForm() {
                   <DownOutlined className="af-group-caret" rotate={isCollapsed ? -90 : 0} />
                   <span className="af-group-no">{g.index}</span>
                   <h3>{cleanFieldName(g.name)}</h3>
+                  {stepHidden && <span className="af-hidden-tag">不公示</span>}
+                  {/* 步骤级「自行选择」公示：紧跟步骤名称，与信息项开关同口径 */}
+                  {stepPublicity === '自行选择' && (
+                    <span className="af-publicity af-group-publicity"
+                      onClick={e => e.stopPropagation()}
+                      onKeyDown={e => e.stopPropagation()}>
+                      <span className="af-publicity-label">是否公示</span>
+                      <Switch size="small" checked={isFieldPublic(g.code)}
+                        disabled={readOnly}
+                        onChange={checked => setFieldPublic(g.code, checked)} />
+                      <span className={`af-publicity-state ${isFieldPublic(g.code) ? '' : 'is-hidden'}`}>
+                        {isFieldPublic(g.code) ? '公示' : '不公示'}
+                      </span>
+                    </span>
+                  )}
                   <span className="af-group-filled">已填 {filledCount}/{g.fields.length}</span>
                   <span className="af-group-count">{g.fields.length} 项</span>
-                  <Tooltip title={`查看本步骤可复用数据（${stepMatchCount(g)} 项）`}>
-                    <Button
-                      type="text"
-                      size="small"
-                      className="af-group-history-btn"
-                      icon={<HistoryOutlined />}
-                      aria-label="查看本步骤可复用数据"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        openHistory({ code: g.code, name: cleanFieldName(g.name) })
-                      }}
-                    />
-                  </Tooltip>
+                  {!readOnly && (
+                    <Tooltip title={`查看本步骤可复用数据（${stepMatchCount(g)} 项）`}>
+                      <Button
+                        type="text"
+                        size="small"
+                        className="af-group-history-btn"
+                        icon={<HistoryOutlined />}
+                        aria-label="查看本步骤可复用数据"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          openHistory({ code: g.code, name: cleanFieldName(g.name) })
+                        }}
+                      />
+                    </Tooltip>
+                  )}
                 </div>
                 {!isCollapsed && (
                   <div className={`af-fields ${g.fields.length > 10 ? 'af-fields-3' : ''}`}>
@@ -1192,7 +1528,7 @@ export default function AnnualReportForm() {
                   )}
                   {!!m.interfaceRecommendations?.length && (
                     <div className="af-chat-recommends">
-                      <div className="af-fills-title">接口数据推荐（点击填入）：</div>
+                      <div className="af-fills-title">接口数据推荐{readOnly ? '：' : '（点击填入）：'}</div>
                       {m.interfaceRecommendations.map((r, j) => (
                         <div className="af-chat-recommend" key={j}>
                           <div className="af-chat-recommend-main">
@@ -1201,8 +1537,10 @@ export default function AnnualReportForm() {
                             <small><DatabaseOutlined /> 来源：{r.source}</small>
                             {r.advice && <small className="af-chat-recommend-advice">{r.advice}</small>}
                           </div>
-                          <Button size="small" className="af-history-entry-btn af-src-fill-btn"
-                            onClick={() => setChatFillPending(r)}>填入</Button>
+                          {!readOnly && (
+                            <Button size="small" className="af-history-entry-btn af-src-fill-btn"
+                              onClick={() => setChatFillPending(r)}>填入</Button>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -1244,48 +1582,56 @@ export default function AnnualReportForm() {
                   onClick={() => { sendQuestion(question, pendingFile); setPendingFile(null) }}>发送</Button>
               )}
             </div>
-            <div className="af-chat-tip">模型：{models.find(m => m.id === modelId)?.display_name || models.find(m => m.id === modelId)?.name || '默认文本模型'}</div>
+            <div className="af-chat-tip">
+              模型：{models.find(m => m.id === modelId)?.display_name || models.find(m => m.id === modelId)?.name || '默认文本模型'}
+              {readOnly && <span className="af-chat-readonly">已公示年报只读，助手不会回填表单</span>}
+            </div>
           </div>
         </aside>
 
-        <SourcePanel
-          open={sourceOpen}
-          onClose={() => setSourceOpen(false)}
-          onFill={fillField}
-          values={values}
-          resolveCode={resolveCode}
-          entityId={report?.credit_code || user?.credit_code}
-        />
+        {!readOnly && (
+          <SourcePanel
+            open={sourceOpen}
+            onClose={() => setSourceOpen(false)}
+            onFill={fillField}
+            values={values}
+            resolveCode={resolveCode}
+            entityId={report?.credit_code || user?.credit_code}
+            onFetched={() => refreshHistoryMatches(reportId)}
+          />
+        )}
       </div>
 
-      {/* 悬浮按钮挂在内容容器外，相对视口固定，页面滚动时始终可见 */}
-      <button
-        ref={dockBtnRef}
-        type="button"
-        className={`af-source-dock ${sourceOpen ? 'af-source-dock-active' : ''}`}
-        style={{ top: dockTop }}
-        title="拖拽调整位置，点击展开取数来源"
-        onMouseDown={startDockDrag}
-        onClick={() => { if (!dockMovedRef.current) setSourceOpen(v => !v) }}
-      >
-        <HolderOutlined className="af-source-dock-grip" />
-        <DatabaseOutlined className="af-source-dock-icon" />
-        {/* 逐字堆叠渲染，不用 writing-mode：笔记本高缩放下竖排文字行高度量取整不稳会折列错位 */}
-        <span className="af-source-dock-text" aria-label="取数来源">
-          {'取数来源'.split('').map((ch, i) => <i key={i}>{ch}</i>)}
-        </span>
-      </button>
+      {/* 已公示（只读）年报隐藏取数来源入口；悬浮按钮相对视口固定，滚动时始终可见 */}
+      {!readOnly && (
+        <button
+          ref={dockBtnRef}
+          type="button"
+          className={`af-source-dock ${sourceOpen ? 'af-source-dock-active' : ''}`}
+          style={{ top: dockTop }}
+          title="拖拽调整位置，点击展开取数来源"
+          onMouseDown={startDockDrag}
+          onClick={() => { if (!dockMovedRef.current) setSourceOpen(v => !v) }}
+        >
+          <HolderOutlined className="af-source-dock-grip" />
+          <DatabaseOutlined className="af-source-dock-icon" />
+          {/* 逐字堆叠渲染，不用 writing-mode：笔记本高缩放下竖排文字行高度量取整不稳会折列错位 */}
+          <span className="af-source-dock-text" aria-label="取数来源">
+            {'取数来源'.split('').map((ch, i) => <i key={i}>{ch}</i>)}
+          </span>
+        </button>
+      )}
 
       <Modal
         title="确认回填接口推荐值"
-        open={!!chatFillPending}
+        open={!!chatFillPending && !readOnly}
         okText="确认回填"
         cancelText="取消"
         okButtonProps={{ className: 'af-history-apply-btn' }}
         cancelButtonProps={{ className: 'af-history-cancel-btn' }}
         onCancel={() => setChatFillPending(null)}
         onOk={() => {
-          if (chatFillPending) {
+          if (chatFillPending && !readOnly) {
             fillField(chatFillPending.code, chatFillPending.suggested,
               `接口取数 · ${chatFillPending.source}`)
             message.success(`已回填「${chatFillPending.name}」并标注来源`)
@@ -1323,7 +1669,7 @@ export default function AnnualReportForm() {
           ) : (
             <>在步骤「<b>{historyScope.name}</b>」中检测到 <b>{scopedHistoryMatches.length}</b> 个可复用信息项。</>
           )}
-          可在历史值下拉中切换来源；勾选后一键复制，复制将覆盖当前表单中已有的值。
+          默认勾选当前未填写的信息项；可在历史值下拉中切换来源，一键复制会覆盖已勾选的当前值。红色标记表示当前值与所选历史值不同。
         </div>
         <div className="af-history-toolbar">
           <Checkbox
@@ -1334,6 +1680,12 @@ export default function AnnualReportForm() {
             全选
           </Checkbox>
           <Button size="small" onClick={selectOnlyEmpty}>仅选择当前未填写项</Button>
+          <Button size="small" icon={<ReloadOutlined />} loading={historyRefreshing}
+            onClick={async () => {
+              setHistoryRefreshing(true)
+              await refreshHistoryMatches(reportId)
+              setHistoryRefreshing(false)
+            }}>刷新数据</Button>
           <span className="af-history-count">已选 {checkedCount} / {scopedHistoryMatches.length} 项</span>
         </div>
         <div className="af-history-table">
@@ -1371,10 +1723,12 @@ export default function AnnualReportForm() {
                     </Checkbox>
                   </span>
                 </div>
-                {!collapsed && g.items.map(f => (
-                  <div className={`af-history-tr ${historyChecked[f.code] ? 'on' : ''}`} key={f.code}>
+                {!collapsed && g.items.map(f => {
+                  const diff = historyDiff(f)
+                  return (
+                  <div className={`af-history-tr ${historyChecked[f.code] ? 'on' : ''} ${diff ? 'af-history-tr-diff' : ''}`} key={f.code}>
                     <div className="af-history-name">
-                      <b>{cleanFieldName(f.name)}</b><small>{f.code}</small>
+                      <b>{cleanFieldName(f.name)}{diff && <span className="af-history-diff-tag">有差异</span>}</b><small>{f.code}</small>
                     </div>
                     <Checkbox checked={!!historyChecked[f.code]}
                       onChange={e => setHistoryChecked(prev => ({ ...prev, [f.code]: e.target.checked }))} />
@@ -1394,12 +1748,66 @@ export default function AnnualReportForm() {
                       {historyDisplayValue(f, historyValue(f))}
                     </div>
                   </div>
-                ))}
+                  )
+                })}
               </div>
             )
           })}
         </div>
       </Modal>
+
+      {/* 单个信息项：多数据来源选择 + 回填 */}
+      <Modal
+        className="af-single-source-modal"
+        title={<span><SwapOutlined /> 选择数据来源 · {cleanFieldName(singleMatch?.name || singleSourceCode || '')}</span>}
+        open={singleSourceOpen && !readOnly}
+        onCancel={() => setSingleSourceOpen(false)}
+        maskClosable={false}
+        width={620}
+        okText="回填到表单"
+        cancelText="取消"
+        okButtonProps={{ className: 'af-history-apply-btn', disabled: !singleCandidates.length }}
+        cancelButtonProps={{ className: 'af-history-cancel-btn' }}
+        onOk={applySingleSource}
+      >
+        <div className="af-single-tip">
+          该信息项共有 <b>{singleCandidates.length}</b> 个数据来源可复用，当前表单值：
+          <b>{nonEmpty(values[singleSourceCode]) ? String(values[singleSourceCode]) : '未填写'}</b>。
+          选中来源后点击「回填到表单」将覆盖当前值并标注数据来源。
+        </div>
+        <Radio.Group className="af-single-list" value={singleSourceChoice}
+          onChange={e => setSingleSourceChoice(e.target.value)}>
+          {singleCandidates.map((c, i) => (
+            <div className={`af-single-item ${singleSourceChoice === i ? 'on' : ''}`} key={i}
+              onClick={() => setSingleSourceChoice(i)}>
+              <Radio value={i} />
+              <div className="af-single-item-main">
+                <div className="af-single-source"><DatabaseOutlined /> {historySourceOf(c)}</div>
+                <div className="af-single-value">
+                  建议值：<b>{historyDisplayValue(singleMatch || {}, c.value)}</b>
+                </div>
+                {c.advice && <div className="af-single-advice">{c.advice}</div>}
+              </div>
+            </div>
+          ))}
+        </Radio.Group>
+      </Modal>
+
+      {/* 已公示年报：查看完整内容（与列表页共用同一弹窗组件） */}
+      <CompletedReportModal
+        open={viewOpen}
+        report={report}
+        onCancel={() => setViewOpen(false)}
+      />
+
+      {/* 填报中：预览完整表单（本地数据，含未保存修改） */}
+      <CompletedReportModal
+        open={previewOpen}
+        report={report}
+        preview
+        detail={previewDetail}
+        onCancel={() => setPreviewOpen(false)}
+      />
 
     </GovShell>
   )

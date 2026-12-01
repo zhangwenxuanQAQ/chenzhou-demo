@@ -59,8 +59,9 @@ def _call_llm(model_id: int, system_prompt: str, user_prompt: str) -> str:
 # ==================== Form Items ====================
 
 @router.get("/items")
-async def list_form_items(request: Request, category: str = None, template_id: int = None, user: dict = Depends(_require_user)):
-    items = form_service.list_form_items(category, template_id)
+async def list_form_items(request: Request, category: str = None, template_id: int = None,
+                          keyword: str = None, user: dict = Depends(_require_user)):
+    items = form_service.list_form_items(category, template_id, keyword)
     return {"code": 0, "data": items}
 
 
@@ -176,8 +177,9 @@ async def create_form_items_batch(request: Request, user: dict = Depends(_requir
 # ==================== Form Templates ====================
 
 @router.get("/templates")
-async def list_templates(request: Request, entity_type: str = None, user: dict = Depends(_require_user)):
-    templates = form_service.list_templates(entity_type)
+async def list_templates(request: Request, entity_type: str = None, keyword: str = None,
+                         user: dict = Depends(_require_user)):
+    templates = form_service.list_templates(entity_type, keyword)
     return {"code": 0, "data": templates}
 
 

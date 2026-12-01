@@ -306,6 +306,13 @@
 .u-sep { color: #bbb; margin: 0 3px; }
 .u-ca-contact { font-size: 12px; color: #888; }
 
+/* 信用代码/注册号 → 账户资料自动带入提示 */
+.u-lookup-hint {
+  margin-top: 5px; font-size: 12px; line-height: 1.5; color: #8a7b5c;
+}
+.u-lookup-hint.is-ok { color: #2e7d32; }
+.u-lookup-hint.is-warn { color: #b26a00; }
+
 @media (max-width: 760px) {
   .u-login-card-gov { padding: 14px 12px 20px; }
   .u-tabs-top { flex-wrap: wrap; border-bottom: none; }

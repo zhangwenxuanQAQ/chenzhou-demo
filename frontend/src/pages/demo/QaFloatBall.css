@@ -208,6 +208,19 @@
   height: 40px;
 }
 .qa-ball-input .ant-btn-primary:hover { background: #c9a45c; border-color: #c9a45c; }
+.qa-ball-input > .ant-btn:not(.ant-btn-primary) { height: 40px; }
+.qa-ball-compose { flex: 0 0 auto; }
+.qa-ball-file-chip {
+  padding: 3px 8px; background: #f6f0dd; border: 1px solid #e6d8b4;
+  color: #7a5a12; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.qa-ball-msg-file {
+  display: inline-flex; align-items: center; gap: 4px; margin-bottom: 4px;
+  padding: 0; border: 0; background: transparent; color: inherit;
+  font: inherit; font-size: 11px; opacity: .9; cursor: pointer;
+}
+.qa-ball-msg-file:hover:not(:disabled) { text-decoration: underline; opacity: 1; }
+.qa-ball-msg-file.missing { opacity: .55; cursor: not-allowed; text-decoration: line-through; }
 
 .qa-ball-foot {
   flex: 0 0 auto;

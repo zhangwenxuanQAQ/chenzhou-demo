@@ -31,3 +31,8 @@ docs/*.mp4
 docs/*.zip
 .trae/scratch/backend.err.log
 .trae/scratch/backend.out.log
+release/
+frontend/dist/
+frontend/dist_check4/
+frontend/dist_final/
+frontend/dist_check3/

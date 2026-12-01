@@ -7,6 +7,7 @@ Seed demo entities - 对外演示用经营主体账号与市监年报表单入�
 import json
 import os
 import secrets
+import hashlib
 from datetime import datetime
 
 from database import get_connection, write_lock
@@ -36,6 +37,18 @@ def _load_json(path):
         return json.load(f)
 
 
+def _demo_cert_no(seed: str, variant: int = 1) -> str:
+    """生成演示用证件号（18 位数字，确定性、非真实身份信息）。
+
+    联络员 / 经营者登录页需要「填写信用代码后自动带回证件信息」，这些值随
+    主体账号一起入库到 custom_fields，后端查询接口只做读取，不做即时编造。
+    """
+    h = hashlib.md5(f'{seed}:{variant}'.encode('utf-8')).hexdigest()
+    digits = ''.join(str(int(c, 16) % 10) for c in h)
+    year = 1960 + int(h[:2], 16) % 40
+    return f'431002{year:04d}{digits[:8]}'
+
+
 def upsert_demo_enterprise_users(db=None):
     """16 个 8 类经营主体模拟账号入 users 表（普通角色），幂等。"""
     if db is None:
@@ -61,6 +74,10 @@ def upsert_demo_enterprise_users(db=None):
             'empNum': u.get('empNum', ''),
             'femaleEmpNum': u.get('femaleEmpNum', ''),
             'mainBusiness': u.get('mainBusiness', ''),
+            # 登录页自动填充所需的联络员 / 经营者资料（演示数据，随账号入库）
+            'liaisonName': u.get('liaisonName') or u.get('legalPerson') or '',
+            'liaisonIdNo': u.get('liaisonIdNo') or _demo_cert_no(username, 1),
+            'operatorIdNo': u.get('operatorIdNo') or _demo_cert_no(username, 2),
         }
         custom_fields = json.dumps(extra, ensure_ascii=False)
         row = db.execute("SELECT id, api_key FROM users WHERE username = ?", (username,)).fetchone()

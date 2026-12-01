@@ -78,6 +78,72 @@ def get_user(user_id: int) -> Optional[dict]:
     return _to_user_dict(row) if row else None
 
 
+def lookup_account_by_credit_code(credit_code: str) -> Optional[dict]:
+    """按统一社会信用代码 / 注册号查询登录页可自动带回的账户资料。
+
+    供「联络员登录 / 经营者登录」在尚未登录时调用，因此：
+    - 只返回登录表单需要的白名单字段，绝不返回 api_key、password_hash、role、
+      status、用户 id 等凭据或权限信息；
+    - 证件号仅用于演示环境的自动填充（数据均为构造的演示数据），生产环境
+      应改为脱敏值或要求二次校验后再下发；
+    - 注册号存于 custom_fields.regNo，用 Python 侧比对以兼容未编译 JSON1 的
+      SQLite，用户量很小不会造成性能问题。
+    """
+    code = str(credit_code or '').strip().upper()
+    if not code:
+        return None
+    conn = get_connection()
+    base = f"SELECT {_USER_FIELDS} FROM users WHERE status = 'active' "
+    # 1) 演示主体账号：username 本身就是统一社会信用代码（与演示登录取账号一致）
+    rows = conn.execute(base + "AND UPPER(username) = ? ORDER BY id", (code,)).fetchall()
+    # 2) 企业资料里登记的统一社会信用代码
+    if not rows:
+        rows = conn.execute(
+            base + "AND UPPER(COALESCE(unified_credit_code, '')) = ? ORDER BY id", (code,)
+        ).fetchall()
+    row = rows[0] if rows else None
+    # 3) 注册号：存于 custom_fields.regNo，用 Python 侧比对以兼容未编译 JSON1 的
+    #    SQLite；同一信用代码若存在多套演示账号，优先取 username==信用代码的主体账号。
+    if row is None:
+        preferred = fallback = None
+        for candidate in conn.execute(base + "ORDER BY id").fetchall():
+            raw = candidate['custom_fields'] if 'custom_fields' in candidate.keys() else '{}'
+            try:
+                custom = json.loads(raw or '{}') or {}
+            except (TypeError, ValueError):
+                custom = {}
+            if str(custom.get('regNo') or '').strip().upper() != code:
+                continue
+            if str(candidate['username'] or '') == str(candidate['unified_credit_code'] or ''):
+                preferred = preferred or candidate
+            else:
+                fallback = fallback or candidate
+        row = preferred or fallback
+    if row is None:
+        return None
+
+    u = _to_user_dict(row)
+    custom = u.get('custom_fields') or {}
+    if not isinstance(custom, dict):
+        custom = {}
+    return {
+        'username': u.get('username') or '',
+        'unified_credit_code': u.get('unified_credit_code') or '',
+        'reg_no': str(custom.get('regNo') or ''),
+        'company_name': u.get('display_name') or u.get('company_name') or '',
+        'legal_person': u.get('legal_person') or '',
+        'liaison_name': str(custom.get('liaisonName') or u.get('legal_person') or ''),
+        'liaison_phone': u.get('phone') or '',
+        'liaison_id_no': str(custom.get('liaisonIdNo') or ''),
+        'operator_id_no': str(custom.get('operatorIdNo') or u.get('id_card_no') or ''),
+        'company_type': u.get('company_type') or '',
+        'company_type_key': str(custom.get('companyTypeKey') or ''),
+        'business_phone': u.get('business_phone') or '',
+        'business_address': u.get('business_address') or '',
+        'email': u.get('email') or '',
+    }
+
+
 def update_user(user_id: int, data: dict) -> dict:
     """Update a user's fields. 根据 user_type 自动选择字段集合。
 

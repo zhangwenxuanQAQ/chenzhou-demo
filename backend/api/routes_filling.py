@@ -479,7 +479,7 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
             # 模型漏写来源时，按接口建议表补齐，保证推荐值可追溯
             try:
                 from api.routes_integration import build_suggestions
-                sug_by_code = {s.get('code'): s for s in build_suggestions() if s.get('code')}
+                sug_by_code = {s.get('code'): s for s in build_suggestions(user) if s.get('code')}
                 for _f in combines:
                     if isinstance(_f, dict) and not (_f.get('source_label') or _f.get('source')):
                         _s = sug_by_code.get(_f.get('code'))

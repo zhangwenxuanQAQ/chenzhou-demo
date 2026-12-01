@@ -11,7 +11,7 @@ export const SCOPE = {
   reported: 8706,        // 已报
   notReported: 2534,     // 未报（应报 - 已报）
   noNeedReport: 3620,    // 无需报送（辖区主体 - 应报）
-  reportRate: Math.round(8706 / 11240 * 1000) / 10, // 77.5%
+  reportRate: Math.round(8706 / 11240 * 10000) / 100, // 77.46%
 }
 
 export const LEVELS = ['A', 'B', 'C', 'D']
@@ -41,10 +41,18 @@ const SOURCE_QUOTA = [
   ['“双随机、一公开”监管平台', 2600], ['12315投诉举报平台', 1760], ['信用中国', 1200],
 ]
 
+/* 行业顺序与配额须与 backend/services/credit_risk.py 的 INDUSTRY_QUOTA 完全一致 */
 const INDUSTRIES = [
-  '制造业', '批发和零售业', '住宿和餐饮业', '房地产业', '建筑业',
-  '交通运输、仓储和邮政业', '信息传输、软件和信息技术服务业', '金融业',
-  '农、林、牧、渔业', '居民服务、修理和其他服务业',
+  '批发和零售业', '居民服务、修理和其他服务业', '住宿和餐饮业', '农、林、牧、渔业',
+  '制造业', '建筑业', '交通运输、仓储和邮政业',
+  '信息传输、软件和信息技术服务业', '房地产业', '金融业',
+]
+const INDUSTRY_QUOTA = [
+  ['批发和零售业', 3420], ['居民服务、修理和其他服务业', 2594],
+  ['住宿和餐饮业', 1864], ['农、林、牧、渔业', 1420],
+  ['制造业', 1362], ['建筑业', 1180],
+  ['交通运输、仓储和邮政业', 980], ['信息传输、软件和信息技术服务业', 860],
+  ['房地产业', 760], ['金融业', 420],
 ]
 const NAME_PREFIX = [
   '鑫源', '华远', '鼎盛', '恒通', '绿源', '博远', '优味', '康宁', '润泽', '启明',
@@ -101,6 +109,58 @@ function quotaArray(entries, seed) {
 
 const pad = (n, len) => String(n).padStart(len, '0')
 
+/* ── 年报报送事件 ────────────────────────────────────────────────
+   来源：后端 /api/supervision/credit-risk/submissions
+   每提交一份年报：该主体年报状态变「已按时公示」、信用等级上调一级；
+   统计口径（已报 / 报送率 / A-B-C-D 分布）随之变化，与决策大屏同一份增量。 */
+let _submissions = []
+const LEVEL_UP = { D: 'C', C: 'B', B: 'A', A: 'A' }
+
+export function applySubmissions(list = []) {
+  _submissions = Array.isArray(list) ? list : []
+  _rows = null
+  _stats = null
+}
+
+export function getSubmissions() {
+  return _submissions
+}
+
+function applySubmissionEvents(rows) {
+  if (!_submissions.length) return
+  const order = { D: 0, C: 1, B: 2, A: 3 }
+  _submissions.forEach((ev) => {
+    const code = String(ev.credit_code || '').trim()
+    const name = String(ev.subject_name || '').trim()
+    const frm = String(ev.from_level || '').toUpperCase().slice(0, 1)
+    const declaredTo = String(ev.to_level || '').toUpperCase().slice(0, 1)
+    let row = code ? rows.find(r => r.creditCode === code) : null
+    if (!row && name) row = rows.find(r => r.name === name)
+    // 名称对不上（演示主体与生成明细不同源）时，优先挑与事件起点同级的未公示主体，
+    // 保证前端 A/B/C/D 分布与后端 credit_risk.summary() 的变化完全一致
+    if (!row) {
+      row = rows.find(r => r.annualReportStatus === '未公示' && r.riskLevel === (frm || 'C'))
+        || rows.find(r => r.annualReportStatus === '未公示')
+    }
+    if (!row) return
+    row.annualReportStatus = '已按时公示'
+    row.annualReportYear = '2025'
+    const to = (declaredTo && order[declaredTo] >= order[row.riskLevel])
+      ? declaredTo
+      : (LEVEL_UP[row.riskLevel] || row.riskLevel)
+    row.riskLevel = to
+    row.riskLevelLabel = LEVEL_LABEL[to]
+    row.riskScore = Math.min(99, row.riskScore + 6)
+    row.supervisionMeasure = MEASURE[to]
+    row.inspectionFrequency = to === 'A' ? '较低频次'
+      : to === 'B' ? '一般频次' : to === 'C' ? '较高频次' : '重点抽查'
+    row.keySupervisionList = to === 'C' || to === 'D'
+    row.changeTrend = '风险下降（等级调高）'
+    const day = String(ev.created_at || '').slice(0, 10)
+    if (day) row.classificationDate = day
+  })
+}
+
 function makeRows() {
   const levels = quotaArray(LEVEL_QUOTA, 20261101)
   const types = quotaArray(TYPE_QUOTA, 20261102)
@@ -109,6 +169,7 @@ function makeRows() {
   const regStatus = quotaArray(REG_STATUS_QUOTA, 20261105)
   const classStatus = quotaArray(CLASS_STATUS_QUOTA, 20261106)
   const sources = quotaArray(SOURCE_QUOTA, 20261107)
+  const industries = quotaArray(INDUSTRY_QUOTA, 20261108)
 
   const rows = []
   for (let i = 0; i < SCOPE.total; i++) {
@@ -138,7 +199,7 @@ function makeRows() {
       enterpriseType: entityType === '个体工商户' ? '个体工商户'
         : entityType === '农民专业合作社' ? '农民专业合作社'
           : ENTERPRISE_TYPES[i % 6],
-      industry: INDUSTRIES[(i * 3 + 1) % INDUSTRIES.length],
+      industry: industries[i],
       registrationAuthority: `${region}市场监督管理局`,
       registrationStatus: regStatus[i],
       region,
@@ -226,6 +287,7 @@ function makeRows() {
     rows[i].penaltyCount = 1 + i % 4
     rows[i].penaltyAmount = 1 + (i * 13) % 80
   })
+  applySubmissionEvents(rows)
   return rows
 }
 
@@ -256,18 +318,25 @@ export function getStats() {
     else if (r.annualReportStatus === '补报后公示') { late++; reported++; shouldReport++ }
     else if (r.annualReportStatus === '未公示') shouldReport++
   })
+  const rate = Math.round(reported / shouldReport * 10000) / 100
   _stats = {
     total: rows.length,
     levelCounts, typeCounts, regionCounts,
     abnormalCount, dishonestyCount, penalizedCount,
+    added: _submissions.length,
     report: {
       total: rows.length, shouldReport, reported,
       notReported: shouldReport - reported,
       noNeedReport: rows.length - shouldReport,
       onTime, late,
-      rate: Math.round(reported / shouldReport * 1000) / 10,
+      rate,
     },
   }
+  // 同步对外口径：页面直接读 SCOPE.reported / SCOPE.reportRate 即为最新值
+  SCOPE.reported = reported
+  SCOPE.notReported = shouldReport - reported
+  SCOPE.noNeedReport = rows.length - shouldReport
+  SCOPE.reportRate = rate
   return _stats
 }
 

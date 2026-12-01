@@ -171,6 +171,129 @@ def file_to_text(file_id: str) -> tuple:
         return os.path.basename(file_id), ''
 
 
+def upload_meta_path(filepath: str) -> str:
+    """上传文件对应的 sidecar 元数据路径（保存用户上传时的原始文件名）。"""
+    return filepath + '.meta.json'
+
+
+def safe_upload_path(file_id: str) -> tuple:
+    """把 file_id 解析为 DATA_DIR 内的绝对路径，越权返回 (None, 原因)。"""
+    from database import PROJECT_ROOT, DATA_DIR
+
+    if not file_id:
+        return None, '未提供文件标识'
+    try:
+        path = file_id if os.path.isabs(file_id) else os.path.join(PROJECT_ROOT, file_id)
+        path = os.path.abspath(path)
+        data_root = os.path.abspath(DATA_DIR)
+        if os.path.commonpath([path, data_root]) != data_root:
+            return None, '文件路径不在允许的数据目录内，已拒绝访问。'
+        return path, ''
+    except (ValueError, TypeError, OSError):
+        return None, '文件路径无效，已拒绝访问。'
+
+
+def read_upload_meta(path: str) -> dict:
+    """读取上传时的 sidecar 元数据（原始文件名 / 上传者 / 上传时间）。"""
+    try:
+        with open(upload_meta_path(path), 'r', encoding='utf-8') as mf:
+            meta = json.load(mf) or {}
+    except Exception:
+        return {}
+    return meta if isinstance(meta, dict) else {}
+
+
+def describe_uploaded_file(file_id: str) -> dict:
+    """轻量描述已上传文件（不解析正文），供消息记录展示与下载校验。
+
+    返回 ``{file_id, display_name, exists, size, uploaded_by, uploaded_at,
+    note, path}``；path 仅服务端内部使用，不应对外下发。
+    """
+    info = {
+        'file_id': file_id or '',
+        'display_name': os.path.basename(file_id or ''),
+        'exists': False, 'size': 0, 'uploaded_by': None,
+        'uploaded_at': '', 'note': '', 'path': '',
+    }
+    path, err = safe_upload_path(file_id)
+    if err:
+        info['note'] = err
+        return info
+    if not os.path.isfile(path):
+        info['note'] = '文件不存在或已被清理，请重新上传。'
+        return info
+    meta = read_upload_meta(path)
+    info.update({
+        'display_name': str(meta.get('filename') or info['display_name']),
+        'exists': True,
+        'size': os.path.getsize(path),
+        'uploaded_by': meta.get('uploaded_by'),
+        'uploaded_at': str(meta.get('uploaded_at') or ''),
+        'path': path,
+    })
+    return info
+
+
+def resolve_uploaded_file(file_id: str, max_chars: int = 20000) -> dict:
+    """结构化解析智能问答上传的文件。
+
+    返回 ``{display_name, text, parsed, note, file_id}``：
+    - 只允许读取 DATA_DIR 内的文件，防止借 file_id 做任意文件读取；
+    - 优先从 sidecar 元数据还原原始文件名（磁盘上是 uuid 文件名）；
+    - 解析不出正文时给出明确 note，调用方据此提示用户而不是静默丢弃。
+    """
+    from database import PROJECT_ROOT, DATA_DIR
+
+    info = {
+        'display_name': os.path.basename(file_id or ''),
+        'text': '', 'parsed': False, 'note': '', 'file_id': file_id or '',
+    }
+    if not file_id:
+        return info
+    try:
+        path = file_id if os.path.isabs(file_id) else os.path.join(PROJECT_ROOT, file_id)
+        path = os.path.abspath(path)
+        data_root = os.path.abspath(DATA_DIR)
+        try:
+            inside = os.path.commonpath([path, data_root]) == data_root
+        except ValueError:
+            inside = False
+        if not inside:
+            info['note'] = '文件路径不在允许的数据目录内，已拒绝读取。'
+            return info
+        if not os.path.isfile(path):
+            info['note'] = '文件不存在或已被清理，请重新上传。'
+            return info
+
+        meta = upload_meta_path(path)
+        if os.path.isfile(meta):
+            try:
+                with open(meta, 'r', encoding='utf-8') as mf:
+                    original = (json.load(mf) or {}).get('filename')
+                if original:
+                    info['display_name'] = str(original)
+            except Exception:
+                pass
+
+        with open(path, 'rb') as f:
+            data = f.read()
+        # 按磁盘文件扩展名选择解析器，展示名只用于回显
+        text = (read_file_text(data, os.path.basename(path)) or '').strip()
+        if text:
+            info['text'] = text[:max_chars]
+            info['parsed'] = True
+            if len(text) > max_chars:
+                info['note'] = f'文件正文较长，已截取前 {max_chars} 字符。'
+        else:
+            info['note'] = '文件未提取到文本内容（可能是空文件、图片或扫描件）。'
+    except ValueError as exc:
+        info['note'] = (f'服务端无法解析该文件：{exc}。'
+                        '建议改传 PDF / Word / Excel / TXT 等可解析格式。')
+    except Exception as exc:  # noqa: BLE001
+        info['note'] = f'读取文件失败：{exc}'
+    return info
+
+
 # ==================== 填报 tools 数据（user_profile / history_submissions）============
 def build_fill_tools_payload(user: dict, template_id: int, limit: int = 5) -> dict:
     """组装「闲聊触发 tools」数据，返回：
@@ -236,7 +359,7 @@ def build_fill_tools_payload(user: dict, template_id: int, limit: int = 5) -> di
     interface_suggestions = []
     try:
         from api.routes_integration import build_suggestions
-        interface_suggestions = build_suggestions()
+        interface_suggestions = build_suggestions(user)
     except Exception:
         pass
     return {'user_profile': user_profile, 'history': history,

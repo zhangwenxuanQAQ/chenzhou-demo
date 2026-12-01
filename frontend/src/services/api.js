@@ -216,6 +216,8 @@ export const apiClient = {
   // Auth
   login: (data) => api.post('/auth/login', data),
   register: (data) => api.post('/auth/register', data),
+  // 联络员/经营者登录：填写统一社会信用代码/注册号后查询账户资料
+  lookupAccountByCreditCode: (code) => api.get('/auth/account-lookup', { params: { credit_code: code } }),
   getMe: () => api.get('/users/me'),
 
   // Users
@@ -304,7 +306,12 @@ export const apiClient = {
   unpublishBot: (id) => api.post(`/bots/${id}/unpublish`),
 
   // Form Items
-  getFormItems: (category, templateId) => api.get('/forms/items', { params: { category, template_id: templateId } }),
+  // 支持 { category, template_id, keyword }；兼容旧调用 getFormItems(category, templateId)
+  getFormItems: (categoryOrParams, templateId) => api.get('/forms/items', {
+    params: (categoryOrParams && typeof categoryOrParams === 'object')
+      ? categoryOrParams
+      : { category: categoryOrParams, template_id: templateId },
+  }),
   getFormItem: (id) => api.get(`/forms/items/${id}`),
   createFormItem: (data) => api.post('/forms/items', data),
   createFormItemsBatch: (items, templateId) => api.post('/forms/items/batch', { items, template_id: templateId }),
@@ -312,7 +319,10 @@ export const apiClient = {
   deleteFormItem: (id) => api.delete(`/forms/items/${id}`),
 
   // Form Templates
-  getTemplates: (entityType) => api.get('/forms/templates', { params: { entity_type: entityType } }),
+  // 支持 { entity_type, keyword }；兼容旧调用 getTemplates(entityTypeString)
+  getTemplates: (params = {}) => api.get('/forms/templates', {
+    params: typeof params === 'string' ? { entity_type: params } : (params || {}),
+  }),
   getTemplate: (id) => api.get(`/forms/templates/${id}`),
   createTemplate: (data) => api.post('/forms/templates', data),
   updateTemplate: (id, data) => api.put(`/forms/templates/${id}`, data),
@@ -347,6 +357,8 @@ export const apiClient = {
   updateAnnualReport: (id, data) => api.put(`/annual-reports/${id}`, data),
   deleteAnnualReport: (id) => api.delete(`/annual-reports/${id}`),
   getAnnualReportHistoryMatches: (id) => api.get(`/annual-reports/${id}/history-matches`),
+  getAnnualReportDetail: (id) => api.get(`/annual-reports/${id}/detail`),
+  downloadAnnualReportPdf: (id) => api.get(`/annual-reports/${id}/pdf`, { responseType: 'blob' }),
 
   // Filling
   selectForm: (templateId) => api.post(`/filling/select-form/${templateId}`),
@@ -391,6 +403,8 @@ export const apiClient = {
   supervisionModel: () => api.get('/supervision/model'),
   supervisionSubject: (id) => api.get(`/supervision/subjects/${id}`),
   supervisionStatistics: () => api.get('/supervision/statistics'),
+  supervisionCreditRisk: () => api.get('/supervision/credit-risk/overview'),
+  supervisionSubmissions: () => api.get('/supervision/credit-risk/submissions'),
   batchSupervisionTasks: (data) => api.post('/supervision/tasks/batch', data),
 
   // 集团化申报
@@ -438,6 +452,10 @@ export const apiClient = {
   deleteQaSession: (id) => api.delete(`/qa/sessions/${id}`),
   getMessages: (sessionId) => api.get(`/qa/sessions/${sessionId}/messages`),
   qaChat: (data) => api.post('/qa/chat', data),
+  /** 人工模式：转接/结束事件落库，返回客服信息 */
+  humanEvent: (data) => api.post('/qa/human/event', data),
+  /** 人工模式：用户问题与人工回复落库（可传 replace_from_message_id 覆盖重答） */
+  humanChat: (data) => api.post('/qa/human/chat', data),
   /**
    * 智能问答流式对话（Hermes）：thinking / tool_start / tool_result / delta / done
    */
@@ -446,6 +464,20 @@ export const apiClient = {
     const formData = new FormData()
     formData.append('file', file)
     return api.post('/qa/upload', formData, { headers: { 'Content-Type': 'multipart/form-data' } })
+  },
+  /** 下载聊天消息中保存的上传附件（blob + 登录态，避免 URL 直接暴露 API Key） */
+  downloadQaFile: async (fileId, filename) => {
+    const blob = await api.get('/qa/file', {
+      params: { file_id: fileId }, responseType: 'blob',
+    })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename || '附件'
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
   },
 
   // QA 流程会话（每个流程存储自己的会话列表）

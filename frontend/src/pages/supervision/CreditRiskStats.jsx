@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Button, message } from 'antd'
 import {
   BarChartOutlined, DownloadOutlined, ReloadOutlined, ArrowRightOutlined,
@@ -11,11 +11,16 @@ import './creditRisk.css'
 
 /* 信用风险分类统计分析
    依据原型 credit-risk-statistics.html：报送口径卡 + 8 项 KPI + 4 组分析视图 */
-export default function CreditRiskStats({ onGoQuery }) {
+export default function CreditRiskStats({ onGoQuery, version = 0 }) {
   const s = getStats()
   const counts = s.levelCounts
   const total = s.total
   const [updatedAt, setUpdatedAt] = useState(() => new Date().toLocaleString('zh-CN', { hour12: false }))
+
+  // 年报报送事件到达后刷新统计时间，KPI 由 getStats() 重新计算
+  useEffect(() => {
+    setUpdatedAt(new Date().toLocaleString('zh-CN', { hour12: false }))
+  }, [version])
 
   const refresh = () => {
     setUpdatedAt(new Date().toLocaleString('zh-CN', { hour12: false }))
@@ -111,7 +116,9 @@ export default function CreditRiskStats({ onGoQuery }) {
         <div className="cr-report-card">
           <div className="cr-label">年报报送率</div>
           <div className="cr-value" style={{ color: 'var(--cr-green)' }}>{SCOPE.reportRate}<em>%</em></div>
-          <div className="cr-trend">已报 / 应报 · 演示口径</div>
+          <div className="cr-trend">
+            {s.added ? `已报 / 应报 · 本期新增 ${s.added} 户年报公示` : '已报 / 应报 · 年报公示口径'}
+          </div>
           <div className="cr-progress"><i style={{ width: `${SCOPE.reportRate}%`, background: 'var(--cr-green)' }} /></div>
         </div>
       </div>

@@ -10,10 +10,45 @@ from typing import Optional, List
 from database import get_connection, write_lock, init_db
 
 
+# ==================== 信息项「是否公示」 ====================
+PUBLICITY_PUBLIC = '公示'
+PUBLICITY_HIDDEN = '不公示'
+PUBLICITY_OPTIONAL = '自行选择'
+PUBLICITY_CHOICES = (PUBLICITY_PUBLIC, PUBLICITY_HIDDEN, PUBLICITY_OPTIONAL)
+DEFAULT_PUBLICITY = PUBLICITY_PUBLIC
+
+
+def normalize_publicity(value) -> str:
+    """把任意输入收敛到三个合法值，空值/非法值一律回落默认「公示」。"""
+    text = str(value or '').strip()
+    return text if text in PUBLICITY_CHOICES else DEFAULT_PUBLICITY
+
+
+def is_public_item(field: dict, data: dict) -> bool:
+    """判断某个信息项是否应出现在「查看完整年报 / 下载文件」中。
+
+    - 公示：始终显示
+    - 不公示：始终隐藏
+    - 自行选择：按填报页开关值决定，``{code}__public`` 为 '0' 时隐藏；
+      未记录开关（历史数据）时默认按公示处理。
+    """
+    publicity = normalize_publicity((field or {}).get('publicity'))
+    if publicity == PUBLICITY_HIDDEN:
+        return False
+    if publicity == PUBLICITY_OPTIONAL:
+        code = (field or {}).get('code') or ''
+        return str((data or {}).get(f'{code}__public', '1')) != '0'
+    return True
+
+
 # ==================== Form Items ====================
 
-def list_form_items(category: str = None, template_id: int = None) -> list:
-    """List form items, optionally filtered by category / template."""
+def list_form_items(category: str = None, template_id: int = None, keyword: str = None) -> list:
+    """List form items, optionally filtered by category / template / keyword.
+
+    keyword 由服务端按名称、编码模糊匹配，供管理端信息项列表搜索使用。
+    命中项若为步骤或其子项，会一并带回对应父/子项，保证前端树形结构完整。
+    """
     init_db()
     conn = get_connection()
     where = []
@@ -26,9 +61,31 @@ def list_form_items(category: str = None, template_id: int = None) -> list:
         params.append(category)
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
     rows = conn.execute(f"SELECT * FROM form_items{where_sql} ORDER BY sort_order, id", params).fetchall()
+    items = [dict(r) for r in rows]
+
+    # 多个词按空格拆分，需同时命中名称或编码（对应搜索栏的「按名称 + 按编码」）
+    terms = [t for t in (keyword or '').strip().lower().split() if t]
+    if terms:
+        matched = [d for d in items
+                   if all(t in (d.get('name') or '').lower()
+                          or t in (d.get('code') or '').lower() for t in terms)]
+        ids = {d['id'] for d in matched}
+        by_id = {d['id']: d for d in items}
+        for d in matched:
+            if d.get('field_type') == 'step':
+                # 步骤命中：带出该步骤下的子项，便于查看整组内容
+                for child in items:
+                    if child.get('parent_id') == d['id']:
+                        ids.add(child['id'])
+            else:
+                # 子项命中：只补父步骤保持层级，不带出无关的兄弟项
+                pid = d.get('parent_id')
+                if pid and pid in by_id:
+                    ids.add(pid)
+        items = [d for d in items if d['id'] in ids]
+
     result = []
-    for r in rows:
-        d = dict(r)
+    for d in items:
         try:
             d['options'] = json.loads(d.get('options_json', '[]') or '[]')
         except Exception:
@@ -59,8 +116,8 @@ def create_form_item(data: dict) -> dict:
     with write_lock():
         with conn:
             cur = conn.execute(
-                "INSERT INTO form_items (name, code, field_type, required, placeholder, default_value, options_json, category, verification, validation_rule, description, parent_id, template_id, is_active, sort_order, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)",
+                "INSERT INTO form_items (name, code, field_type, required, placeholder, default_value, options_json, category, verification, validation_rule, description, parent_id, template_id, is_active, publicity, sort_order, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)",
                 (data['name'], data['code'], data.get('field_type', 'text'),
                  1 if data.get('required') else 0, data.get('placeholder', ''),
                  data.get('default_value', ''),
@@ -69,6 +126,7 @@ def create_form_item(data: dict) -> dict:
                  data.get('description', ''),
                  data.get('parent_id'),
                  data.get('template_id'),
+                 normalize_publicity(data.get('publicity')),
                  data.get('sort_order', 0), now, now)
             )
             item_id = cur.lastrowid
@@ -78,12 +136,14 @@ def create_form_item(data: dict) -> dict:
 def update_form_item(item_id: int, data: dict) -> Optional[dict]:
     """Update an existing form item."""
     conn = get_connection()
-    allowed = ['name', 'code', 'field_type', 'required', 'placeholder', 'default_value', 'category', 'verification', 'validation_rule', 'description', 'parent_id', 'is_active', 'sort_order']
+    allowed = ['name', 'code', 'field_type', 'required', 'placeholder', 'default_value', 'category', 'verification', 'validation_rule', 'description', 'parent_id', 'is_active', 'publicity', 'sort_order']
     if 'options' in data and isinstance(data['options'], list):
         data['options_json'] = json.dumps(data['options'], ensure_ascii=False)
         del data['options']
     if 'required' in data:
         data['required'] = 1 if data['required'] else 0
+    if 'publicity' in data:
+        data['publicity'] = normalize_publicity(data['publicity'])
     updates = {k: v for k, v in data.items() if k in allowed + ['options_json']}
     if not updates:
         return get_form_item(item_id)
@@ -197,14 +257,29 @@ def _safe_delete_with_fk_cleanup(conn, table: str, where: str, args: list) -> No
         except sqlite3.OperationalError:
             pass
 
-def list_templates(entity_type: str = None) -> list:
-    """List all form templates（含 current_version 字符串版本号）。"""
+def list_templates(entity_type: str = None, keyword: str = None) -> list:
+    """List all form templates（含 current_version 字符串版本号）。
+
+    keyword 由服务端模糊匹配名称/说明/分类/主体类型，供管理端列表搜索使用。
+    """
     init_db()
     conn = get_connection()
+    clauses, args = [], []
     if entity_type:
-        rows = conn.execute("SELECT * FROM form_templates WHERE entity_type = ? ORDER BY id", (entity_type,)).fetchall()
-    else:
-        rows = conn.execute("SELECT * FROM form_templates ORDER BY id").fetchall()
+        clauses.append("entity_type = ?")
+        args.append(entity_type)
+    kw = (keyword or '').strip()
+    if kw:
+        # 转义 LIKE 通配符，避免用户输入 % / _ 时变成无意义的全量匹配
+        escaped = kw.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+        like = f"%{escaped}%"
+        clauses.append(
+            "(name LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\' "
+            "OR category LIKE ? ESCAPE '\\' OR entity_type LIKE ? ESCAPE '\\')"
+        )
+        args.extend([like] * 4)
+    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+    rows = conn.execute("SELECT * FROM form_templates" + where + " ORDER BY id", args).fetchall()
     result = []
     for r in rows:
         d = dict(r)
@@ -333,6 +408,8 @@ def _latest_fields_from_items(template_id: int, snapshot_fields: list) -> list:
                              else f.get('verification', '')),
             'validation_rule': (it.get('validation_rule') if it.get('validation_rule') is not None
                                 else f.get('validation_rule', '')),
+            # 是否公示：随最新信息项同步到版本快照，供填报页开关与年报过滤使用
+            'publicity': normalize_publicity(it.get('publicity')),
         })
         merged.append(f)
     return merged

@@ -28,6 +28,18 @@ async def login(request: Request):
     return {"code": 0, "data": user, "message": "登录成功"}
 
 
+@router.get("/api/auth/account-lookup")
+async def account_lookup(credit_code: str = ''):
+    """登录前按统一社会信用代码 / 注册号查询账户资料。
+
+    供「联络员登录 / 经营者登录」在填写代码后自动带回其他登录信息。
+    只返回登录表单所需的白名单字段，不下发 api_key / password_hash 等凭据；
+    未查询到时返回 found=false，前端保持用户已输入内容不做改动。
+    """
+    account = user_service.lookup_account_by_credit_code(credit_code)
+    return {"code": 0, "data": {"found": bool(account), "account": account or {}}}
+
+
 @router.post("/api/auth/register")
 async def register(request: Request):
     """User registration."""

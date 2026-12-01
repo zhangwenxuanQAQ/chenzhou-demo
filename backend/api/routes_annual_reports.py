@@ -18,11 +18,12 @@ import logging
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from urllib.parse import quote
 
 import database
 from api.routes_integration import build_suggestions
-from services import form_service
+from services import credit_risk, form_service, report_view
 from services.auth import make_apikey_dependency
 
 logger = logging.getLogger(__name__)
@@ -108,7 +109,7 @@ _REPORT_SQL = (
     "SELECT ar.*, ft.name AS template_name_current, ft.current_version "
     "FROM annual_reports ar "
     "LEFT JOIN form_templates ft ON ft.id = ar.template_id "
-    "WHERE ar.user_id = ? ORDER BY ar.updated_at DESC, ar.id DESC"
+    "WHERE ar.user_id = ? ORDER BY ar.created_at DESC, ar.id DESC"
 )
 
 
@@ -211,6 +212,7 @@ async def update_report(report_id: int, request: Request, user: dict = Depends(_
         raise HTTPException(404, "报告不存在或无权限")
 
     status = body.get('status', row['status'])
+    old_status = row['status']
     progress = body.get('progress', row['progress'])
     try:
         progress = int(progress)
@@ -228,8 +230,65 @@ async def update_report(report_id: int, request: Request, user: dict = Depends(_
                     "UPDATE filling_flows SET status=?, progress=?, updated_at=? WHERE id=?",
                     (status, progress, _now(), flow_id),
                 )
+            # 年报提交 / 公示 → 写入分类分级监管的报送事件；
+            # 撤回 / 退回暂存 → 撤销事件。credit_risk 内部按 report_id 幂等。
+            submitted_states = ('submitted', 'published')
+            if status in submitted_states and old_status not in submitted_states:
+                credit_risk.record_submission(conn, dict(row), user)
+            elif status not in submitted_states and old_status in submitted_states:
+                credit_risk.revoke_submission(conn, report_id)
     row = conn.execute("SELECT * FROM annual_reports WHERE id = ?", (report_id,)).fetchone()
     return {"code": 0, "data": _row_to_dict(row)}
+
+
+def _owned_report(conn, report_id, user):
+    """取当前用户（或管理员）可见的年度报告。"""
+    is_admin = (user.get('role') or '').strip().lower() == 'admin'
+    if is_admin:
+        row = conn.execute("SELECT * FROM annual_reports WHERE id=?", (report_id,)).fetchone()
+    else:
+        row = conn.execute(
+            "SELECT * FROM annual_reports WHERE id=? AND user_id=?",
+            (report_id, user['id']),
+        ).fetchone()
+    if not row:
+        raise HTTPException(404, "报告不存在或无权限")
+    return row
+
+
+@router.get("/{report_id}/detail")
+async def report_detail(report_id: int, request: Request,
+                        user: dict = Depends(_require_user)):
+    """已公示年报查看：按模板版本字段与填报记录组装分组内容（无需跳转填报页）。"""
+    conn = database.get_connection()
+    row = _owned_report(conn, report_id, user)
+    record = None
+    if row['record_id']:
+        record = conn.execute(
+            "SELECT data_json FROM form_records WHERE id=?", (row['record_id'],)
+        ).fetchone()
+    return {"code": 0, "data": report_view.build_detail(row, record, user)}
+
+
+@router.get("/{report_id}/pdf")
+async def report_pdf(report_id: int, request: Request,
+                     user: dict = Depends(_require_user)):
+    """下载已公示年报 PDF（A4，内置中文字体）。"""
+    conn = database.get_connection()
+    row = _owned_report(conn, report_id, user)
+    record = None
+    if row['record_id']:
+        record = conn.execute(
+            "SELECT data_json FROM form_records WHERE id=?", (row['record_id'],)
+        ).fetchone()
+    detail = report_view.build_detail(row, record, user)
+    pdf = report_view.render_pdf(detail)
+    name = (row['name'] or f'年度报告_{report_id}').replace('/', '_').replace('\\', '_')
+    return Response(
+        content=pdf,
+        media_type='application/pdf',
+        headers={'Content-Disposition': f"attachment; filename*=UTF-8''{quote(name)}.pdf"},
+    )
 
 
 @router.get("/{report_id}/history-matches")
@@ -289,7 +348,7 @@ async def history_matches(report_id: int, request: Request,
 
     # 接口取数建议也作为可切换来源加入候选
     suggestions_by_code = {
-        s.get('code'): s for s in build_suggestions() if s.get('code')
+        s.get('code'): s for s in build_suggestions(user) if s.get('code')
     }
 
     out = []

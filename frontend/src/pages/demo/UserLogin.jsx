@@ -1,13 +1,18 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { Button, Input, message } from 'antd'
 import {
   UserOutlined, MobileOutlined, ShopOutlined, SafetyCertificateOutlined, IdcardOutlined,
 } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context'
+import apiClient from '../../services/api'
 import GovShell from './GovShell'
 import { ENTERPRISE_USERS, findEnterpriseUserByAccount } from '../../data/enterpriseUsers'
 import './UserLogin.css'
+
+// 统一社会信用代码 18 位、注册号 13/15 位：输入达到该长度即视为「填写完成」
+const CREDIT_CODE_MIN_LEN = 13
+const IDLE_HINT = { liaison: '', operator: '' }
 
 // 四种登录方式（顶部横排 tab，与示意图金色高亮 tab 一致）
 const TABS = [
@@ -54,7 +59,7 @@ const QR_IMAGE = (() => {
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg)
 })()
 
-// 联络员登录：短信验证码，每次点击「获取验证码」随机生成（演示环境自动填入）
+// 联络员登录：短信验证码，每次点击「获取验证码」随机生成（演示环境延迟自动填入）
 const randomSmsCode = () => {
   const digits = new Uint8Array(6)
   if (window.crypto?.getRandomValues) {
@@ -63,6 +68,12 @@ const randomSmsCode = () => {
   }
   return Array.from({ length: 6 }, () => Math.floor(Math.random() * 10)).join('')
 }
+
+// 模拟真实短信下发时延：验证码生成后 0.5~1.5 秒随机到达再填入
+const SMS_DELIVERY_MIN_MS = 500
+const SMS_DELIVERY_MAX_MS = 1500
+const randomSmsDelay = () =>
+  SMS_DELIVERY_MIN_MS + Math.round(Math.random() * (SMS_DELIVERY_MAX_MS - SMS_DELIVERY_MIN_MS))
 
 // 经营者登录：数字 + 字母图形验证码
 const CAPTCHA_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -89,8 +100,16 @@ export default function UserLogin() {
   const [lPhone,   setLPhone]   = useState('')
   const [lSms,     setLSms]     = useState('')
   const [smsCode,  setSmsCode]  = useState('')   // 本次随机生成的短信验证码
+  const [smsPending, setSmsPending] = useState(false) // 短信下发中（尚未填入）
   const [countdown, setCountdown] = useState(0)
   const countdownRef = useRef(null)
+  const smsTimerRef = useRef(null)
+
+  // ── 信用代码 / 注册号 → 后端账户资料自动填充 ──
+  const [lookupHint, setLookupHint] = useState(IDLE_HINT)
+  const [lookupLoading, setLookupLoading] = useState({ liaison: false, operator: false })
+  const lastLookupRef = useRef({ liaison: '', operator: '' })
+  const accountCacheRef = useRef({ liaison: null, operator: null })
 
   // ── 经营者登录（数字字母图形验证码） ──
   const [oCredit, setOCredit] = useState('')
@@ -98,8 +117,72 @@ export default function UserLogin() {
   const [oCode,   setOCode]   = useState('')
   const [oCaptcha, setOCaptcha] = useState(() => randomCaptcha())
 
+  /**
+   * 填写统一社会信用代码/注册号后，从后端查询账户资料并自动带回其他登录信息。
+   * 未命中或查询失败时保持用户已输入内容，不阻断手动填写。
+   */
+  const lookupCredit = useCallback(async (mode, raw) => {
+    const code = String(raw || '').trim()
+    if (!code) {
+      lastLookupRef.current[mode] = ''
+      accountCacheRef.current[mode] = null
+      setLookupHint(prev => ({ ...prev, [mode]: '' }))
+      return
+    }
+    if (lastLookupRef.current[mode] === code) return
+    lastLookupRef.current[mode] = code
+    setLookupLoading(prev => ({ ...prev, [mode]: true }))
+    try {
+      const res = await apiClient.lookupAccountByCreditCode(code)
+      const payload = res?.data || {}
+      if (!payload.found || !payload.account) {
+        accountCacheRef.current[mode] = null
+        setLookupHint(prev => ({ ...prev, [mode]: '未查询到该主体的备案信息，请手动填写' }))
+        return
+      }
+      const a = payload.account
+      accountCacheRef.current[mode] = a
+      if (mode === 'liaison') {
+        if (a.company_name) setLName(a.company_name)
+        if (a.liaison_name) setLContact(a.liaison_name)
+        if (a.liaison_phone) setLPhone(a.liaison_phone)
+        if (a.liaison_id_no) setLCode(a.liaison_id_no)
+        setLookupHint(prev => ({ ...prev, liaison: `已自动带入「${a.company_name || code}」的联络员备案信息` }))
+      } else {
+        if (a.operator_id_no) setOIdc(a.operator_id_no)
+        const notIndividual = a.company_type_key && a.company_type_key !== 'individual'
+        setLookupHint(prev => ({
+          ...prev,
+          operator: `已自动带入「${a.company_name || code}」的经营者信息${notIndividual ? '（该主体非个体工商户）' : ''}`,
+        }))
+      }
+    } catch {
+      accountCacheRef.current[mode] = null
+      setLookupHint(prev => ({ ...prev, [mode]: '账户信息查询失败，请手动填写' }))
+    } finally {
+      setLookupLoading(prev => ({ ...prev, [mode]: false }))
+    }
+  }, [])
+
+  // 输入完成（代码长度达标）后自动查询，失焦时再兜底触发一次
+  useEffect(() => {
+    const code = String(lCredit || '').trim()
+    if (code.length < CREDIT_CODE_MIN_LEN) return undefined
+    const timer = setTimeout(() => lookupCredit('liaison', code), 600)
+    return () => clearTimeout(timer)
+  }, [lCredit, lookupCredit])
+
+  useEffect(() => {
+    const code = String(oCredit || '').trim()
+    if (code.length < CREDIT_CODE_MIN_LEN) return undefined
+    const timer = setTimeout(() => lookupCredit('operator', code), 600)
+    return () => clearTimeout(timer)
+  }, [oCredit, lookupCredit])
+
   useEffect(() => () => {
     if (countdownRef.current) clearInterval(countdownRef.current)
+    // 组件卸载后不再填入验证码，避免对已销毁组件 setState
+    if (smsTimerRef.current) clearTimeout(smsTimerRef.current)
   }, [])
 
   const goHome = () => nav('/u/home')
@@ -114,11 +197,22 @@ export default function UserLogin() {
 
   const sendSms = () => {
     if (!/^1[3-9]\d{9}$/.test(lPhone)) { message.warning('请输入正确的手机号'); return }
-    // 演示环境：每次随机生成 6 位验证码并自动填入，无需真实短信
+    if (smsPending) return
+    // 演示环境：随机生成 6 位验证码，模拟真实短信下发，延迟 0.5~1.5 秒后再自动填入
     const code = randomSmsCode()
-    setSmsCode(code)
-    setLSms(code)
-    message.success(`验证码已发送，本次演示验证码：${code}`)
+    const delay = randomSmsDelay()
+    if (smsTimerRef.current) clearTimeout(smsTimerRef.current)
+    setSmsCode('')       // 下发期间旧验证码失效，不可用于校验
+    setLSms('')          // 清空上一轮自动填入的值
+    setSmsPending(true)
+    message.info('验证码已发送，请稍后查收')
+    smsTimerRef.current = setTimeout(() => {
+      smsTimerRef.current = null
+      setSmsCode(code)
+      setLSms(code)
+      setSmsPending(false)
+      // 真实短信到达不会弹窗提示，此处静默填入即可
+    }, delay)
     if (countdown <= 0) {
       // 重发等待时间：30 秒
       setCountdown(30)
@@ -135,12 +229,15 @@ export default function UserLogin() {
     if (!lCredit.trim())     { message.warning('请输入统一社会信用代码/注册号'); return }
     if (!lName.trim())       { message.warning('请输入企业（个体、农专）名称'); return }
     if (!/^1[3-9]\d{9}$/.test(lPhone)) { message.warning('请输入联络员手机号码'); return }
+    if (smsPending)          { message.info('验证码正在下发，请稍候自动填入'); return }
     if (!smsCode)            { message.warning('请先点击「获取验证码」'); return }
     if (!lSms)               { message.warning('请输入验证码'); return }
     if (lSms !== smsCode)    { message.error('验证码错误，请重新输入或重新获取'); return }
     // 按统一社会信用代码/注册号精确匹配经营主体（验证码登录，不校验密码）。
-    // 匹配到即用该主体自己的 API Key，确保报告/历史数据按账号隔离。
-    const res = findEnterpriseUserByAccount(lCredit.trim())
+    // 优先用后端查询到的标准信用代码，保证输入注册号时也能命中同一主体。
+    const cached = accountCacheRef.current.liaison
+    const res = findEnterpriseUserByAccount(
+      cached?.unified_credit_code || cached?.username || lCredit.trim())
     if (res.ok) {
       await mockEnterpriseLogin(res.user, 'liaison')
     } else {
@@ -161,7 +258,9 @@ export default function UserLogin() {
       return
     }
     // 按统一社会信用代码/注册号匹配模拟企业账号（仅限个体工商户）
-    const res = findEnterpriseUserByAccount(oCredit.trim())
+    const cachedOp = accountCacheRef.current.operator
+    const res = findEnterpriseUserByAccount(
+      cachedOp?.unified_credit_code || cachedOp?.username || oCredit.trim())
     const matched = res.user
     if (matched && matched.companyTypeKey !== 'individual') {
       message.warning('经营者登录仅适用于个体工商户，请改用其他登录方式')
@@ -235,13 +334,21 @@ export default function UserLogin() {
             </div>
           )}
 
-          {/* 联络员登录：仅验证码登录，验证码在点击获取后自动填入 */}
+          {/* 联络员登录：仅验证码登录，验证码生成后延迟 0.5~1.5 秒自动填入 */}
           {tab === 'liaison' && (
             <>
               <div className="u-form-row">
                 <label className="u-lab"><b>*</b>统一社会信用代码/注册号</label>
                 <div className="u-ctrl">
-                  <Input placeholder="请输入统一社会信用代码/注册号" value={lCredit} onChange={e => setLCredit(e.target.value)} />
+                  <Input placeholder="请输入统一社会信用代码/注册号" value={lCredit}
+                    onChange={e => setLCredit(e.target.value)}
+                    onBlur={e => lookupCredit('liaison', e.target.value)} />
+                  {lookupLoading.liaison && <div className="u-lookup-hint">正在查询账户信息…</div>}
+                  {!lookupLoading.liaison && lookupHint.liaison && (
+                    <div className={`u-lookup-hint ${lookupHint.liaison.startsWith('已自动') ? 'is-ok' : 'is-warn'}`}>
+                      {lookupHint.liaison}
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="u-form-row">
@@ -272,11 +379,14 @@ export default function UserLogin() {
                 <label className="u-lab">验证码</label>
                 <div className="u-ctrl">
                   <div className="u-sms-row">
-                    <Input placeholder="请输入验证码" maxLength={6} value={lSms} onChange={e => setLSms(e.target.value)} onPressEnter={handleLiaison} />
-                    <Button className="u-sms-btn" disabled={countdown > 0} onClick={sendSms}>
-                      {countdown > 0 ? `${countdown}s 后重发` : '获取验证码'}
+                    <Input placeholder={smsPending ? '验证码下发中，请稍候…' : '请输入验证码'}
+                      maxLength={6} value={lSms}
+                      onChange={e => setLSms(e.target.value)} onPressEnter={handleLiaison} />
+                    <Button className="u-sms-btn" disabled={countdown > 0 || smsPending} onClick={sendSms}>
+                      {smsPending ? '发送中…' : countdown > 0 ? `${countdown}s 后重发` : '获取验证码'}
                     </Button>
                   </div>
+                  {smsPending && <div className="u-lookup-hint">短信正在下发，稍后自动填入</div>}
                 </div>
               </div>
               <div className="u-actions-2col">
@@ -299,7 +409,15 @@ export default function UserLogin() {
               <div className="u-form-row">
                 <label className="u-lab">统一社会信用代码/注册号：</label>
                 <div className="u-ctrl">
-                  <Input placeholder="请输入统一社会信用代码/注册号" value={oCredit} onChange={e => setOCredit(e.target.value)} />
+                  <Input placeholder="请输入统一社会信用代码/注册号" value={oCredit}
+                    onChange={e => setOCredit(e.target.value)}
+                    onBlur={e => lookupCredit('operator', e.target.value)} />
+                  {lookupLoading.operator && <div className="u-lookup-hint">正在查询账户信息…</div>}
+                  {!lookupLoading.operator && lookupHint.operator && (
+                    <div className={`u-lookup-hint ${lookupHint.operator.startsWith('已自动') ? 'is-ok' : 'is-warn'}`}>
+                      {lookupHint.operator}
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="u-form-row">

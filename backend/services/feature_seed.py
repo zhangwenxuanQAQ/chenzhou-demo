@@ -64,6 +64,21 @@ INTEGRATION_SOURCES = [
     ('S1', '参保人数', '人社（经市级共享交换平台）', 'REST/按月', ['参保险种', '参保人数', '统计月份']),
     ('S2', '缴费基数与单位缴费额', '人社（经市级共享交换平台）', 'REST/按月', ['缴费基数合计', '单位缴费额']),
     ('S3', '单位参保状态', '人社（经市级共享交换平台）', 'REST/按变更事件', ['参保状态', '变更日期']),
+    # ── 市监年报「企业数据填报一件事」专项取数来源（返回数据为演示模拟值） ──
+    ('M1', '市场主体登记基本信息', '市场主体综合管理平台', 'REST/按变更事件',
+     ['企业名称', '统一社会信用代码/注册号', '企业通讯地址', '邮政编码', '企业联系电话',
+      '电子邮箱', '企业经营状态', '企业主营业务活动']),
+    ('S4', '社保缴纳从业人数明细', '社保缴纳数据', 'REST/按月',
+     ['从业人数', '其中女性从业人数', '高校毕业生人数', '退役士兵人数', '残疾人数',
+      '失业人员再就业人数', '统计月份']),
+    ('M2', '股东及出资信息', '市场主体综合管理平台', 'REST/按变更事件',
+     ['股东（发起人）姓名或名称', '认缴出资额', '认缴出资时间', '认缴出资方式',
+      '实缴出资额', '实缴出资时间', '实缴出资方式']),
+    ('T4', '税务申报资产状况', '税务申报数据', 'REST/按年',
+     ['资产总额', '负债总额', '营业总收入', '其中主营业务收入', '利润总额',
+      '净利润', '纳税总额', '所有者权益合计']),
+    ('E1', '特种设备使用登记与检验', '特种设备监管平台', 'REST/按年',
+     ['办理使用登记特种设备总台（套）数', '检验有效期内特种设备总台（套）数']),
 ]
 
 EXTENSION_ITEMS = {
@@ -623,13 +638,16 @@ def seed_feature_data():
                 [(n, cat, lvl, desc, json.dumps(secs, ensure_ascii=False), NOW)
                  for n, cat, lvl, desc, secs in REPORT_TEMPLATES],
             )
-            _insert_if_empty(
-                conn, 'integration_sources',
-                "INSERT INTO integration_sources (code, name, department, method, frequency, fields_json, enabled, last_status, last_sync_at, last_count, updated_at) "
+            # 接口来源按 code 幂等补齐：老库已有 T1~S3 时不会重复写入，
+            # 新增来源（市监年报专项）在每次启动 seed 时自动补上。
+            # code 上有 UNIQUE 约束，配合 INSERT OR IGNORE 可安全重复执行。
+            conn.executemany(
+                "INSERT OR IGNORE INTO integration_sources "
+                "(code, name, department, method, frequency, fields_json, enabled, last_status, last_sync_at, last_count, updated_at) "
                 "VALUES (?, ?, ?, ?, ?, ?, 1, 'success', ?, ?, ?)",
-                [(c, n, dep, m, f, json.dumps(fields, ensure_ascii=False), '2026-06-18 04:50', 128 + i * 37, NOW)
-                 for i, (c, n, dep, m, fields) in enumerate(INTEGRATION_SOURCES)
-                 for f in [m.split('/')[-1]]],
+                [(c, n, dep, m, m.split('/')[-1], json.dumps(fields, ensure_ascii=False),
+                  '2026-06-18 04:50', len(fields), NOW)
+                 for c, n, dep, m, fields in INTEGRATION_SOURCES],
             )
             ext_rows = []
             for page, items in EXTENSION_ITEMS.items():

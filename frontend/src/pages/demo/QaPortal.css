@@ -93,7 +93,13 @@
 .qa-content { white-space: pre-wrap; }
 .qa-cursor { animation: qa-blink 1s steps(2, start) infinite; }
 @keyframes qa-blink { to { visibility: hidden; } }
-.qa-msg-file { margin-bottom: 5px; font-size: 11px; opacity: .85; }
+.qa-msg-file {
+  display: inline-flex; align-items: center; gap: 4px; margin-bottom: 5px;
+  padding: 0; border: 0; background: transparent; color: inherit;
+  font: inherit; font-size: 11px; opacity: .9; cursor: pointer;
+}
+.qa-msg-file:hover:not(:disabled) { text-decoration: underline; opacity: 1; }
+.qa-msg-file.missing { opacity: .55; cursor: not-allowed; text-decoration: line-through; }
 .qa-system-msg {
   margin: 0 auto 14px; padding: 7px 12px; max-width: 520px; text-align: center;
   background: #f6f0dd; border: 1px solid #e6d8b4; color: #7a5a12; font-size: 12px;

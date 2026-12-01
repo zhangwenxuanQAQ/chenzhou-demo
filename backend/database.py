@@ -168,6 +168,11 @@ def _migrate(conn: sqlite3.Connection):
                              (first_tmpl[0],))
         if 'validation_rule' not in ficols:
             conn.execute("ALTER TABLE form_items ADD COLUMN validation_rule TEXT DEFAULT ''")
+        if 'publicity' not in ficols:
+            # 信息项级「是否公示」：公示 / 不公示 / 自行选择，默认公示
+            conn.execute("ALTER TABLE form_items ADD COLUMN publicity TEXT DEFAULT '公示'")
+            conn.execute("UPDATE form_items SET publicity='公示' "
+                         "WHERE publicity IS NULL OR publicity=''")
 
     # annual_reports 扩展：关联智能填报表记录（供报告助手聊天使用）
     arcols = {r[1] for r in conn.execute("PRAGMA table_info(annual_reports)").fetchall()}
@@ -503,6 +508,7 @@ def _transition_drop_form_items_code_unique(conn: sqlite3.Connection):
             parent_id       INTEGER DEFAULT NULL,
             template_id     INTEGER DEFAULT NULL,
             is_active       INTEGER DEFAULT 1,
+            publicity       TEXT DEFAULT '公示',
             sort_order      INTEGER DEFAULT 0,
             created_at      TEXT DEFAULT (datetime('now','localtime')),
             updated_at      TEXT DEFAULT (datetime('now','localtime'))
@@ -728,6 +734,7 @@ CREATE TABLE IF NOT EXISTS form_items (
     parent_id       INTEGER DEFAULT NULL,
     template_id     INTEGER DEFAULT NULL,
     is_active       INTEGER DEFAULT 1,
+    publicity       TEXT DEFAULT '公示',   -- 是否公示：公示 / 不公示 / 自行选择
     sort_order      INTEGER DEFAULT 0,
     created_at      TEXT DEFAULT (datetime('now','localtime')),
     updated_at      TEXT DEFAULT (datetime('now','localtime'))
@@ -903,4 +910,19 @@ CREATE TABLE IF NOT EXISTS annual_reports (
 
 CREATE INDEX IF NOT EXISTS idx_annual_reports_user
     ON annual_reports (user_id, updated_at DESC);
+
+-- 信用风险分类：年报报送事件（分类分级监管与决策大屏的统一增量来源）
+CREATE TABLE IF NOT EXISTS credit_risk_report_events (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id       INTEGER UNIQUE,
+    user_id         INTEGER,
+    subject_name    TEXT DEFAULT '',
+    credit_code     TEXT DEFAULT '',
+    from_level      TEXT DEFAULT 'C',
+    to_level        TEXT DEFAULT 'B',
+    created_at      TEXT DEFAULT (datetime('now','localtime'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_credit_risk_events_code
+    ON credit_risk_report_events (credit_code);
 """
