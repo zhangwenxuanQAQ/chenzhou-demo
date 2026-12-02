@@ -326,7 +326,7 @@ def get_template_versions(template_id: int) -> list:
             d['linkage'] = json.loads(d.get('linkage_json', '[]') or '[]')
         except Exception:
             d['linkage'] = []
-        # 演示端以最新信息项为准：管理端改过的必填/名称/选项等立即反映到版本字段
+        # 门户端以最新信息项为准：管理端改过的必填/名称/选项等立即反映到版本字段
         d['fields'] = _latest_fields_from_items(template_id, d.get('fields') or [])
         result.append(d)
     return result
@@ -369,7 +369,7 @@ def _latest_fields_from_items(template_id: int, snapshot_fields: list) -> list:
     """以 form_items 表的最新信息项为准，重建版本快照的 fields。
 
     管理端在「表单模板」里修改信息项（必填、名称、类型、选项、所属步骤等）时
-    只写入 form_items；而演示端报告填写页、报告助手、QA 上下文读取的是发布版本
+    只写入 form_items；而门户端报告填写页、报告助手、QA 上下文读取的是发布版本
     fields_json 快照。这里在读取版本时按最新信息项重建字段，保证创建/打开报告
     始终使用最新信息项，而不是发布当时冻结的旧值。
 
@@ -448,7 +448,7 @@ def get_version_by_template(template_id: int):
                 best, best_ratio = v, r
         chosen = best if best_ratio >= 0.5 else max(published, key=lambda x: x['id'])
 
-    # 演示端以最新信息项为准：管理端修改信息项后无需重新发布版本即可生效
+    # 门户端以最新信息项为准：管理端修改信息项后无需重新发布版本即可生效
     chosen['fields'] = _latest_fields_from_items(template_id, chosen.get('fields') or [])
     return chosen
 
@@ -1182,7 +1182,7 @@ def _build_step_nav_script() -> str:
     setTimeout(function(){
       var onSub = w.__onSubmitForm;
       if (typeof onSub === 'function') { try { onSub(); } catch(e){} }
-      else if (typeof window !== 'undefined') window.alert('表单校验通过，提交成功！（演示）');
+      else if (typeof window !== 'undefined') window.alert('表单校验通过，提交成功！');
     }, 30);
     return true;
   }

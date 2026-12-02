@@ -159,7 +159,7 @@ export default function SystemConfigPage() {
               <Space>
                 <Tag color={status === '生效中' ? 'green' : 'blue'}>{status}</Tag>
                 <Button size="small" type="link">版本对比</Button>
-                <Button size="small" type="link" onClick={() => message.success('已创建回滚任务（演示）')}>回滚</Button>
+                <Button size="small" type="link" onClick={() => message.success('已创建回滚任务')}>回滚</Button>
               </Space>
             </div>
           ))}

@@ -269,7 +269,7 @@ export default function UserLogin() {
     if (matched) {
       await mockEnterpriseLogin(matched, 'operator')
     } else {
-      // 未匹配到演示主体时，仍绑定到一个明确的个体工商户主体，
+      // 未匹配到样本主体时，仍绑定到一个明确的个体工商户主体，
       // 避免回退到共享 API Key 造成跨账号数据串号。
       const fallbackIndividual = ENTERPRISE_USERS.find(u => u.companyTypeKey === 'individual')
       await mockEnterpriseLogin(fallbackIndividual, 'operator')

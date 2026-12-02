@@ -95,7 +95,7 @@ async def generate_tasks(request: Request, user: dict = Depends(_require_apikey)
                 cur = conn.execute(
                     "INSERT INTO supervision_tasks (subject_id, task_type, priority, status, assignee, due_date, reason, created_at, updated_at) "
                     "VALUES (?, '分类核查任务', 'high', '待派发', '', date('now','localtime','+7 day'), ?, ?, ?)",
-                    (int(sid), '演示规则命中：信用等级/异常率/行业风险', now, now),
+                    (int(sid), '风险分类规则命中：信用等级/异常率/行业风险', now, now),
                 )
                 created.append(cur.lastrowid)
     return {"code": 0, "data": {"created": created}}

@@ -140,7 +140,7 @@ function ExtensionContent({ page }) {
       <div className="ext-header">
         <div>
           <h2>{data?.name || PAGE_NAMES[page]}</h2>
-          <p>本页为扩展演示，承载标书既有二级功能。</p>
+          <p>本页承载标书既有二级功能。</p>
         </div>
         {page === 'bigscreen' && <Select value={view} onChange={setView} style={{ width: 150 }}
           options={['决策视角', '科室视角', '值班视角'].map(v => ({ label: v, value: v }))} />}

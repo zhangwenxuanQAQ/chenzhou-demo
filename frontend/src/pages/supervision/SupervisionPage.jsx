@@ -94,7 +94,7 @@ function SupervisionContent() {
 
   const quickDispatch = async (task) => {
     try {
-      await apiClient.updateSupervisionTask(task.id, { status: '已派发', assignee: task.assignee || '李示例' })
+      await apiClient.updateSupervisionTask(task.id, { status: '已派发', assignee: task.assignee || '李建华' })
       message.success('任务已派发至承办人')
       load()
     } catch (e) { message.error('派发失败') }
@@ -398,7 +398,7 @@ function SupervisionContent() {
           <Form.Item name="description" label="情况说明 / 问题明细">
             <Input.TextArea rows={3} placeholder="记录核查发现的问题、违规情形与处理依据" />
           </Form.Item>
-          <Form.Item name="evidence" label="佐证材料（逗号分隔；演示以文字代替上传，实际支持图片/PDF/Word/zip 并加水印）">
+          <Form.Item name="evidence" label="佐证材料（逗号分隔；支持图片/PDF/Word/zip 并加水印）">
             <Input.TextArea rows={2} placeholder="现场照片、企业证明材料、执法文书…" />
           </Form.Item>
           <Form.Item name="requirement" label="整改要求">

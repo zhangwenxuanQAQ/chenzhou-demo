@@ -94,7 +94,7 @@ def lookup_account_by_credit_code(credit_code: str) -> Optional[dict]:
         return None
     conn = get_connection()
     base = f"SELECT {_USER_FIELDS} FROM users WHERE status = 'active' "
-    # 1) 演示主体账号：username 本身就是统一社会信用代码（与演示登录取账号一致）
+    # 1) 样本主体账号：username 本身就是统一社会信用代码（与演示登录取账号一致）
     rows = conn.execute(base + "AND UPPER(username) = ? ORDER BY id", (code,)).fetchall()
     # 2) 企业资料里登记的统一社会信用代码
     if not rows:

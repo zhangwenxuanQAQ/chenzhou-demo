@@ -28,7 +28,7 @@ const USER_TYPE_OPTIONS = [
   { label: '个人账号', value: 'personal' },
 ]
 const GENDER_OPTIONS = ['男', '女', '保密'].map(v => ({ label: v, value: v }))
-// 企业类型：8 类经营主体（与对外演示门户一致）+ 原有工商登记类型
+// 企业类型：8 类经营主体（与对外门户一致）+ 原有工商登记类型
 const COMPANY_TYPE_OPTIONS = [
   '私营公司', '非私营公司', '私营其他企业', '非私营其他企业',
   '私营分支机构', '非私营分支机构', '农民专业合作社', '个体工商户',

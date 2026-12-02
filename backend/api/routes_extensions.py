@@ -78,7 +78,7 @@ async def generate_content(request: Request, user: dict = Depends(_require_apike
         department=params.get('department') or '北湖区市场监管部门',
         issue=params.get('issue') or '年报数据异常',
         question=params.get('question') or '年报截止到哪天',
-        answer=params.get('answer') or '每年1月1日至6月30日报送上一年度年报（演示口径）。',
+        answer=params.get('answer') or '每年1月1日至6月30日报送上一年度年报。',
         guide=params.get('guide') or '进入年报列表，选择对应年度后按分组填写并提交。',
     )
     return {"code": 0, "data": {

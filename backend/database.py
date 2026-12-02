@@ -179,7 +179,7 @@ def _migrate(conn: sqlite3.Connection):
     if arcols and 'record_id' not in arcols:
         conn.execute("ALTER TABLE annual_reports ADD COLUMN record_id INTEGER DEFAULT NULL")
         arcols.add('record_id')
-    # 关联「智能填报」流程（filling_flows），演示端报告与后端智能填报列表一一对应
+    # 关联「智能填报」流程（filling_flows），门户端报告与后端智能填报列表一一对应
     if arcols and 'flow_id' not in arcols:
         conn.execute("ALTER TABLE annual_reports ADD COLUMN flow_id INTEGER DEFAULT NULL")
 
@@ -889,7 +889,7 @@ CREATE TABLE IF NOT EXISTS filling_flows (
 CREATE INDEX IF NOT EXISTS idx_filling_flows_user
     ON filling_flows (created_by, updated_at DESC);
 
--- 对外演示门户：用户创建的年度报告（同一表单 + 年度只能创建一次）
+-- 对外门户：用户创建的年度报告（同一表单 + 年度只能创建一次）
 CREATE TABLE IF NOT EXISTS annual_reports (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id         INTEGER NOT NULL,

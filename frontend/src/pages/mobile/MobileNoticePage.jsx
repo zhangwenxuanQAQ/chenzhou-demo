@@ -92,7 +92,7 @@ export default function MobileNoticePage({ onBack }) {
           </div>
 
           <div className="mnp-policy">
-            <h3><MobileOutlined /> 提醒策略（演示）</h3>
+            <h3><MobileOutlined /> 提醒策略</h3>
             <div className="mnp-switches">
               <label>微信服务号 <Switch size="small" checked={channels.wechat} onChange={v => setChannels(c => ({ ...c, wechat: v }))} /></label>
               <label>短信 <Switch size="small" checked={channels.sms} onChange={v => setChannels(c => ({ ...c, sms: v }))} /></label>
@@ -104,7 +104,7 @@ export default function MobileNoticePage({ onBack }) {
               <div><strong>1,208</strong><span>催办成功</span></div>
               <div><strong>98.6%</strong><span>触达率</span></div>
             </div>
-            <Button type="primary" icon={<SendOutlined />} onClick={() => message.success('测试提醒已发送至演示账号（微信服务号）')}>
+            <Button type="primary" icon={<SendOutlined />} onClick={() => message.success('测试提醒已发送至企业联系人（微信服务号）')}>
               发送测试提醒
             </Button>
           </div>

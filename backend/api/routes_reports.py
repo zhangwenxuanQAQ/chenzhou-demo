@@ -32,7 +32,7 @@ def _rows(sql, args=()):
 
 def _clean_text(text):
     """兼容历史报告：去掉旧版本写入正文的演示标注（不改动数据库）。"""
-    for marker in ('（演示数据）', '(演示数据)'):
+    for marker in ('（演示数据）', '(演示数据)', '（演示口径）', '（演示）', '(演示)'):
         text = text.replace(marker, '')
     return text
 

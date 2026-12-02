@@ -93,7 +93,7 @@ export default function DemoIndex() {
     if (key === 'filling') nav('/demo/filling')
     else if (key === 'qa') nav('/demo/qa')
     else if (key === 'group') nav('/demo/group')
-    else message.info('演示环境已开放「年度报告填写」「集团成员信息填报」「填表须知」入口')
+    else message.info('已开放「年度报告填写」「集团成员信息填报」「填表须知」入口')
   }
 
   return (
@@ -117,7 +117,7 @@ export default function DemoIndex() {
           items={FUNC_ICONS.map((it) => ({
             ...it,
             onClick: () => open(it.key),
-            title: it.key === 'other' ? '演示环境暂未开放' : '点击进入演示',
+            title: it.key === 'other' ? '暂未开放' : '点击进入演示',
           }))}
         />
 

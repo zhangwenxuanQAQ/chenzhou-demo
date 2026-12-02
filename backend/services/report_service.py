@@ -146,14 +146,14 @@ def enterprise_series(conn, user_id):
 
 
 def resolve_enterprise(conn, user_id):
-    """定位报告主体：优先当前登录企业，无数据时回退到演示主体。"""
+    """定位报告主体：优先当前登录企业，无数据时回退到样本主体。"""
     row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone() if user_id else None
     if row:
         profile = dict(row)
         series = enterprise_series(conn, profile['id'])
         if series:
             return profile, series, True
-    # 回退：取年报数据最完整的演示企业
+    # 回退：取年报数据最完整的样本企业
     best = None
     for cand in conn.execute(
             "SELECT * FROM users WHERE role<>'admin' AND unified_credit_code<>'' ORDER BY id").fetchall():
@@ -174,7 +174,7 @@ def latest_revenue_year(series):
 
 
 def peer_benchmark(conn, enterprise, series):
-    """同行业演示主体的最近年度营业总收入分布，用于同业对标。"""
+    """同行业样本主体的最近年度营业总收入分布，用于同业对标。"""
     industry = (enterprise.get('custom_fields') and
                 _loads(enterprise['custom_fields'], {}).get('mainBusiness')) or '同行业'
     samples = []
@@ -223,7 +223,7 @@ def _enterprise_sections(conn, names, payload, enterprise, series):
     years = sorted(series)
     full_years = [y for y in years if series[y].get('VENDINC') is not None] or years
     custom = _loads(enterprise.get('custom_fields'), {}) or {}
-    name = enterprise.get('display_name') or '演示企业'
+    name = enterprise.get('display_name') or '样本企业'
     facts = {}
 
     facts['企业基本情况'] = (
@@ -264,13 +264,13 @@ def _enterprise_sections(conn, names, payload, enterprise, series):
     benchmark = peer_benchmark(conn, enterprise, series)
     if benchmark['median'] is not None and benchmark['own_value'] is not None:
         facts['同业对标'] = (
-            f"以库内 {len(benchmark['samples']) + 1} 户企业演示主体最近年度年报为样本（含本企业），"
+            f"以库内 {len(benchmark['samples']) + 1} 户同行业主体最近年度年报为样本（含本企业），"
             f"营业总收入中位数 {fmt(benchmark['median'])} 万元；本企业 {fmt(benchmark['own_value'])} 万元，"
             f"位于样本 {benchmark['percentile']} 分位。人均营业收入 {fmt(_per_capita(latest))} 万元/人，"
             f"反映企业单位人力产出水平。{NOTE}"
         )
     else:
-        facts['同业对标'] = f'同行业样本量不足，暂以本市演示主体整体情况作为参考。{NOTE}'
+        facts['同业对标'] = f'同行业样本量不足，暂以本市同行业主体整体情况作为参考。{NOTE}'
 
     facts['风险提示'] = _risk_hints(latest, latest_year) + NOTE
     return [('企业基本情况', facts['企业基本情况']), ('经营指标', facts['经营指标']),
@@ -462,7 +462,7 @@ def build_sections(conn, template, payload, user_id=None):
         pairs = _enterprise_sections(conn, names, payload, enterprise, series)
         if not matched and enterprise.get('display_name'):
             pairs[0] = (pairs[0][0],
-                        f'当前登录账号未形成完整年报数据，本报告以演示主体「{enterprise["display_name"]}」为样本生成。' +
+                        f'当前登录账号未形成完整年报数据，本报告以「{enterprise["display_name"]}」为样本生成。' +
                         pairs[0][1])
     elif category == '监管层':
         pairs = _supervision_sections(conn, names, payload, snapshot)

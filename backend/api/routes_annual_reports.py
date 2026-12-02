@@ -1,5 +1,5 @@
 """
-API routes - 对外演示门户的年度报告列表。
+API routes - 对外门户的年度报告列表。
 
 - GET    /api/annual-reports                     当前登录用户创建的年度报告列表
 - POST   /api/annual-reports                     创建年度报告（表单模版 + 年度唯一）
@@ -60,7 +60,7 @@ def _new_filling_flow(conn, user_id, template_id, name, tpl_name, version):
         "(name, description, form_id, form_version, form_name, status, progress, "
         " data_json, created_by, created_at, updated_at) "
         "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-        (name, '演示门户年度报告自动创建', template_id, version, tpl_name,
+        (name, '年度报告自动创建', template_id, version, tpl_name,
          'draft', 0, '{}', user_id, now, now),
     )
     return cur.lastrowid
@@ -134,7 +134,7 @@ async def create_report(request: Request, user: dict = Depends(_require_user)):
     """创建年度报告：同一用户、同一表单模版、同一年度只能创建一次。
 
     同时创建：独立的历史填报记录（form_records）与后端智能填报流程
-    （filling_flows），使演示端报告在管理端「智能填报」列表中可见。
+    （filling_flows），使门户端报告在管理端「智能填报」列表中可见。
     """
     body = await request.json()
     template_id = body.get('template_id')

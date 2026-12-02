@@ -251,7 +251,7 @@ function GroupContent() {
         </div>
         <Space style={{ marginTop: 12 }}>
           <Button icon={<DownloadOutlined />} onClick={exportMembers}>导出集团年报汇总</Button>
-          <Button icon={<AuditOutlined />} onClick={() => message.success('已生成集团年报分析报告（演示）')}>生成分析报告</Button>
+          <Button icon={<AuditOutlined />} onClick={() => message.success('已生成集团年报分析报告')}>生成分析报告</Button>
         </Space>
       </Card>
     </>

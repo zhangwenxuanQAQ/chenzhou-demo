@@ -171,10 +171,10 @@ def _default_text_model_override() -> dict:
 
 def _sync_report_flow(record_id: int, data: dict,
                       progress: int = None, status: str = None):
-    """演示端年度报告：保存历史填报数据时，同步其对应的「智能填报」流程。
+    """门户端年度报告：保存历史填报数据时，同步其对应的「智能填报」流程。
 
     报告（annual_reports）通过 flow_id 关联 filling_flows；这样在管理端
-    智能填报列表里也能看到演示端报告的表单数据、进度与状态。
+    智能填报列表里也能看到门户端报告的表单数据、进度与状态。
     """
     try:
         conn = database.get_connection()

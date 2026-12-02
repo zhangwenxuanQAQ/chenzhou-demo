@@ -13,7 +13,7 @@ import './demo.css'
 
 const { Text, Paragraph } = Typography
 
-// 5 个演示剧本：模拟企业老板、特别是 CSV 业务在手客户的填报驾驶舱场景
+// 5 个填报剧本：模拟企业老板、特别是 CSV 业务在手客户的填报驾驶舱场景
 const SCRIPTS = [
   {
     key: 'basic',
@@ -147,7 +147,7 @@ export default function FillingDemo() {
             </div>
             <Space className="demo-header-hint">
               <Text type="secondary" style={{ fontSize: 12 }}>
-                提示：左侧为演示剧本，右侧为填报表单布局（mock）
+                提示：左侧为填报剧本，右侧为填报表单布局
               </Text>
               <Button icon={<ThunderboltOutlined />}>开始演示</Button>
               <Button icon={<LeftOutlined />} onClick={() => nav('/demo')}>返回演示中心</Button>
@@ -218,7 +218,7 @@ export default function FillingDemo() {
           </div>
 
           <div className="demo-grid" style={{ gridTemplateColumns: '330px 1fr' }}>
-            {/* 左：演示剧本卡 */}
+            {/* 左：填报剧本卡 */}
             <div className="demo-scroll">
               <div className="demo-list">
                 {scripts.map((s) => (

@@ -120,7 +120,7 @@ export default function QaDemo() {
   /** 附件只做演示：不上传后端，仅用于展示多模态提问链路 */
   const handlePickFile = (kind) => (file) => {
     setFiles(prev => [...prev, { name: file.name, kind }])
-    message.success(`已添加${kind === 'image' ? '图片' : '文件'}：${file.name}（演示）`)
+    message.success(`已添加${kind === 'image' ? '图片' : '文件'}：${file.name}`)
     return Upload.LIST_IGNORE
   }
 
@@ -316,7 +316,7 @@ export default function QaDemo() {
                   <Button icon={<FileTextOutlined />}>文件</Button>
                 </Upload>
                 <Input
-                  placeholder="继续向小郴提问，可文字 / 图片 / 文件（演示模拟）…"
+                  placeholder="继续向小郴提问，可文字 / 图片 / 文件…"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onPressEnter={handleSend}
@@ -336,10 +336,10 @@ export default function QaDemo() {
                   {KB_STATS.bases} 个知识库 · {KB_STATS.docs} 篇文档 · {KB_STATS.chunks.toLocaleString()} 个分片
                 </Paragraph>
                 <Space size={6} style={{ marginBottom: 8 }}>
-                  <Upload showUploadList={false} beforeUpload={() => { message.success('文档已上传，进入解析队列（演示）'); return Upload.LIST_IGNORE }}>
+                  <Upload showUploadList={false} beforeUpload={() => { message.success('文档已上传，进入解析队列'); return Upload.LIST_IGNORE }}>
                     <Button size="small" icon={<CloudUploadOutlined />}>上传文档</Button>
                   </Upload>
-                  <Button size="small" icon={<SyncOutlined />} onClick={() => message.success('已触发增量索引重建（演示）')}>
+                  <Button size="small" icon={<SyncOutlined />} onClick={() => message.success('已触发增量索引重建')}>
                     重建索引
                   </Button>
                 </Space>

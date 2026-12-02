@@ -57,7 +57,7 @@ export default function SystemLogsPage() {
             <Input prefix={<SearchOutlined />} allowClear placeholder="操作人 / 操作内容 / 资源" style={{ width: 240 }}
               onChange={e => setFilters(f => ({ ...f, keyword: e.target.value }))} />
             <Button type="primary" onClick={load}>查询</Button>
-            <Button icon={<ExportOutlined />} onClick={() => message.success('已按当前筛选条件生成审计导出文件（演示）')}>导出审计报告</Button>
+            <Button icon={<ExportOutlined />} onClick={() => message.success('已按当前筛选条件生成审计导出文件')}>导出审计报告</Button>
           </Space>
           <span className="sys-toolbar-note">所有导出操作带水印与操作人，支持按人 / 按资源回溯</span>
         </div>

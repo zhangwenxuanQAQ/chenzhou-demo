@@ -1,5 +1,5 @@
 /* ────────────────────────────────────────────────────────────────
-   经营主体信用风险分类 · 统一演示数据口径
+   经营主体信用风险分类 · 统一数据口径
    辖区主体 14,860 户 · 应报 11,240 户 · 已报 8,706 户
    统计看板与查询清单共用同一份全量数据集，所有 KPI、分级分布、
    占比、报送进度、筛选结果均由数据集推导，保证口径完全一致。
@@ -136,7 +136,7 @@ function applySubmissionEvents(rows) {
     const declaredTo = String(ev.to_level || '').toUpperCase().slice(0, 1)
     let row = code ? rows.find(r => r.creditCode === code) : null
     if (!row && name) row = rows.find(r => r.name === name)
-    // 名称对不上（演示主体与生成明细不同源）时，优先挑与事件起点同级的未公示主体，
+    // 名称对不上（样本主体与生成明细不同源）时，优先挑与事件起点同级的未公示主体，
     // 保证前端 A/B/C/D 分布与后端 credit_risk.summary() 的变化完全一致
     if (!row) {
       row = rows.find(r => r.annualReportStatus === '未公示' && r.riskLevel === (frm || 'C'))

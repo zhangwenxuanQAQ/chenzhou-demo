@@ -351,7 +351,7 @@ export const apiClient = {
     streamJsonChat(API_BASE, '/forms/ai/edit-layout/stream', body, handlers),
   getAgents: () => api.get('/agents'),
 
-  // 年度报告（对外演示门户）
+  // 年度报告（对外门户）
   listAnnualReports: () => api.get('/annual-reports/'),
   createAnnualReport: (data) => api.post('/annual-reports/', data),
   updateAnnualReport: (id, data) => api.put(`/annual-reports/${id}`, data),

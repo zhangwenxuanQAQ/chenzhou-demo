@@ -43,7 +43,7 @@ const GOV_RAIL = [
 const RAILS = { enterprise: ENTERPRISE_RAIL, gov: GOV_RAIL }
 const RAIL_EXPAND_KEY = 'chenzhou-rail-expanded'
 
-/** 同一菜单在用户端 / 演示端 / 管理端各有路径，统一归一到菜单 key */
+/** 同一菜单在用户端 / 门户端 / 管理端各有路径，统一归一到菜单 key */
 function matchRailKey(pathname, items) {
   const p = (pathname || '/').replace(/\/+$/, '') || '/'
   for (const item of items) {

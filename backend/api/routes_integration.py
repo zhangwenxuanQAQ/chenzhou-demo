@@ -92,7 +92,7 @@ def _pick(source, *keys):
 def company_basic_values(user: dict) -> dict:
     """M1 市场主体登记基本信息：按当前登录账户的企业档案动态生成返回数据。
 
-    不再写死某一家演示企业。数据取自 users 表的企业档案字段：
+    不再写死某一家样本企业。数据取自 users 表的企业档案字段：
       display_name            -> 企业名称
       unified_credit_code     -> 统一社会信用代码/注册号
       business_address        -> 企业通讯地址
@@ -158,7 +158,7 @@ async def fetch_sources(request: Request, user: dict = Depends(_require_apikey))
                 elif mode == 'unauthorized':
                     status, message, values = 'unauthorized', '企业未授权共享，未写入任何接口值', {}
                 else:
-                    # M1 企业基本信息按当前登录账户实时返回，其余接口仍用演示模拟值
+                    # M1 企业基本信息按当前登录账户实时返回，其余接口仍用模拟值
                     values = (company_basic_values(user) if code == 'M1'
                               else DEMO_VALUES.get(code, {}))
                     status, message = 'success', '取数成功'
@@ -202,7 +202,7 @@ async def list_calls(request: Request, trace_id: str = None, entity_id: str = No
 # 显示名带口径后缀，避免与原有 5 条建议在表格里重名（前端 rowKey 用 field）。
 # 条目：code, 信息项显示名, 来源简称, 来源平台, 建议值, 口径说明, 阈值, 级别
 # M1 的建议值留 None：企业基本信息由 company_basic_values(user) 按登录账户注入，
-# 账户档案里查不到的信息项不生成建议，避免把某一家演示企业的数据写死在这里。
+# 账户档案里查不到的信息项不生成建议，避免把某一家样本企业的数据写死在这里。
 _REPORT_INTERFACE_ITEMS = [
     # M1 市场主体综合管理平台 → 企业基本信息（部分信息项）
     ('ENTNAME', '企业名称', '市场主体 M1', '市场主体综合管理平台',
@@ -310,7 +310,7 @@ def build_suggestions(user=None):
         "SELECT value_json FROM integration_calls WHERE status='success' ORDER BY id DESC LIMIT 1"
     ).fetchone()
     values = _loads(row['value_json'], {}) if row else {}
-    # 与演示主体「郴州鑫盛电子有限公司」2025 年度草稿口径保持一致
+    # 与样本主体「郴州鑫盛电子有限公司」2025 年度草稿口径保持一致
     t1 = 5100.0
     t2_assets = 3250.0
     t2_debt = 1150.0

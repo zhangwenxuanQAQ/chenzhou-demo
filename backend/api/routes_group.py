@@ -152,7 +152,7 @@ async def batch_update(request: Request, user: dict = Depends(_require_apikey)):
     if not ids:
         raise HTTPException(400, "请至少选择一个分支机构")
     if field not in ('contact', 'phone'):
-        raise HTTPException(400, "演示环境仅支持批量修改联络人或联系电话")
+        raise HTTPException(400, "当前仅支持批量修改联络人或联系电话")
     if not value:
         raise HTTPException(400, "修改值不能为空")
     now = datetime.now().strftime('%Y-%m-%d %H:%M:%S')

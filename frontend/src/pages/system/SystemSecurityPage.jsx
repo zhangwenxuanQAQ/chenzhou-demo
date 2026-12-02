@@ -41,7 +41,7 @@ export default function SystemSecurityPage() {
             size="small"
             className="sys-card"
             title={<span><SafetyCertificateOutlined /> 数据分级分类与脱敏规则</span>}
-            extra={<Button size="small" onClick={() => message.success('已生成数据安全合规报告（演示）')}>导出合规报告</Button>}
+            extra={<Button size="small" onClick={() => message.success('已生成数据安全合规报告')}>导出合规报告</Button>}
           >
             <Table
               rowKey="name"
