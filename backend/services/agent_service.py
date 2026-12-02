@@ -480,12 +480,19 @@ class HermesAgentService:
             'raw': data,
         }
 
-    def model_reachable(self, name: str = DEFAULT_AGENT_NAME, timeout: float = 2.0) -> bool:
-        """快速探测模型服务是否可达，避免演示环境长时间等待超时。"""
+    def model_reachable(self, name: str = DEFAULT_AGENT_NAME, timeout: float = 2.0,
+                        model_override: dict = None) -> bool:
+        """快速探测模型服务是否可达，避免演示环境长时间等待超时。
+
+        传入 model_override 时按覆盖凭据（模型库默认文本模型）探测，
+        与 chat_stream_gen 使用同一套配置，避免预检与实调不一致。
+        """
         try:
+            ov = model_override or {}
             cfg = self.get_model_config(name)
-            url = cfg.get('url') or ''
-            if not url or not cfg.get('api_key'):
+            url = str(ov.get('url') or '').strip() or cfg.get('url') or ''
+            api_key = str(ov.get('api_key') or '').strip() or cfg.get('api_key') or ''
+            if not url or not api_key:
                 return False
             parsed = urlparse(url)
             host = parsed.hostname
@@ -1414,16 +1421,28 @@ class HermesAgentService:
             raise AgentNotFoundError(f"会话不存在：{session_id}")
         return {'session_id': session_id, 'deleted': True}
 
-    def _resolve_agent_runtime(self, name: str) -> dict:
-        """解析智能体运行时（provider/base_url/api_key/api_mode）"""
+    def _resolve_agent_runtime(self, name: str, model_override: dict = None) -> dict:
+        """解析智能体运行时（provider/base_url/api_key/api_mode）。
+
+        model_override 由调用方（如智能填报）传入模型库默认文本模型，
+        用于让单次对话使用模型库当前配置，而不依赖磁盘上的 config.yaml。
+        格式为 {'model', 'api_key', 'url'}；字段不全时回退到原有读取逻辑。
+        """
         from hermes_cli.runtime_provider import resolve_runtime_provider
-        model, api_key, url = self._read_model_credentials(name)
-        # 子 profile 缺少凭据时继承 default
-        if (not api_key or not url) and name != DEFAULT_AGENT_NAME:
-            fb_model, fb_key, fb_url = self._read_model_credentials(DEFAULT_AGENT_NAME)
-            api_key = api_key or fb_key
-            url = url or fb_url
-            model = model or fb_model
+        ov = model_override or {}
+        ov_model = str(ov.get('model') or '').strip()
+        ov_key = str(ov.get('api_key') or '').strip()
+        ov_url = str(ov.get('url') or '').strip()
+        if ov_model and ov_key and ov_url:
+            model, api_key, url = ov_model, ov_key, ov_url
+        else:
+            model, api_key, url = self._read_model_credentials(name)
+            # 子 profile 缺少凭据时继承 default
+            if (not api_key or not url) and name != DEFAULT_AGENT_NAME:
+                fb_model, fb_key, fb_url = self._read_model_credentials(DEFAULT_AGENT_NAME)
+                api_key = api_key or fb_key
+                url = url or fb_url
+                model = model or fb_model
         if not url or not api_key:
             raise HermesAgentError(f"智能体 {name} 未配置模型凭据（api_key/base_url），请先完成模型配置")
         with self._with_agent_home(self.get_agent_dir(name)):
@@ -1448,17 +1467,21 @@ class HermesAgentService:
 
     def chat_stream_gen(self, name: str, session_id: str, message: str,
                         user_id: str = '', user_role: str = '',
-                        user_name: str = '', system_message: str = ''):
+                        user_name: str = '', system_message: str = '',
+                        model_override: dict = None):
         """流式对话 — yields (type, payload)
 
         type 包括 thinking / text / tool_start / tool_result / clarify。
         system_message 会作为 Hermes run_conversation 的 system prompt 注入。
+        model_override 让单次对话改用指定模型凭据（模型库默认文本模型）。
         """
         self._check_agent_exists(name)
         if not message or not message.strip():
             raise HermesAgentError("消息内容不能为空")
-        runtime = self._resolve_agent_runtime(name)
-        model = self.get_model_config(name).get('model') or ''
+        runtime = self._resolve_agent_runtime(name, model_override)
+        ov = model_override or {}
+        model = (str(ov.get('model') or '').strip()
+                 or self.get_model_config(name).get('model') or '')
         platform_cfg = self._get_platform_config(name)
         agent_dir = self.get_agent_dir(name)
 

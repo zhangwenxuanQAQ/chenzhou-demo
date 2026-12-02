@@ -8,6 +8,7 @@ import {
 } from '@ant-design/icons'
 import { apiClient } from '../../services/api'
 import GovShell from '../demo/GovShell'
+import ReportBlocks from './ReportBlocks'
 import './reports.css'
 
 const { Paragraph, Text } = Typography
@@ -47,8 +48,12 @@ function ReportContent() {
   const [risk, setRisk] = useState('高风险')
   const [region, setRegion] = useState('北湖区')
   const [period, setPeriod] = useState('2026上半年')
+  const [department, setDepartment] = useState('信用监管科')
+  const [subject, setSubject] = useState('')
   const [detail, setDetail] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [editNo, setEditNo] = useState(null)
+  const [draft, setDraft] = useState('')
 
   const load = useCallback(async () => {
     try {
@@ -67,18 +72,20 @@ function ReportContent() {
     try {
       const res = await apiClient.generateReport({
         template_id: templateId, level, region, period,
-        filters: { level, region, period, risk },
+        filters: { level, region, period, risk, department, subject },
       })
       message.success('报告生成成功')
       await load()
       const d = await apiClient.getReport(res.data.id)
       setDetail(d.data)
+      setEditNo(null)
     } catch (e) { message.error('报告生成失败') } finally { setLoading(false) }
   }
 
   const open = async (id) => {
     const res = await apiClient.getReport(id)
     setDetail(res.data)
+    setEditNo(null)
   }
 
   const regen = async (no) => {
@@ -86,6 +93,16 @@ function ReportContent() {
     const res = await apiClient.getReport(detail.id)
     setDetail(res.data)
     message.success('本段已重新生成')
+  }
+
+  const saveEdit = async (no) => {
+    try {
+      await apiClient.updateReportSectionContent(detail.id, { no, content: draft })
+      const res = await apiClient.getReport(detail.id)
+      setDetail(res.data)
+      setEditNo(null)
+      message.success('修改已保存')
+    } catch (e) { message.error('保存失败') }
   }
 
   const remove = async (id) => {
@@ -104,6 +121,7 @@ function ReportContent() {
       <Row gutter={16}>
         <Col span={8}>
           <Card title="报告模板" bodyStyle={{ padding: 12 }}>
+            <div className="report-template-list">
             {templates.map(t => (
               <div key={t.id} className={`report-template ${templateId === t.id ? 'active' : ''}`}
                 onClick={() => setTemplateId(t.id)}>
@@ -111,6 +129,7 @@ function ReportContent() {
                 <div><b>{t.name}</b><div className="report-template-desc">{t.category} · {t.level}</div></div>
               </div>
             ))}
+            </div>
           </Card>
           <Card title="生成参数" style={{ marginTop: 12 }}>
             <div className="report-field"><span>层级</span>
@@ -125,6 +144,14 @@ function ReportContent() {
             </div>
             <div className="report-field"><span>期间</span>
               <Input value={period} onChange={e => setPeriod(e.target.value)} style={{ width: '70%' }} />
+            </div>
+            <div className="report-field"><span>科室</span>
+              <Input value={department} onChange={e => setDepartment(e.target.value)} style={{ width: '70%' }}
+                placeholder="监管科室" />
+            </div>
+            <div className="report-field"><span>对象</span>
+              <Input value={subject} onChange={e => setSubject(e.target.value)} style={{ width: '70%' }}
+                placeholder="评价/稽核主体，留空自动选取" />
             </div>
             <Button type="primary" block loading={loading} onClick={generate}>生成报告</Button>
             <Divider />
@@ -181,12 +208,29 @@ function ReportContent() {
         {detail && (
           <div className="report-detail">
             <Paragraph type="secondary">
-              {detail.level} · {detail.region} · {detail.period} · 等级 {detail.filters?.risk || '—'}　数据口径见附注。
+              {detail.level} · {detail.region} · {detail.period} · 等级 {detail.filters?.risk || '—'}
+              {detail.filters?.department ? ` · ${detail.filters.department}` : ''}
+              {detail.filters?.subject ? ` · 对象：${detail.filters.subject}` : ''}　数据口径见附注。
             </Paragraph>
             {detail.sections.map(s => (
               <Card key={s.no} size="small" title={s.title}
-                extra={<Button type="link" size="small" icon={<ReloadOutlined />} onClick={() => regen(s.no)}>重新生成</Button>}>
-                <Paragraph>{s.content}</Paragraph>
+                extra={<Space size={0}>
+                  <Button type="link" size="small" icon={<ReloadOutlined />} onClick={() => regen(s.no)}>重新生成</Button>
+                  <Button type="link" size="small" onClick={() => { setEditNo(s.no); setDraft(s.content || '') }}>
+                    编辑
+                  </Button>
+                </Space>}>
+                {editNo === s.no ? (
+                  <div className="report-edit">
+                    <Input.TextArea value={draft} onChange={e => setDraft(e.target.value)}
+                      autoSize={{ minRows: 4, maxRows: 12 }} />
+                    <Space style={{ marginTop: 8 }}>
+                      <Button type="primary" size="small" onClick={() => saveEdit(s.no)}>保存修改</Button>
+                      <Button size="small" onClick={() => setEditNo(null)}>取消</Button>
+                    </Space>
+                  </div>
+                ) : <Paragraph>{s.content}</Paragraph>}
+                <ReportBlocks blocks={s.blocks} />
               </Card>
             ))}
             {detail.template_id && (

@@ -21,9 +21,9 @@ export default function NoticeGate({ children }) {
   return (
     <>
       <GovShell
-        title="郴州AI年报平台"
+        title="郴州市经营主体AI年报服务平台"
         titleSub=""
-        englishTitle="Chenzhou AI Annual Report Platform"
+        englishTitle="Chenzhou Business Entity AI Annual Report Service Platform"
         user={user}
       >
         <div className="gov-card" style={{ maxWidth: 760, margin: '36px auto', padding: '24px 28px' }}>

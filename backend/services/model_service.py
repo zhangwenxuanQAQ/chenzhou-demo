@@ -106,6 +106,27 @@ def get_model(model_id: int) -> Optional[dict]:
     return _row_to_dict(row)
 
 
+def get_default_text_model() -> Optional[dict]:
+    """返回模型库里「默认文本模型」的完整配置（含明文 api_key）。
+
+    仅文本/对话模型参与；优先 is_default=1 且 is_active=1，其次按 id 兜底。
+    供后端对话链路内部使用，绝不直接返回给前端。
+    """
+    init_db()
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM llm_models "
+        "WHERE is_active = 1 AND LOWER(COALESCE(model_type, '')) IN ('text', 'chat') "
+        "ORDER BY is_default DESC, id ASC LIMIT 1"
+    ).fetchone()
+    if not row:
+        return None
+    d = _row_to_dict(row)
+    # 演示库里可能把展示名写进 name 列；以 model_id 列为 SDK 实际模型名
+    d['sdk_model'] = d.get('model_id') or d.get('name') or ''
+    return d
+
+
 def _normalize_payload(data: dict) -> dict:
     """合并/继承 params 到统一字段集"""
     # 兼容旧前端: status -> is_active

@@ -93,7 +93,7 @@ export default function NoticeModal({ open, firstTime = false, onConfirm, onCanc
       }
     >
       <div className="notice-modal-sub">
-        郴州AI年报平台 · 企业年度报告填报须知（请先完整阅读）
+        郴州市经营主体AI年报服务平台 · 企业年度报告填报须知（请先完整阅读）
       </div>
       <div
         ref={bodyRef}

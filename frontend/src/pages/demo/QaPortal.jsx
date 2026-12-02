@@ -652,9 +652,9 @@ export default function QaPortal() {
 
   return (
     <GovShell
-      title="郴州AI年报平台"
+      title="郴州市经营主体AI年报服务平台"
       titleSub=""
-      englishTitle="Chenzhou AI Annual Report Platform"
+      englishTitle="Chenzhou Business Entity AI Annual Report Service Platform"
       user={user}
       onLogout={handleLogout}
       wide

@@ -289,9 +289,9 @@ export default function UserLogin() {
 
   return (
     <GovShell
-      title="郴州AI年报平台"
+      title="郴州市经营主体AI年报服务平台"
       titleSub=""
-      englishTitle="Chenzhou AI Annual Report Platform"
+      englishTitle="Chenzhou Business Entity AI Annual Report Service Platform"
       subtitle="经营主体年报填报 · 用户登录"
     >
       <div className="gov-card u-login-card-gov">
@@ -386,7 +386,6 @@ export default function UserLogin() {
                       {smsPending ? '发送中…' : countdown > 0 ? `${countdown}s 后重发` : '获取验证码'}
                     </Button>
                   </div>
-                  {smsPending && <div className="u-lookup-hint">短信正在下发，稍后自动填入</div>}
                 </div>
               </div>
               <div className="u-actions-2col">

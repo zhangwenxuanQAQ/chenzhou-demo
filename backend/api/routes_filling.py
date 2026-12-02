@@ -135,6 +135,40 @@ def _build_model(model_id: int):
     )
 
 
+def _default_text_model_override() -> dict:
+    """每次对话实时读取「模型库中默认的文本模型」并转成 Hermes 运行时凭据。
+
+    这样在模型库里修改模型（改名 / 换 base_url / 换 key / 换默认）后，
+    下一次对话立即生效，不再依赖 hermes_data/config.yaml 的静态快照；
+    同时避免 config.yaml 被改坏后一直走本地兜底答复。
+    """
+    try:
+        row = model_service.get_default_text_model()
+    except Exception as e:
+        logger.warning('读取默认文本模型失败，回退智能体配置: %s', e)
+        return {}
+    if not row:
+        return {}
+    cfg = model_service._build_model_config(row)
+    model = str(cfg.get('name') or '').strip()
+    api_key = str(cfg.get('api_key') or '').strip()
+    url = str(cfg.get('endpoint') or '').strip()
+    if not (model and api_key and url):
+        logger.warning('默认文本模型 %s 配置不完整，回退智能体配置', row.get('id'))
+        return {}
+    # 脱敏占位符不能作为真实密钥传入（防止模型库里被写成 sk-xxx***）
+    if '***' in api_key:
+        logger.warning('默认文本模型 %s 的 api_key 为脱敏占位符，回退智能体配置', row.get('id'))
+        return {}
+    return {
+        'model': model,
+        'api_key': api_key,
+        'url': url,
+        'id': row.get('id'),
+        'display_name': row.get('display_name') or row.get('name') or model,
+    }
+
+
 def _sync_report_flow(record_id: int, data: dict,
                       progress: int = None, status: str = None):
     """演示端年度报告：保存历史填报数据时，同步其对应的「智能填报」流程。
@@ -397,6 +431,12 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
         user_message = (f"用户上传文件《{file_name}》内容：\n{file_text}\n\n"
                         f"用户问题：{user_message}")
 
+    # 每次对话都实时取模型库中的默认文本模型，确保模型库改动立即生效
+    model_override = _default_text_model_override()
+    if model_override:
+        logger.info('智能填报使用模型库默认文本模型: %s (%s)',
+                    model_override['display_name'], model_override['model'])
+
     def gen():
         nonlocal hermes_session_id
         yield _sse({"type": "session", "session_id": session['id'] if session else 0,
@@ -410,7 +450,7 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
 
         raw_parts = []
         pushed_len = 0  # 已经推给前端的 answer 字符数（用于增量下发）
-        fallback_used = not hermes.model_reachable(agent_name)
+        fallback_used = not hermes.model_reachable(agent_name, model_override=model_override or None)
         try:
             if not fallback_used:
                 if not hermes_session_id:
@@ -436,7 +476,8 @@ async def filling_chat_stream(request: Request, user: dict = Depends(_require_ap
                             user_id=str(user['id']),
                             user_role=user.get('role', ''),
                             user_name=(user.get('display_name') or user.get('username') or ''),
-                            system_message=system_prompt):
+                            system_message=system_prompt,
+                            model_override=model_override or None):
                         if kind == 'thinking':
                             yield _sse({"type": "reasoning", "content": payload})
                         elif kind == 'text':

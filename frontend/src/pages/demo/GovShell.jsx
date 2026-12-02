@@ -177,7 +177,7 @@ export default function GovShell({
             </button>
           ))}
         </div>
-        <div className="gov-rail-foot">{railExpanded ? '郴州AI年报平台' : '郴州'}</div>
+        <div className="gov-rail-foot">{railExpanded ? '郴州市经营主体AI年报服务平台' : '郴州'}</div>
       </nav>
 
       <div className="gov-top-line" />
@@ -219,8 +219,8 @@ export default function GovShell({
 
       {/* 页脚 */}
       <div className="gov-footer">
-        <p>主办单位：郴州市市场监督管理局　·　技术支持：郴州AI年报平台</p>
-        <p>服务热线：0735-12345（湘易办）　© 2026 郴州AI年报平台</p>
+        <p>主办单位：郴州市市场监督管理局　·　技术支持：郴州市经营主体AI年报服务平台</p>
+        <p>服务热线：0735-12345（湘易办）　© 2026 郴州市经营主体AI年报服务平台</p>
       </div>
     </div>
   )

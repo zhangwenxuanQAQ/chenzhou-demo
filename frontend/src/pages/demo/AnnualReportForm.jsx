@@ -1344,7 +1344,7 @@ const historySource = (f) => historySourceOf(historyCandidate(f))
   }, [onResizeMove, stopResize])
 
   if (loading) return (
-    <GovShell title="郴州AI年报平台" titleSub="" englishTitle="Chenzhou AI Annual Report Platform"
+    <GovShell title="郴州市经营主体AI年报服务平台" titleSub="" englishTitle="Chenzhou Business Entity AI Annual Report Service Platform"
       user={user} onLogout={handleLogout}>
       <div className="af-loading">正在加载报告…</div>
     </GovShell>
@@ -1352,9 +1352,9 @@ const historySource = (f) => historySourceOf(historyCandidate(f))
 
   return (
     <GovShell
-      title="郴州AI年报平台"
+      title="郴州市经营主体AI年报服务平台"
       titleSub=""
-      englishTitle="Chenzhou AI Annual Report Platform"
+      englishTitle="Chenzhou Business Entity AI Annual Report Service Platform"
       user={user}
       onLogout={handleLogout}
       wide

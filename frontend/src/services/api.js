@@ -429,6 +429,7 @@ export const apiClient = {
   listReports: () => api.get('/reports/'),
   getReport: (id) => api.get(`/reports/${id}`),
   regenerateReportSection: (id, data) => api.put(`/reports/${id}/section`, data),
+  updateReportSectionContent: (id, data) => api.put(`/reports/${id}/section/content`, data),
   exportReport: (id, format = 'docx') => api.get(`/reports/${id}/export`, {
     params: { format }, responseType: 'blob',
   }),

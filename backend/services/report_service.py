@@ -445,7 +445,12 @@ def _industry_sections(conn, names, payload, snapshot):
 
 
 def build_sections(conn, template, payload, user_id=None):
-    """按模板大类生成公文体例段落。template/payload 均为 dict。"""
+    """按模板生成公文体例段落；已登记的报告模板走富内容（表格/图表）生成。"""
+    from services import report_rich
+    rich = report_rich.build(conn, template, payload, user_id=user_id)
+    if rich is not None:
+        return rich
+
     names = _loads(template.get('sections_json'), []) or [
         '总体情况', '分级分类结果', '异常分布与归因', '整改建议', '下阶段重点']
     payload = payload or {}

@@ -37,6 +37,12 @@
 .sidebar-menu {
   flex: 1;
   overflow-y: auto;
+  /* 隐藏纵向滚动条，保留滚轮/触控板滚动效果 */
+  scrollbar-width: none;        /* Firefox */
+  -ms-overflow-style: none;     /* IE / 旧版 Edge */
+}
+.sidebar-menu::-webkit-scrollbar {
+  display: none;                /* Chrome / Safari / 新版 Edge */
 }
 .sidebar-footer {
   height: 48px;

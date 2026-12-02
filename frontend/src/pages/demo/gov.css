@@ -156,9 +156,11 @@
   padding: 10px 6px;
   text-align: center;
   font-size: 11px;
+  line-height: 1.5;
   color: var(--gov-text-3);
-  white-space: nowrap;
-  overflow: hidden;
+  /* 平台全称较长（郴州市经营主体AI年报服务平台），允许折行避免被截断 */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* 顶部金色细线 */

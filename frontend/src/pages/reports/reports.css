@@ -17,3 +17,11 @@
 .report-page .report-mini-stat { text-align: center; padding: 12px; background: #faf8f2; border-radius: 4px; }
 .report-page .report-mini-stat strong { display: block; margin-top: 6px; font-size: 20px; color: #9a6b12; }
 .report-page .report-detail .ant-card { margin-bottom: 12px; }
+.report-page .report-template-list { max-height: 340px; overflow-y: auto; padding-right: 4px; }
+.report-page .report-blocks { margin-top: 10px; }
+.report-page .report-block { margin-bottom: 14px; }
+.report-page .report-block-caption { font-weight: 600; color: #3d3a32; font-size: 13px; margin-bottom: 6px; }
+.report-page .report-block .ant-table { font-size: 12px; }
+.report-page .report-bullet-list { margin: 0; padding-left: 20px; }
+.report-page .report-bullet-list li { margin-bottom: 4px; line-height: 1.7; }
+.report-page .report-edit .ant-input { font-size: 13px; }
